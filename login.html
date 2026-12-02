@@ -504,7 +504,7 @@
 
             const result = await supabaseClient
                 .from("personal_portal_accounts")
-                .select("id, user_id, staff_id, investor_id, account_status")
+                .select("id, user_id, staff_id, investor_id, funder_id, account_status")
                 .eq("user_id", userId)
                 .maybeSingle();
 
@@ -530,7 +530,7 @@
                 );
             }
 
-            if (account.staff_id === null && account.investor_id === null) {
+            if (account.staff_id === null && account.investor_id === null && account.funder_id === null) {
                 throw new Error(
                     "Your account is not linked to an employee or investor profile. Contact your administrator."
                 );
