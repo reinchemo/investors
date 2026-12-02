@@ -2072,7 +2072,7 @@
                     byId("employeeArea").classList.add("hidden");
                 }
 
-                if (portalAccount.investor_id) {
+                if (portalAccount.investor_id || portalAccount.funder_id) {
                     await loadInvestor();
                 } else {
                     byId("investorArea").classList.add("hidden");
