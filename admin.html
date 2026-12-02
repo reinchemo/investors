@@ -1293,8 +1293,10 @@
             }
         };
 
-        let portalStaffCache = [];
-        let portalFunderCache = [];
+        // Keep these caches on the window object so reloaded/injected admin scripts
+        // cannot fail on duplicate top-level lexical declarations.
+        window.portalStaffCache = window.portalStaffCache || [];
+        window.portalFunderCache = window.portalFunderCache || [];
         async function loadPortalAccess() {
             const rows = document.getElementById('portalAccessRows');
             const staffSelect = document.getElementById('portalStaffSelect');
