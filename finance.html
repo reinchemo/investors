@@ -14215,8 +14215,11 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
 
             // Apply permissions, then wire navigation immediately. A failed data request
             // must never leave the entire Finance Workspace with dead sidebar tabs.
-            applyPermissionsToUI();
+            // Bind navigation before permission processing so UI remains usable
+            // even if a permission lookup or a data loader encounters an error.
             setupTabs();
+            try { applyPermissionsToUI(); }
+            catch (permissionError) { console.error('[Finance permissions]', permissionError); }
 
             const safeLoad = async (label, loader) => {
                 try { await loader(); }
@@ -14775,6 +14778,38 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
    titleNode.textContent=label;
    close();
   };
+
+  // Reliable delegated tab navigation: works even if an earlier initializer failed.
+  side.addEventListener('click',e=>{
+   const tab=e.target.closest('.tab[data-view]');
+   if(!tab)return;
+   e.preventDefault();
+   const view=tab.dataset.view;
+   side.querySelectorAll('.tab[data-view]').forEach(t=>t.classList.toggle('active',t===tab));
+   document.querySelectorAll('.view').forEach(panel=>{
+    panel.classList.toggle('active',panel.dataset.view===view);
+   });
+   dashboard.hidden=false;
+   workspacePane.hidden=true;
+   titleNode.textContent='Finance Workspace';
+   close();
+   try{
+    if(view==='dashboard')renderDashboard();
+    else if(view==='locations')renderLocations();
+    else if(view==='staff')renderStaff();
+    else if(view==='payroll')renderPayroll();
+    else if(view==='assets')renderAssets();
+    else if(view==='tasks')renderTasks();
+    else if(view==='attendance')fetchAttendanceToday().then(renderAttendance);
+    else if(view==='leave')fetchLeave().then(renderLeave);
+    else if(view==='overtime')fetchOvertime().then(renderOvertime);
+    else if(view==='stock')fetchStock().then(renderStock);
+    else if(view==='categories')fetchCategories().then(renderCategories);
+    else if(view==='recurring')fetchRecurring().then(renderRecurring);
+    else if(view==='budgets')fetchBudgets().then(renderBudgets);
+    else if(view==='reports')renderPnL();
+   }catch(err){console.error('Finance tab render failed:',view,err);}
+  });
 
   side.addEventListener('click',e=>{
    const link=e.target.closest('a[href]');
