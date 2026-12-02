@@ -91,7 +91,7 @@ Deno.serve(async (req: Request) => {
       const effectivePeriod = String(body.effective_period || "");
       if (!Number.isSafeInteger(staffId) || staffId <= 0) return reply({ error: "Select a valid employee." }, 400);
       if (!Number.isFinite(amount) || amount <= 0 || amount > 100000000) return reply({ error: "Enter a valid deduction amount greater than zero." }, 400);
-      if (reason.length < 3 || reason.length > 1000) return reply({ error: "Enter a reason between 3 and 1,000 characters." }, 400);
+      if (reason.length < 3 || reason.length > 500) return reply({ error: "Enter a reason between 3 and 500 characters." }, 400);
       if (!["one_time", "recurring"].includes(deductionType)) return reply({ error: "Select a valid deduction type." }, 400);
       if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(effectivePeriod)) return reply({ error: "Select a valid effective payroll month." }, 400);
 
