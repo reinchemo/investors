@@ -3283,6 +3283,17 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                     </div>
                 </div>
             </section>
+            <!-- SALARY ADVANCES -->
+            <section class="table-section" id="salaryAdvancesPanel" style="margin-top:22px;padding:20px;border:1px solid rgba(69,155,255,.24);border-radius:16px;background:rgba(11,25,42,.72);">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px">
+                <div><h2 style="font:700 1.05rem 'Space Grotesk',sans-serif;color:#e8eef7"><i class="fas fa-hand-holding-dollar" style="color:#69a9ff;margin-right:8px"></i>Salary Advances</h2>
+                <p style="font-size:.76rem;color:#8fa9c4;margin-top:5px">Employees can request after 15 approved working days. Approve, reject and mark approved advances as granted here.</p></div>
+                <button type="button" class="btn btn-ghost" id="refreshSalaryAdvancesBtn"><i class="fas fa-rotate"></i> Refresh</button>
+              </div>
+              <div class="table-wrap"><table class="data-table" style="min-width:850px"><thead><tr><th>Employee</th><th>Request</th><th>Approved</th><th>Reason</th><th>Period</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody id="salaryAdvancesBody"><tr><td colspan="7" class="empty-row">Loading salary advance requests…</td></tr></tbody></table></div>
+              <div id="salaryAdvancesMessage" role="status" style="font-size:.72rem;color:#8fa9c4;margin-top:9px"></div>
+            </section>
         </div>
 
         <!-- PAYROLL VIEW -->
@@ -14888,6 +14899,7 @@ async function loadSalaryDeductions() {
         if (error || data?.error) throw new Error(data?.error || error?.message || 'Unable to load deductions.');
         salaryDeductionRows = data?.deductions || [];
         renderSalaryDeductions();
+        await loadSalaryAdvances();
         const message = document.getElementById('salaryDeductionsMessage');
         if (message) message.textContent = salaryDeductionRows.length + ' deduction record(s) loaded.';
     } catch (error) {
@@ -14940,6 +14952,8 @@ async function submitSalaryDeduction(event) {
     document.getElementById('deductionAmount').addEventListener('input', updateDeductionPreview);
     form.addEventListener('submit', submitSalaryDeduction);
     document.getElementById('refreshSalaryDeductionsBtn').addEventListener('click', loadSalaryDeductions);
+    document.getElementById('refreshSalaryAdvancesBtn').addEventListener('click', loadSalaryAdvances);
+    document.getElementById('salaryAdvancesBody').addEventListener('click', e => { const btn=e.target.closest('[data-advance-action]'); if(btn) handleSalaryAdvanceAction(btn.dataset.advanceAction,btn.dataset.id); });
 })();
 
 </script>
