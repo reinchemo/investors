@@ -118,9 +118,15 @@ Deno.serve(async (req) => {
       return respond({ error: "These dates overlap an existing pending or approved leave request." }, 409);
     }
 
+    // STARLINK working calendar is Monday–Saturday; Sunday is the weekly rest day.
+    // Store leave duration in eligible working days consistently across portal and Finance.
     const start = new Date(startDate + "T00:00:00.000Z");
     const end = new Date(endDate + "T00:00:00.000Z");
-    const days = Math.floor((end.getTime() - start.getTime()) / 86400000) + 1;
+    let days = 0;
+    for (const cursor = new Date(start); cursor <= end; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
+      if (cursor.getUTCDay() !== 0) days++;
+    }
+    if (days < 1) return respond({ error: "The selected date range contains no working days." }, 400);
 
     const { data: request, error: insertError } = await admin
       .from("leave_requests")
