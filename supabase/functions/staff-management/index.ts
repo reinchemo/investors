@@ -177,34 +177,26 @@ Deno.serve(async (req: Request) => {
       if (!Number.isSafeInteger(runId) || runId <= 0) return reply({ error: "A valid payroll run is required." }, 400);
       const { data: run, error: runError } = await admin.from("payroll_runs").select("id,period,status").eq("id", runId).maybeSingle();
       if (runError) throw runError;
-      if (!run || run.status !== "draft") return reply({ error: "Advances can only be applied to a draft payroll run." }, 409);
-      const { data: items, error: itemsError } = await admin.from("payroll_items").select("id,staff_id,gross,deductions,net,advance_deduction,other_deductions").eq("run_id", runId);
+      if (!run || run.status !== "draft") return reply({ error: "Advances can only be linked to a draft payroll run." }, 409);
+      const { data: items, error: itemsError } = await admin.from("payroll_items").select("id,staff_id,advance_deduction").eq("run_id", runId);
       if (itemsError) throw itemsError;
-      let applied = 0;
+      let linked = 0;
       for (const item of items || []) {
+        const expected = Number(item.advance_deduction || 0);
         const { data: advances, error: advError } = await admin.from("staff_salary_advances")
           .select("id,approved_amount").eq("staff_id", item.staff_id).eq("request_period", run.period).eq("status", "paid").is("payroll_item_id", null);
         if (advError) throw advError;
-        const amount = (advances || []).reduce((sum: number, a: any) => sum + Number(a.approved_amount || 0), 0);
-        if (!amount) continue;
-        if (amount > Number(item.gross || 0) - Number(item.deductions || 0)) {
-          return reply({ error: "Advance deduction exceeds available pay for employee record " + item.staff_id + ". Reduce or defer the advance before saving payroll." }, 409);
-        }
-        const newDed = Number(item.deductions || 0) + amount;
-        const newNet = Number(item.gross || 0) - newDed;
-        const { error: updateError } = await admin.from("payroll_items").update({
-          advance_deduction: amount, deductions: newDed, other_deductions: Number(item.other_deductions || 0) + amount,
-          net: newNet, calculation_notes: "Includes approved salary advance repayment of KSh " + amount
-        }).eq("id", item.id);
-        if (updateError) throw updateError;
+        const actual = (advances || []).reduce((sum: number, a: any) => sum + Number(a.approved_amount || 0), 0);
+        if (Math.abs(actual - expected) > 0.01) return reply({ error: "Salary advance records changed during payroll preparation. Refresh and rebuild the draft." }, 409);
+        if (actual <= 0) continue;
         const ids = (advances || []).map((a: any) => a.id);
         const { error: linkError } = await admin.from("staff_salary_advances").update({
           status: "deducted", payroll_item_id: item.id, deducted_at: new Date().toISOString(), updated_at: new Date().toISOString()
         }).in("id", ids).eq("status", "paid").is("payroll_item_id", null);
         if (linkError) throw linkError;
-        applied += amount;
+        linked += actual;
       }
-      return reply({ success: true, applied_amount: applied });
+      return reply({ success: true, linked_amount: linked });
     }
 
     if (action === "create_staff") {
