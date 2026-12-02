@@ -14213,24 +14213,33 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
 
             supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-            // --- HIDE BUTTONS IMMEDIATELY BEFORE DATA LOADS ---
+            // Apply permissions, then wire navigation immediately. A failed data request
+            // must never leave the entire Finance Workspace with dead sidebar tabs.
             applyPermissionsToUI();
+            setupTabs();
 
-            await fetchCasualPayments();
-            await fetchFromCloud();
-            await fetchCategoriesFromCloud();
-            await fetchCategories();
-            await fetchTaskCategories();
-            await fetchTasksFromCloud();
-            await fetchAttendanceToday();
-            await fetchStock();
-            await loadLocationsFromCloud();
-            await loadStaffFromCloud();
-            await loadPayrollFromCloud();
-            await loadAssetsFromCloud();
-            
-            renderAll();
-            refreshLocationDropdownOptions();
+            const safeLoad = async (label, loader) => {
+                try { await loader(); }
+                catch (error) { console.error('[Finance load failed] ' + label, error); }
+            };
+
+            await safeLoad('casual payments', fetchCasualPayments);
+            await safeLoad('transactions', fetchFromCloud);
+            await safeLoad('cloud categories', fetchCategoriesFromCloud);
+            await safeLoad('categories', fetchCategories);
+            await safeLoad('task categories', fetchTaskCategories);
+            await safeLoad('tasks', fetchTasksFromCloud);
+            await safeLoad('attendance', fetchAttendanceToday);
+            await safeLoad('stock', fetchStock);
+            await safeLoad('locations', loadLocationsFromCloud);
+            await safeLoad('staff', loadStaffFromCloud);
+            await safeLoad('payroll', loadPayrollFromCloud);
+            await safeLoad('assets', loadAssetsFromCloud);
+
+            try { renderAll(); }
+            catch (error) { console.error('[Finance render failed]', error); }
+            try { refreshLocationDropdownOptions(); }
+            catch (error) { console.warn('[Finance location dropdown]', error); }
 
             // Default ranges
             (function setDefaultPnlRange() {
@@ -14256,7 +14265,6 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
                 document.getElementById('locRepTo').value = y + '-12-31';
             })();
 
-            setupTabs();
             setupFilters();
             setupTaskFilters();
             setupCategoryFilters();
