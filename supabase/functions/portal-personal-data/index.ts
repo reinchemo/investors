@@ -371,9 +371,13 @@ Deno.serve(async (req) => {
           if (category === "paid_leave") paidLeaveDays++;
           if (category === "unpaid_absence" || category === "unpaid_leave") unpaidAbsences++;
           ledger.push({ date, category, reason, monthly_salary: monthlySalary, daily_rate: dailyRate, amount, cumulative: earnedToDate, attendance_status: attendanceRow?.status || null, submitted_at: attendanceRow?.submitted_at || null, approved_at: attendanceRow?.approved_at || null });
+        } else if (date <= todayKenya) {
+          // When the selected as-at date is historical, include the known actual
+          // result from the rest of the elapsed month in the month-end projection.
+          if (isPaid) projectedRemainder += amount;
         } else {
-          // Projection assumes the employee attends remaining ordinary working days;
-          // Sundays/public holidays remain paid, and approved leave/overrides retain their configured treatment.
+          // Projection assumes attendance on future ordinary working days;
+          // Sundays/public holidays remain paid, and approved leave/overrides retain configured treatment.
           const isWorkingDay = !sunday && !isHoliday;
           if (isPaid || (isWorkingDay && !leave && !override)) projectedRemainder += dailyRate;
         }
