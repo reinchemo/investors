@@ -6469,6 +6469,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                 period,
                 hours,
                 rate_per_hour: ratePerHour,
+                amount: Math.round((hours * ratePerHour + Number.EPSILON) * 100) / 100,
                 reason: reason || null,
                 notes: notes || null,
                 updated_at: new Date().toISOString(),
