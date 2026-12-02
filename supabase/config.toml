@@ -1,4 +1,4 @@
 [functions.personal-portal-attendance]
-# This function validates the user's access token with auth.getUser() internally.
+# This function validates the user's access token with auth.getClaims() internally.
 # Disable gateway JWT verification to support the project's current signing keys.
 verify_jwt = false
