@@ -62,14 +62,16 @@ Deno.serve(async (req) => {
       return response({ error: "Authentication required." }, 401);
     }
 
-    const { data: auth, error: authError } =
-      await admin.auth.getUser(token);
-
-    if (authError || !auth.user) {
-      return response({ error: "Invalid session." }, 401);
+    // Validate the signed access token using the project's current JWKS.
+    // getUser(token) can fail for otherwise valid ES256 sessions after signing-key
+    // rotation; getClaims verifies the JWT signature and issuer locally.
+    const { data: verified, error: claimsError } = await admin.auth.getClaims(token);
+    const subject = verified?.claims?.sub;
+    if (claimsError || typeof subject !== "string" || !subject) {
+      console.error("Attendance JWT verification failed", claimsError);
+      return response({ error: "Your session could not be verified. Sign out and sign in again." }, 401);
     }
-
-    const user = auth.user;
+    const user = { id: subject, email: typeof verified.claims.email === "string" ? verified.claims.email : null };
 
     const { data: account, error: accountError } = await admin
       .from("personal_portal_accounts")
