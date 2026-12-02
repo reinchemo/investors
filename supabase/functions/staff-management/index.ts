@@ -177,7 +177,7 @@ Deno.serve(async (req: Request) => {
       if (!Number.isSafeInteger(runId) || runId <= 0) return reply({ error: "A valid payroll run is required." }, 400);
       const { data: run, error: runError } = await admin.from("payroll_runs").select("id,period,status").eq("id", runId).maybeSingle();
       if (runError) throw runError;
-      if (!run || run.status !== "draft") return reply({ error: "Advances can only be linked to a draft payroll run." }, 409);
+      if (!run || run.status !== "posted") return reply({ error: "Advances can only be marked deducted after payroll is posted." }, 409);
       const { data: items, error: itemsError } = await admin.from("payroll_items").select("id,staff_id,advance_deduction").eq("run_id", runId);
       if (itemsError) throw itemsError;
       const plans: any[] = [];
@@ -200,6 +200,23 @@ Deno.serve(async (req: Request) => {
         linked += plan.amount;
       }
       return reply({ success: true, linked_amount: linked });
+    }
+
+    if (action === "release_salary_advances") {
+      const runId = Number(body.run_id);
+      if (!Number.isSafeInteger(runId) || runId <= 0) return reply({ error: "A valid payroll run is required." }, 400);
+      const { data: run, error: runError } = await admin.from("payroll_runs").select("id,status").eq("id", runId).maybeSingle();
+      if (runError) throw runError;
+      if (!run || run.status !== "cancelled") return reply({ error: "Only cancelled payroll runs can release linked advances." }, 409);
+      const { data: items, error: itemsError } = await admin.from("payroll_items").select("id").eq("run_id", runId);
+      if (itemsError) throw itemsError;
+      const ids = (items || []).map((x: any) => x.id);
+      if (!ids.length) return reply({ success: true, released: 0 });
+      const { data, error } = await admin.from("staff_salary_advances").update({
+        status: "paid", payroll_item_id: null, deducted_at: null, updated_at: new Date().toISOString()
+      }).in("payroll_item_id", ids).eq("status", "deducted").select("id");
+      if (error) throw error;
+      return reply({ success: true, released: (data || []).length });
     }
 
     if (action === "create_staff") {
