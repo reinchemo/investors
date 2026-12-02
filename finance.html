@@ -15128,6 +15128,15 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
    close();
   };
 
+  // Bind the funding workspace directly as well as through sidebar delegation.
+  // This prevents other navigation handlers from swallowing the funding click.
+  fundingLink.addEventListener('click',e=>{
+   e.preventDefault();
+   e.stopPropagation();
+   openWorkspace('funding.html','Short-Term Funding');
+   side.querySelectorAll('a').forEach(a=>a.classList.toggle('starlink-current',a===fundingLink));
+  });
+
   side.addEventListener('click',e=>{
    const link=e.target.closest('a[href]');
    if(!link)return;
