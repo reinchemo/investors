@@ -2438,16 +2438,6 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
         </div>
     </div>
 
-<!-- SALARY DEDUCTION MODAL -->
-<div class="modal-overlay" id="deductionModal"><div class="modal-card" style="max-width:650px">
-<h3><i class="fas fa-file-invoice-dollar" style="color:#5fc7bc"></i> Salary Deductions · <span id="deductionEmployeeName">Employee</span></h3>
-<div class="summary-card" style="margin-bottom:14px"><div class="summary-label">BASIC MONTHLY SALARY · UNCHANGED</div><div class="summary-value" id="deductionBasicSalary">KSh 0</div><div class="summary-sub">Deductions are separate and only affect payroll net pay.</div></div>
-<div class="modal-row"><div><label>Deduction amount (KSh) *</label><input id="deductionAmount" type="number" min="0.01" step="0.01" placeholder="1000"></div><div><label>Payroll period *</label><input id="deductionPeriod" type="month"></div></div>
-<label>Reason / explanation *</label><textarea id="deductionReason" maxlength="500" placeholder="e.g. Approved recovery for damaged company property"></textarea>
-<label>Deduction frequency</label><select id="deductionType"><option value="one_time">One-time deduction</option><option value="recurring">Recurring monthly deduction</option></select>
-<p style="color:#9fb2c9;font-size:.78rem;line-height:1.6">The employee will see the reason and amount in their portal. Email, WhatsApp and SMS notifications will be queued using their staff contact details.</p>
-<div id="deductionHistory" style="max-height:220px;overflow:auto;margin:12px 0"></div><div class="modal-error" id="deductionError"></div>
-<div class="modal-actions"><button class="cancel" onclick="closeDeductionModal()">Close</button><button class="save" id="saveDeductionBtn" onclick="saveSalaryDeduction()">Record Deduction</button></div></div></div>
     <!-- STAFF ADD/EDIT MODAL -->
     <div class="modal-overlay" id="staffModal">
         <div class="modal-card wide">
@@ -8837,7 +8827,6 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                     <td>
                         <div class="row-actions">
                             <button class="edit-btn" onclick="openStaffModal(${s.id})" title="Edit"><i class="fas fa-edit"></i></button>
-                            <button class="edit-btn" onclick="openDeductionModal(${s.id})" title="Salary deductions" style="color:#e8b879;min-width:66px"><i class="fas fa-file-invoice-dollar"></i> Deduct</button>
                             <button class="del-btn" onclick="toggleStaffStatus(${s.id})" title="${s.status === 'active' ? 'Mark as terminated' : 'Reactivate'}">
                                 <i class="fas fa-${s.status === 'active' ? 'user-slash' : 'user-check'}"></i>
                             </button>
@@ -8853,36 +8842,6 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                 });
             });
         }
-
-        let selectedDeductionStaffId = null;
-        async function openDeductionModal(staffId) {
-            const person = staff.find(x => Number(x.id) === Number(staffId)); if (!person) return;
-            selectedDeductionStaffId = Number(staffId);
-            document.getElementById("deductionEmployeeName").textContent = person.fullName;
-            document.getElementById("deductionBasicSalary").textContent = "KSh " + fmtMoney(person.salary || 0);
-            document.getElementById("deductionAmount").value = ""; document.getElementById("deductionReason").value = "";
-            document.getElementById("deductionType").value = "one_time"; document.getElementById("deductionPeriod").value = new Date().toISOString().slice(0,7);
-            document.getElementById("deductionError").style.display = "none"; document.getElementById("deductionModal").classList.add("show");
-            await loadSalaryDeductions(staffId);
-        }
-        function closeDeductionModal() { document.getElementById("deductionModal").classList.remove("show"); selectedDeductionStaffId = null; }
-        async function loadSalaryDeductions(staffId) {
-            const box=document.getElementById("deductionHistory"); box.innerHTML="<div class=\"empty-row\">Loading deductions…</div>";
-            const {data,error}=await supabaseClient.functions.invoke("staff-management",{body:{action:"list_deductions",staff_id:staffId}});
-            if(error || !data?.success){box.innerHTML="<div class=\"empty-row\">Unable to load deduction history.</div>";return;}
-            const rows=data.deductions||[];
-            box.innerHTML="<h4>Deduction history</h4>"+(rows.length?rows.map(d=>"<div style=\"display:flex;justify-content:space-between;gap:12px;padding:9px;border-bottom:1px solid rgba(148,174,215,.14);font-size:.78rem\"><div><b>"+escapeHTML(d.reason)+"</b><div style=\"color:#91a3bf\">"+escapeHTML(d.effective_period)+" · "+escapeHTML(d.deduction_type.replace("_"," "))+" · "+escapeHTML(d.status)+"</div></div><div style=\"text-align:right\"><b>KSh "+fmtMoney(d.amount)+"</b>"+(d.status==="approved"?" <button class=\"del-btn\" onclick=\"cancelSalaryDeduction("+d.id+")\"><i class=\"fas fa-times\"></i></button>":"")+"</div></div>").join(""):"<div class=\"empty-row\">No deductions recorded.</div>");
-        }
-        async function saveSalaryDeduction() {
-            const err=document.getElementById("deductionError"), amount=Number(document.getElementById("deductionAmount").value), reason=document.getElementById("deductionReason").value.trim(), period=document.getElementById("deductionPeriod").value, type=document.getElementById("deductionType").value;
-            err.style.display="none"; if(!selectedDeductionStaffId || !Number.isFinite(amount) || amount<=0 || reason.length<3 || !/^\d{4}-(0[1-9]|1[0-2])$/.test(period)){err.textContent="Enter a valid amount, reason and payroll period.";err.style.display="block";return;}
-            const btn=document.getElementById("saveDeductionBtn");btn.disabled=true;btn.textContent="Saving…";
-            try { const {data,error}=await supabaseClient.functions.invoke("staff-management",{body:{action:"create_deduction",staff_id:selectedDeductionStaffId,amount,reason,effective_period:period,deduction_type:type}}); if(error || !data?.success) throw new Error(data?.error||error?.message||"Unable to save deduction.");
-              showToast("Deduction recorded. Notifications queued: "+((data.notifications_queued||[]).join(", ")||"none"),"success"); document.getElementById("deductionAmount").value="";document.getElementById("deductionReason").value=""; await loadSalaryDeductions(selectedDeductionStaffId);
-              if(data.notification_warning){err.textContent=data.notification_warning;err.style.display="block";}
-            } catch(e){err.textContent=e.message;err.style.display="block";} finally{btn.disabled=false;btn.textContent="Record Deduction";}
-        }
-        async function cancelSalaryDeduction(id) { const reason=prompt("Reason for cancelling this deduction:"); if(!reason||reason.trim().length<3)return; const {data,error}=await supabaseClient.functions.invoke("staff-management",{body:{action:"cancel_deduction",deduction_id:id,reason:reason.trim()}}); if(error||!data?.success){alert(data?.error||error?.message||"Could not cancel deduction.");return;} await loadSalaryDeductions(selectedDeductionStaffId); showToast("Deduction cancelled.","success"); }
 
         // ==================================================
         // PAYROLL RENDER
@@ -10017,7 +9976,7 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                             if (loginError?.context) { try { detail = (await loginError.context.json()).error || detail; } catch (_) {} }
                             loginNotice = ' Employee saved, but automatic login setup failed: ' + detail;
                         } else {
-                            loginNotice = ' Portal login created. Username: ' + loginData.credentials.email + ' | Initial password: employee phone number. The employee may keep this password or change it later.';
+                            loginNotice = ' Portal login created. Username: ' + loginData.credentials.email + ' | Initial password: employee phone number. The employee must change it at first login.';
                         }
                     }
                 }
@@ -10502,16 +10461,6 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                     return;
                 }
 
-                const deductionLookups = await Promise.all(preview.rows.map(async row => {
-                    const staffId = Number(row.staff_id);
-                    const {data,error} = await supabaseClient.functions.invoke('staff-management',{body:{action:'list_deductions',staff_id:staffId}});
-                    if(error || !data?.success) throw new Error(data?.error || error?.message || 'Unable to load salary deductions for '+(row.employee_name||'employee'));
-                    const applicable = (data.deductions||[]).filter(d => d.status === 'approved' && (
-                        d.effective_period === period || (d.deduction_type === 'recurring' && d.effective_period < period)
-                    ));
-                    return {staffId, deductions:applicable, amount:applicable.reduce((sum,d)=>sum+safeNum(d.amount),0)};
-                }));
-                const deductionsByStaff = new Map(deductionLookups.map(x=>[x.staffId,x]));
                 wizardLines = preview.rows.map(row => {
                     const staffId = Number(row.staff_id);
                     const approvedOvertime = overtimeEntries.filter(entry => Number(entry.staffId) === staffId && entry.status === 'approved' && entry.period === period);
@@ -10520,7 +10469,7 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                     const hasUnpricedOvertime = approvedOvertime.some(entry => safeNum(entry.hours) > 0 && (entry.amount === null || entry.amount === undefined || !Number.isFinite(Number(entry.amount)) || Number(entry.amount) <= 0));
                     const basicPay = safeNum(row.calculated_basic_pay);
                     const person = staff.find(item => Number(item.id) === staffId) || {};
-                    const deductionInfo = deductionsByStaff.get(staffId) || {deductions:[],amount:0};\n                    return { staffId, employeeNumber: row.employee_number || '', fullName: row.employee_name || 'Unknown employee', role: person.role || '', locationId: person.locationId || null, salary: safeNum(row.monthly_salary), paidDays: safeNum(row.paid_days), basicPay, overtime: overtimeAmount, overtimeHours, hasUnpricedOvertime, allowance: 0, deduction: deductionInfo.amount, deductionIds: deductionInfo.deductions.map(d=>d.id), amount: basicPay + overtimeAmount, include: basicPay + overtimeAmount > 0, hasSalary: safeNum(row.monthly_salary) > 0 };
+                    return { staffId, employeeNumber: row.employee_number || '', fullName: row.employee_name || 'Unknown employee', role: person.role || '', locationId: person.locationId || null, salary: safeNum(row.monthly_salary), paidDays: safeNum(row.paid_days), basicPay, overtime: overtimeAmount, overtimeHours, hasUnpricedOvertime, allowance: 0, deduction: 0, amount: basicPay + overtimeAmount, include: basicPay + overtimeAmount > 0, hasSalary: safeNum(row.monthly_salary) > 0 };
                 });
                 const unpricedOvertime = wizardLines.filter(line => line.hasUnpricedOvertime);
                 if (unpricedOvertime.length) {
@@ -10936,16 +10885,6 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                 showToast('Post failed: ' + error.message, 'error');
                 console.error('Post payroll error:', error);
                 return;
-            }
-
-            const deductionApply = await supabaseClient.functions.invoke('staff-management', {
-                body: { action: 'apply_period_deductions', period: r.period, run_id: runId }
-            });
-            if (deductionApply.error || !deductionApply.data?.success) {
-                showToast('Payroll posted, but deduction application needs administrator review: ' + (deductionApply.data?.error || deductionApply.error?.message || 'Unknown error'), 'error');
-                console.error('Deduction application failed after payroll posting', deductionApply);
-            } else if (deductionApply.data.applied) {
-                showToast('Payroll posted. ' + deductionApply.data.applied + ' deduction(s) applied; ' + deductionApply.data.carried_forward + ' recurring deduction(s) carried forward.', 'success');
             }
 
             await Promise.all([fetchFromCloud(), loadPayrollFromCloud()]);
@@ -14213,36 +14152,24 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
 
             supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-            // Apply permissions, then wire navigation immediately. A failed data request
-            // must never leave the entire Finance Workspace with dead sidebar tabs.
-            // Bind navigation before permission processing so UI remains usable
-            // even if a permission lookup or a data loader encounters an error.
-            setupTabs();
-            try { applyPermissionsToUI(); }
-            catch (permissionError) { console.error('[Finance permissions]', permissionError); }
+            // --- HIDE BUTTONS IMMEDIATELY BEFORE DATA LOADS ---
+            applyPermissionsToUI();
 
-            const safeLoad = async (label, loader) => {
-                try { await loader(); }
-                catch (error) { console.error('[Finance load failed] ' + label, error); }
-            };
-
-            await safeLoad('casual payments', fetchCasualPayments);
-            await safeLoad('transactions', fetchFromCloud);
-            await safeLoad('cloud categories', fetchCategoriesFromCloud);
-            await safeLoad('categories', fetchCategories);
-            await safeLoad('task categories', fetchTaskCategories);
-            await safeLoad('tasks', fetchTasksFromCloud);
-            await safeLoad('attendance', fetchAttendanceToday);
-            await safeLoad('stock', fetchStock);
-            await safeLoad('locations', loadLocationsFromCloud);
-            await safeLoad('staff', loadStaffFromCloud);
-            await safeLoad('payroll', loadPayrollFromCloud);
-            await safeLoad('assets', loadAssetsFromCloud);
-
-            try { renderAll(); }
-            catch (error) { console.error('[Finance render failed]', error); }
-            try { refreshLocationDropdownOptions(); }
-            catch (error) { console.warn('[Finance location dropdown]', error); }
+            await fetchCasualPayments();
+            await fetchFromCloud();
+            await fetchCategoriesFromCloud();
+            await fetchCategories();
+            await fetchTaskCategories();
+            await fetchTasksFromCloud();
+            await fetchAttendanceToday();
+            await fetchStock();
+            await loadLocationsFromCloud();
+            await loadStaffFromCloud();
+            await loadPayrollFromCloud();
+            await loadAssetsFromCloud();
+            
+            renderAll();
+            refreshLocationDropdownOptions();
 
             // Default ranges
             (function setDefaultPnlRange() {
@@ -14268,6 +14195,7 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
                 document.getElementById('locRepTo').value = y + '-12-31';
             })();
 
+            setupTabs();
             setupFilters();
             setupTaskFilters();
             setupCategoryFilters();
@@ -14778,38 +14706,6 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
    titleNode.textContent=label;
    close();
   };
-
-  // Reliable delegated tab navigation: works even if an earlier initializer failed.
-  side.addEventListener('click',e=>{
-   const tab=e.target.closest('.tab[data-view]');
-   if(!tab)return;
-   e.preventDefault();
-   const view=tab.dataset.view;
-   side.querySelectorAll('.tab[data-view]').forEach(t=>t.classList.toggle('active',t===tab));
-   document.querySelectorAll('.view').forEach(panel=>{
-    panel.classList.toggle('active',panel.dataset.view===view);
-   });
-   dashboard.hidden=false;
-   workspacePane.hidden=true;
-   titleNode.textContent='Finance Workspace';
-   close();
-   try{
-    if(view==='dashboard')renderDashboard();
-    else if(view==='locations')renderLocations();
-    else if(view==='staff')renderStaff();
-    else if(view==='payroll')renderPayroll();
-    else if(view==='assets')renderAssets();
-    else if(view==='tasks')renderTasks();
-    else if(view==='attendance')fetchAttendanceToday().then(renderAttendance);
-    else if(view==='leave')fetchLeave().then(renderLeave);
-    else if(view==='overtime')fetchOvertime().then(renderOvertime);
-    else if(view==='stock')fetchStock().then(renderStock);
-    else if(view==='categories')fetchCategories().then(renderCategories);
-    else if(view==='recurring')fetchRecurring().then(renderRecurring);
-    else if(view==='budgets')fetchBudgets().then(renderBudgets);
-    else if(view==='reports')renderPnL();
-   }catch(err){console.error('Finance tab render failed:',view,err);}
-  });
 
   side.addEventListener('click',e=>{
    const link=e.target.closest('a[href]');
