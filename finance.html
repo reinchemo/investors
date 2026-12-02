@@ -14227,20 +14227,34 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
             // --- HIDE BUTTONS IMMEDIATELY BEFORE DATA LOADS ---
             applyPermissionsToUI();
 
-            await fetchCasualPayments();
-            await fetchFromCloud();
-            await fetchCategoriesFromCloud();
-            await fetchCategories();
-            await fetchTaskCategories();
-            await fetchTasksFromCloud();
-            await fetchAttendanceToday();
-            await fetchStock();
-            await loadLocationsFromCloud();
-            await loadStaffFromCloud();
-            await loadSalaryDeductions();
-            await loadPayrollFromCloud();
-            await loadAssetsFromCloud();
-            
+            // Bind navigation before network requests. A failed optional data
+            // source must never leave the entire Finance workspace unresponsive.
+            setupTabs();
+
+            const startupLoad = async (label, loader) => {
+                try {
+                    await loader();
+                } catch (error) {
+                    console.error('Finance startup load failed (' + label + '):', error);
+                }
+            };
+
+            // Keep core records loading even if an unrelated module/table is
+            // unavailable. Each loader owns its normal data mapping and errors.
+            await startupLoad('casual payments', fetchCasualPayments);
+            await startupLoad('transactions', fetchFromCloud);
+            await startupLoad('income/expense categories', fetchCategoriesFromCloud);
+            await startupLoad('categories', fetchCategories);
+            await startupLoad('task categories', fetchTaskCategories);
+            await startupLoad('tasks', fetchTasksFromCloud);
+            await startupLoad('today attendance', fetchAttendanceToday);
+            await startupLoad('stock', fetchStock);
+            await startupLoad('locations', loadLocationsFromCloud);
+            await startupLoad('staff', loadStaffFromCloud);
+            await startupLoad('salary deductions', loadSalaryDeductions);
+            await startupLoad('payroll', loadPayrollFromCloud);
+            await startupLoad('assets', loadAssetsFromCloud);
+
             renderAll();
             refreshLocationDropdownOptions();
 
@@ -14268,7 +14282,6 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
                 document.getElementById('locRepTo').value = y + '-12-31';
             })();
 
-            setupTabs();
             setupFilters();
             setupTaskFilters();
             setupCategoryFilters();
