@@ -3940,6 +3940,27 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                 </div>
                 <div id="attCorrectionList" style="padding:1rem;"><div class="empty-row">Loading correction requests…</div></div>
             </div>
+            <div class="table-section" style="margin-top:1rem;">
+                <div class="table-section-header">
+                    <h4><i class="fas fa-calendar-days" style="color:#5fc7bc;margin-right:.4rem;"></i> Kenyan public holiday calendar</h4>
+                    <button class="btn btn-ghost" id="attRefreshHolidaysBtn"><i class="fas fa-sync"></i> Refresh calendar</button>
+                </div>
+                <div style="padding:1rem;">
+                    <p class="muted" style="margin-top:0;">Add confirmed Kenyan public holidays, including movable and one-off gazetted dates. The payroll preview uses active national holidays. Dates are not preloaded; verify each date against an official notice before adding it.</p>
+                    <form id="attHolidayForm" class="filter-bar" style="display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:1rem;">
+                        <input type="date" id="attHolidayDate" required aria-label="Holiday date" style="min-width:160px;">
+                        <input type="text" id="attHolidayName" required maxlength="160" placeholder="Holiday name" aria-label="Holiday name" style="min-width:200px;flex:1;">
+                        <input type="text" id="attHolidaySource" maxlength="500" placeholder="Gazette / official source reference (optional)" aria-label="Source reference" style="min-width:220px;flex:1;">
+                        <button type="submit" class="btn btn-primary" id="attAddHolidayBtn"><i class="fas fa-plus"></i> Add holiday</button>
+                    </form>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead><tr><th>Date</th><th>Holiday</th><th>Source reference</th><th>Status</th><th>Action</th></tr></thead>
+                            <tbody id="attHolidayRows"><tr><td colspan="5"><div class="empty-row">Loading holiday calendar…</div></td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
         </div>
 
 
@@ -13899,6 +13920,7 @@ function openTxnModal(txn = null) {
         let attendanceToday = [];
         let attendanceCorrections = [];
         let attendanceListenersBound = false;
+        let attendanceHolidays = [];
 
         function attendanceKenyaDate() {
             return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -14036,6 +14058,86 @@ function openTxnModal(txn = null) {
             } catch (e) { showToast("Correction review failed: " + e.message, "error"); }
         }
 
+        async function fetchAttendanceHolidays() {
+            const body = document.getElementById("attHolidayRows");
+            if (body) body.innerHTML = '<tr><td colspan="5"><div class="empty-row"><i class="fas fa-spinner fa-spin"></i> Loading holiday calendar…</div></td></tr>';
+            try {
+                const { data, error } = await supabaseClient
+                    .from("payroll_public_holidays")
+                    .select("id,holiday_date,holiday_name,source_reference,is_active")
+                    .eq("country_code", "KE")
+                    .is("region", null)
+                    .order("holiday_date", { ascending: true });
+                if (error) throw error;
+                attendanceHolidays = data || [];
+                renderAttendanceHolidays();
+            } catch (e) {
+                if (body) body.innerHTML = `<tr><td colspan="5"><div class="empty-row">${escapeHTML(e.message)}</div></td></tr>`;
+                showToast("Holiday calendar could not be loaded: " + e.message, "error");
+            }
+        }
+
+        function renderAttendanceHolidays() {
+            const body = document.getElementById("attHolidayRows");
+            if (!body) return;
+            if (!attendanceHolidays.length) {
+                body.innerHTML = '<tr><td colspan="5"><div class="empty-row">No holidays have been added yet. Add verified dates above.</div></td></tr>';
+                return;
+            }
+            body.innerHTML = attendanceHolidays.map(h => `<tr>
+                <td>${attendanceDateText(h.holiday_date)}</td>
+                <td><strong>${escapeHTML(h.holiday_name)}</strong></td>
+                <td>${escapeHTML(h.source_reference || "—")}</td>
+                <td><span style="color:${h.is_active ? "#73e2b8" : "#ff9eaa"};">${h.is_active ? "Active" : "Inactive"}</span></td>
+                <td>${h.is_active ? `<button class="btn btn-ghost" style="padding:.35rem .6rem;font-size:.72rem;color:#ff9eaa;" data-holiday-disable="${h.id}">Deactivate</button>` : '<span class="muted">Inactive</span>'}</td>
+            </tr>`).join("");
+        }
+
+        async function addAttendanceHoliday(event) {
+            event.preventDefault();
+            const date = document.getElementById("attHolidayDate").value;
+            const name = document.getElementById("attHolidayName").value.trim();
+            const source = document.getElementById("attHolidaySource").value.trim();
+            const button = document.getElementById("attAddHolidayBtn");
+            if (!date || name.length < 2) return;
+            button.disabled = true;
+            try {
+                const sessionResult = await supabaseClient.auth.getSession();
+                const userId = sessionResult.data?.session?.user?.id;
+                if (!userId) throw new Error("Your session has expired. Sign in again.");
+                const { error } = await supabaseClient.from("payroll_public_holidays").insert({
+                    holiday_date: date,
+                    holiday_name: name,
+                    country_code: "KE",
+                    region: null,
+                    source_reference: source || null,
+                    is_active: true,
+                    created_by: userId
+                });
+                if (error) {
+                    if (error.code === "23505") throw new Error("A holiday is already registered for that date.");
+                    throw error;
+                }
+                document.getElementById("attHolidayForm").reset();
+                showToast("Public holiday added to the payroll calendar.", "success");
+                await fetchAttendanceHolidays();
+            } catch (e) {
+                showToast("Could not add holiday: " + e.message, "error");
+            } finally { button.disabled = false; }
+        }
+
+        async function deactivateAttendanceHoliday(id) {
+            if (!confirm("Deactivate this holiday? Existing payroll previews may change when recalculated. The holiday record will be retained.")) return;
+            try {
+                const { error } = await supabaseClient.from("payroll_public_holidays")
+                    .update({ is_active: false })
+                    .eq("id", Number(id));
+                if (error) throw error;
+                showToast("Holiday deactivated. The record remains in the calendar history.", "success");
+                await fetchAttendanceHolidays();
+            } catch (e) { showToast("Could not deactivate holiday: " + e.message, "error"); }
+        }
+
         function setupAttendanceManagement() {
             if (attendanceListenersBound) return;
             attendanceListenersBound = true;
@@ -14044,6 +14146,12 @@ function openTxnModal(txn = null) {
             document.getElementById("attLoadTeamBtn")?.addEventListener("click", fetchAttendanceToday);
             document.getElementById("attRefreshBtn")?.addEventListener("click", () => Promise.all([fetchAttendanceToday(), fetchAttendanceCorrections()]));
             document.getElementById("attRefreshCorrectionsBtn")?.addEventListener("click", fetchAttendanceCorrections);
+            document.getElementById("attRefreshHolidaysBtn")?.addEventListener("click", fetchAttendanceHolidays);
+            document.getElementById("attHolidayForm")?.addEventListener("submit", addAttendanceHoliday);
+            document.getElementById("attHolidayRows")?.addEventListener("click", event => {
+                const button = event.target.closest("button[data-holiday-disable]");
+                if (button) deactivateAttendanceHoliday(button.dataset.holidayDisable);
+            });
             document.getElementById("attendanceBody")?.addEventListener("click", event => {
                 const button = event.target.closest("button[data-att-review]");
                 if (button) reviewAttendanceRecord(button.dataset.id, button.dataset.attReview);
@@ -14056,7 +14164,7 @@ function openTxnModal(txn = null) {
 
         async function loadAttendanceManagement() {
             setupAttendanceManagement();
-            await Promise.all([fetchAttendanceToday(), fetchAttendanceCorrections()]);
+            await Promise.all([fetchAttendanceToday(), fetchAttendanceCorrections(), fetchAttendanceHolidays()]);
         }
 
         // ==================================================
