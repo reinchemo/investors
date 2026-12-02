@@ -14879,7 +14879,7 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
                   // --- SECURE STARTUP GATE ---
         async function startApp() {
             try {
-                supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+                ensureFinanceSupabaseClient();
                 const { data: { session } } = await supabaseClient.auth.getSession();
                 
                 if (!session) {
