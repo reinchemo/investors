@@ -180,7 +180,7 @@ Deno.serve(async (req: Request) => {
       if (!run || run.status !== "draft") return reply({ error: "Advances can only be linked to a draft payroll run." }, 409);
       const { data: items, error: itemsError } = await admin.from("payroll_items").select("id,staff_id,advance_deduction").eq("run_id", runId);
       if (itemsError) throw itemsError;
-      let linked = 0;
+      const plans: any[] = [];
       for (const item of items || []) {
         const expected = Number(item.advance_deduction || 0);
         const { data: advances, error: advError } = await admin.from("staff_salary_advances")
@@ -188,13 +188,16 @@ Deno.serve(async (req: Request) => {
         if (advError) throw advError;
         const actual = (advances || []).reduce((sum: number, a: any) => sum + Number(a.approved_amount || 0), 0);
         if (Math.abs(actual - expected) > 0.01) return reply({ error: "Salary advance records changed during payroll preparation. Refresh and rebuild the draft." }, 409);
-        if (actual <= 0) continue;
-        const ids = (advances || []).map((a: any) => a.id);
+        if (actual > 0) plans.push({ itemId: item.id, amount: actual, ids: (advances || []).map((a: any) => a.id) });
+      }
+      // Validate every employee first, then link records. This avoids partial linking on a mismatch.
+      let linked = 0;
+      for (const plan of plans) {
         const { error: linkError } = await admin.from("staff_salary_advances").update({
-          status: "deducted", payroll_item_id: item.id, deducted_at: new Date().toISOString(), updated_at: new Date().toISOString()
-        }).in("id", ids).eq("status", "paid").is("payroll_item_id", null);
+          status: "deducted", payroll_item_id: plan.itemId, deducted_at: new Date().toISOString(), updated_at: new Date().toISOString()
+        }).in("id", plan.ids).eq("status", "paid").is("payroll_item_id", null);
         if (linkError) throw linkError;
-        linked += actual;
+        linked += plan.amount;
       }
       return reply({ success: true, linked_amount: linked });
     }
