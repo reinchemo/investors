@@ -112,6 +112,7 @@ main{width:100%;max-width:none;margin:0;padding:26px clamp(16px,2.4vw,40px) 70px
  <div class="card"><div class="section-head"><div><h2>Ordinary equity investors</h2><p>Shareholders remain separate from short-term funders unless explicitly linked.</p></div></div><div class="table-wrap"><table><thead><tr><th>Investor</th><th>Investor #</th><th>Email</th><th>Phone</th><th>Status</th></tr></thead><tbody id="equityBody"></tbody></table></div></div>
 </section>
 </main>
+<div id="commitmentDetailModal" class="detail-modal" onclick="if(event.target===this)this.classList.remove('show')"><div class="card detail-dialog"><div class="section-head"><div><span class="eyebrow">FUNDING CONTRACT</span><h2>Commitment details</h2><p class="muted small">Based on signed terms and verified ledger activity.</p></div><button class="btn" onclick="document.getElementById('commitmentDetailModal').classList.remove('show')">Close</button></div><div id="commitmentDetailBody" class="detail-grid"></div></div></div>
 <script>
 const URL="https://ujhasodlnduoozlmxdbv.supabase.co";
 const KEY="sb_publishable_DK0i6IuTFcE6_g1P6gG_-A_IkwguvIL";
