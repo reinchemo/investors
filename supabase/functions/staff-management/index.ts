@@ -73,6 +73,56 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    if (action === "list_salary_deductions") {
+      const { data, error } = await admin
+        .from("staff_salary_deductions")
+        .select("id,staff_id,amount,reason,deduction_type,effective_period,status,created_at,created_by,applied_at,applied_payroll_run_id")
+        .order("created_at", { ascending: false })
+        .limit(500);
+      if (error) throw error;
+      return reply({ success: true, deductions: data || [] });
+    }
+
+    if (action === "create_salary_deduction") {
+      const staffId = Number(body.staff_id);
+      const amount = Number(body.amount);
+      const reason = String(body.reason || "").trim();
+      const deductionType = String(body.deduction_type || "one_time");
+      const effectivePeriod = String(body.effective_period || "");
+      if (!Number.isSafeInteger(staffId) || staffId <= 0) return reply({ error: "Select a valid employee." }, 400);
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 100000000) return reply({ error: "Enter a valid deduction amount greater than zero." }, 400);
+      if (reason.length < 3 || reason.length > 500) return reply({ error: "Enter a reason between 3 and 500 characters." }, 400);
+      if (!["one_time", "recurring"].includes(deductionType)) return reply({ error: "Select a valid deduction type." }, 400);
+      if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(effectivePeriod)) return reply({ error: "Select a valid effective payroll month." }, 400);
+
+      const { data: employee, error: employeeError } = await admin
+        .from("staff")
+        .select("id,full_name,employee_number,salary,status")
+        .eq("id", staffId)
+        .is("deleted_at", null)
+        .maybeSingle();
+      if (employeeError) throw employeeError;
+      if (!employee || employee.status !== "active") return reply({ error: "Only active employees can receive a new deduction." }, 404);
+
+      const { data, error } = await admin.from("staff_salary_deductions").insert({
+        staff_id: staffId,
+        amount,
+        reason,
+        deduction_type: deductionType,
+        effective_period: effectivePeriod,
+        status: "approved",
+        created_by: authData.user.id,
+      }).select("id,staff_id,amount,reason,deduction_type,effective_period,status,created_at,created_by").single();
+      if (error) throw error;
+
+      return reply({
+        success: true,
+        deduction: data,
+        employee: { id: employee.id, full_name: employee.full_name, employee_number: employee.employee_number },
+        message: "Deduction recorded. The employee's basic salary was not changed.",
+      });
+    }
+
     if (action === "create_staff") {
       const fullName = String(body.full_name || "").trim();
       const employeeNumber = String(body.employee_number || "").trim();

@@ -3238,6 +3238,51 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                     </table>
                 </div>
             </div>
+
+            <!-- SALARY DEDUCTIONS -->
+            <section class="table-section" id="salaryDeductionsPanel" style="margin-top:22px;padding:20px;border:1px solid rgba(95,199,188,.22);border-radius:16px;background:rgba(11,25,42,.72);">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:16px;">
+                    <div>
+                        <h2 style="font:700 1.05rem 'Space Grotesk',sans-serif;color:#e8eef7;"><i class="fas fa-file-invoice-dollar" style="color:#5fc7bc;margin-right:8px;"></i>Salary Deductions</h2>
+                        <p style="color:#8fa9c4;font-size:.76rem;margin-top:5px;max-width:620px;line-height:1.6;">Record an employee deduction separately from their basic salary. The staff salary field is never edited by this feature.</p>
+                    </div>
+                    <span id="deductionAdminStatus" class="status-pill active">Admin controls</span>
+                </div>
+                <div style="display:grid;grid-template-columns:minmax(260px,.95fr) minmax(320px,1.4fr);gap:18px;align-items:start;">
+                    <form id="salaryDeductionForm" style="padding:16px;border:1px solid rgba(120,200,220,.16);border-radius:13px;background:rgba(255,255,255,.025);">
+                        <h3 style="font:700 .9rem 'Space Grotesk',sans-serif;margin-bottom:13px;color:#dce8f5;">Record a deduction</h3>
+                        <label style="display:block;font-size:.72rem;color:#9bb4ce;margin:10px 0 6px;">Employee</label>
+                        <select id="deductionStaffId" required style="width:100%;padding:11px;border-radius:9px;background:#101e31;color:#e8eef7;border:1px solid rgba(120,200,220,.22);">
+                            <option value="">Loading employees…</option>
+                        </select>
+                        <div id="deductionSalaryPreview" style="font-size:.72rem;color:#8fa9c4;margin-top:7px;">Select an employee to view their current basic salary.</div>
+                        <label style="display:block;font-size:.72rem;color:#9bb4ce;margin:12px 0 6px;">Deduction amount (KSh)</label>
+                        <input id="deductionAmount" type="number" min="0.01" step="0.01" required placeholder="e.g. 1000" style="width:100%;padding:11px;border-radius:9px;background:#101e31;color:#e8eef7;border:1px solid rgba(120,200,220,.22);">
+                        <label style="display:block;font-size:.72rem;color:#9bb4ce;margin:12px 0 6px;">Reason</label>
+                        <textarea id="deductionReason" rows="3" maxlength="500" required placeholder="Explain why this deduction is being recorded…" style="width:100%;padding:11px;border-radius:9px;background:#101e31;color:#e8eef7;border:1px solid rgba(120,200,220,.22);resize:vertical;"></textarea>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                            <div><label style="display:block;font-size:.72rem;color:#9bb4ce;margin:12px 0 6px;">Type</label><select id="deductionType" style="width:100%;padding:10px;border-radius:9px;background:#101e31;color:#e8eef7;border:1px solid rgba(120,200,220,.22);"><option value="one_time">One-time</option><option value="recurring">Recurring monthly</option></select></div>
+                            <div><label style="display:block;font-size:.72rem;color:#9bb4ce;margin:12px 0 6px;">Effective month</label><input id="deductionPeriod" type="month" required style="width:100%;padding:10px;border-radius:9px;background:#101e31;color:#e8eef7;border:1px solid rgba(120,200,220,.22);"></div>
+                        </div>
+                        <div id="deductionNetPreview" style="margin-top:13px;padding:11px;border-radius:9px;background:rgba(95,199,188,.08);border:1px solid rgba(95,199,188,.18);font-size:.75rem;color:#c8d9e9;">Estimated remaining amount will appear here. Basic salary remains unchanged.</div>
+                        <button id="saveSalaryDeductionBtn" type="submit" class="btn btn-primary" style="width:100%;margin-top:14px;justify-content:center;"><i class="fas fa-plus-circle"></i> Record Deduction</button>
+                        <p style="font-size:.65rem;line-height:1.5;color:#718ba7;margin-top:10px;">Only record deductions with a lawful basis and required employee documentation/consent. Saving records the deduction; it does not edit the employee's basic salary.</p>
+                    </form>
+                    <div style="min-width:0;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+                            <div><strong style="font-size:.83rem;color:#dce8f5;">Recorded deductions</strong><div style="font-size:.68rem;color:#829bb5;margin-top:3px;">Most recent entries across employees</div></div>
+                            <button type="button" class="btn btn-ghost" id="refreshSalaryDeductionsBtn" style="font-size:.7rem;min-height:34px;"><i class="fas fa-rotate"></i> Refresh</button>
+                        </div>
+                        <div class="table-wrap" style="max-height:430px;overflow:auto;">
+                            <table class="data-table" style="min-width:650px;">
+                                <thead><tr><th>Employee</th><th>Reason</th><th>Amount</th><th>Type</th><th>Period</th><th>Status</th></tr></thead>
+                                <tbody id="salaryDeductionsBody"><tr><td colspan="6" class="empty-row">Loading deductions…</td></tr></tbody>
+                            </table>
+                        </div>
+                        <div id="salaryDeductionsMessage" style="font-size:.72rem;color:#8fa9c4;margin-top:9px;" role="status"></div>
+                    </div>
+                </div>
+            </section>
         </div>
 
         <!-- PAYROLL VIEW -->
@@ -14165,6 +14210,7 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
             await fetchStock();
             await loadLocationsFromCloud();
             await loadStaffFromCloud();
+            await loadSalaryDeductions();
             await loadPayrollFromCloud();
             await loadAssetsFromCloud();
             
@@ -14766,6 +14812,136 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});
  else init();
 })();
+
+
+// ==================================================
+// STAFF SALARY DEDUCTIONS UI
+// ==================================================
+let salaryDeductionRows = [];
+function deductionMoney(value) {
+    return 'KSh ' + Number(value || 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function selectedDeductionStaff() {
+    const id = Number(document.getElementById('deductionStaffId')?.value);
+    return staff.find(person => Number(person.id) === id) || null;
+}
+function updateDeductionPreview() {
+    const employee = selectedDeductionStaff();
+    const amount = Math.max(0, Number(document.getElementById('deductionAmount')?.value || 0));
+    const salaryBox = document.getElementById('deductionSalaryPreview');
+    const netBox = document.getElementById('deductionNetPreview');
+    if (!employee) {
+        salaryBox.textContent = 'Select an employee to view their current basic salary.';
+        netBox.textContent = 'Estimated remaining amount will appear here. Basic salary remains unchanged.';
+        return;
+    }
+    const salary = Number(employee.salary || 0);
+    salaryBox.textContent = 'Current basic salary: ' + deductionMoney(salary) + ' · This value will not be changed.';
+    netBox.innerHTML = '<strong>Basic salary:</strong> ' + deductionMoney(salary) +
+        '<br><strong>Deduction entered:</strong> ' + deductionMoney(amount) +
+        '<br><strong>Illustrative remainder:</strong> ' + deductionMoney(Math.max(0, salary - amount)) +
+        '<br><span style="color:#8fa9c4;font-size:.66rem;">Illustration only. Payroll calculation and approval rules determine actual net pay.</span>';
+    if (amount > salary && salary > 0) {
+        netBox.innerHTML += '<br><span style="color:#f0b36d;">Warning: deduction exceeds the employee’s current basic salary.</span>';
+    }
+}
+function renderSalaryDeductions() {
+    const body = document.getElementById('salaryDeductionsBody');
+    if (!body) return;
+    if (!salaryDeductionRows.length) {
+        body.innerHTML = '<tr><td colspan="6"><div class="empty-row">No salary deductions recorded yet. Use the form to test with one employee.</div></td></tr>';
+        return;
+    }
+    body.innerHTML = salaryDeductionRows.map(row => {
+        const employee = staff.find(person => Number(person.id) === Number(row.staff_id));
+        const employeeName = employee ? employee.fullName : ('Employee #' + row.staff_id);
+        const employeeNo = employee?.employeeNumber || '';
+        return '<tr><td><strong>' + escapeHTML(employeeName) + '</strong><div style="font-size:.65rem;color:#829bb5;">' + escapeHTML(employeeNo) + '</div></td>' +
+            '<td style="max-width:180px;white-space:normal;">' + escapeHTML(row.reason || '') + '</td>' +
+            '<td style="text-align:right;white-space:nowrap;">' + deductionMoney(row.amount) + '</td>' +
+            '<td>' + escapeHTML(String(row.deduction_type || 'one_time').replace('_', ' ')) + '</td>' +
+            '<td>' + escapeHTML(row.effective_period || '—') + '</td>' +
+            '<td><span class="status-pill ' + (row.status === 'applied' ? 'active' : row.status === 'cancelled' ? 'inactive' : 'pending') + '">' + escapeHTML(row.status || 'approved') + '</span></td></tr>';
+    }).join('');
+}
+async function loadSalaryDeductions() {
+    const panel = document.getElementById('salaryDeductionsPanel');
+    if (!panel || !supabaseClient) return;
+    const select = document.getElementById('deductionStaffId');
+    if (select) {
+        const current = select.value;
+        const activeStaff = staff.filter(person => person.status === 'active');
+        select.innerHTML = '<option value="">Select employee…</option>' + activeStaff.map(person =>
+            '<option value="' + Number(person.id) + '">' + escapeHTML(person.fullName) + ' · ' + escapeHTML(person.employeeNumber || 'No employee #') + '</option>'
+        ).join('');
+        if (current && activeStaff.some(person => String(person.id) === current)) select.value = current;
+    }
+    if (!window.IS_FULL_ADMIN) {
+        panel.style.display = 'none';
+        return;
+    }
+    panel.style.display = '';
+    const body = document.getElementById('salaryDeductionsBody');
+    if (body) body.innerHTML = '<tr><td colspan="6" class="empty-row">Loading deductions…</td></tr>';
+    try {
+        const { data, error } = await supabaseClient.functions.invoke('staff-management', { body: { action: 'list_salary_deductions' } });
+        if (error || data?.error) throw new Error(data?.error || error?.message || 'Unable to load deductions.');
+        salaryDeductionRows = data?.deductions || [];
+        renderSalaryDeductions();
+        const message = document.getElementById('salaryDeductionsMessage');
+        if (message) message.textContent = salaryDeductionRows.length + ' deduction record(s) loaded.';
+    } catch (error) {
+        if (body) body.innerHTML = '<tr><td colspan="6" class="empty-row">Could not load deductions: ' + escapeHTML(error.message) + '</td></tr>';
+        const message = document.getElementById('salaryDeductionsMessage');
+        if (message) message.textContent = 'Check that the salary-deduction migration and staff-management function have been deployed.';
+    }
+}
+async function submitSalaryDeduction(event) {
+    event.preventDefault();
+    const employee = selectedDeductionStaff();
+    const amount = Number(document.getElementById('deductionAmount').value);
+    const reason = document.getElementById('deductionReason').value.trim();
+    const deductionType = document.getElementById('deductionType').value;
+    const effectivePeriod = document.getElementById('deductionPeriod').value;
+    const button = document.getElementById('saveSalaryDeductionBtn');
+    const message = document.getElementById('salaryDeductionsMessage');
+    if (!employee) return showToast('Select an employee first.', 'error');
+    if (!Number.isFinite(amount) || amount <= 0) return showToast('Enter a valid deduction amount.', 'error');
+    if (reason.length < 3 || reason.length > 500) return showToast('Enter a clear reason for the deduction.', 'error');
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(effectivePeriod)) return showToast('Choose the effective payroll month.', 'error');
+    if (!confirm('Record ' + deductionMoney(amount) + ' for ' + employee.fullName + '? Their basic salary will remain ' + deductionMoney(employee.salary) + '.')) return;
+    button.disabled = true;
+    button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving…';
+    try {
+        const { data, error } = await supabaseClient.functions.invoke('staff-management', {
+            body: { action: 'create_salary_deduction', staff_id: employee.id, amount, reason, deduction_type: deductionType, effective_period: effectivePeriod }
+        });
+        if (error || data?.error || !data?.success) throw new Error(data?.error || error?.message || 'Unable to record deduction.');
+        await loadSalaryDeductions();
+        document.getElementById('deductionAmount').value = '';
+        document.getElementById('deductionReason').value = '';
+        updateDeductionPreview();
+        if (message) message.textContent = data.message + ' Employee: ' + employee.fullName + '.';
+        showToast('Deduction recorded. Basic salary unchanged.', 'success');
+    } catch (error) {
+        if (message) message.textContent = error.message;
+        showToast('Could not record deduction: ' + error.message, 'error');
+    } finally {
+        button.disabled = false;
+        button.innerHTML = '<i class="fas fa-plus-circle"></i> Record Deduction';
+    }
+}
+(function bindSalaryDeductionUI() {
+    const form = document.getElementById('salaryDeductionForm');
+    if (!form) return;
+    const now = new Date();
+    document.getElementById('deductionPeriod').value = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+    document.getElementById('deductionStaffId').addEventListener('change', updateDeductionPreview);
+    document.getElementById('deductionAmount').addEventListener('input', updateDeductionPreview);
+    form.addEventListener('submit', submitSalaryDeduction);
+    document.getElementById('refreshSalaryDeductionsBtn').addEventListener('click', loadSalaryDeductions);
+})();
+
 </script>
 </body>
 

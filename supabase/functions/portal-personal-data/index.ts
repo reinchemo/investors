@@ -291,17 +291,18 @@ Deno.serve(async (req) => {
       const [year, month] = period.split("-").map(Number);
       const start = `${period}-01`;
       const end = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
-      const [staffResult, attendanceResult, leaveResult, overtimeResult] = await Promise.all([
+      const [staffResult, attendanceResult, leaveResult, overtimeResult, deductionsResult] = await Promise.all([
         admin.from("staff").select("id, employee_number, full_name, salary, start_date, end_date, status, annual_leave_days").eq("id", account.staff_id).maybeSingle(),
         admin.from("attendance").select("id, date, check_in, check_out, status, approval_notes").eq("staff_id", account.staff_id).gte("date", start).lte("date", end).order("date", { ascending: false }),
         admin.from("leave_requests").select("id, leave_type, start_date, end_date, days, status, notes, rejection_reason").eq("staff_id", account.staff_id).eq("status", "approved").lte("start_date", end).gte("end_date", start).order("start_date", { ascending: false }),
         admin.from("overtime_entries").select("id, period, hours, rate_per_hour, amount, status, reason").eq("staff_id", account.staff_id).eq("period", period).order("created_at", { ascending: false }),
+        admin.from("staff_salary_deductions").select("id, amount, reason, deduction_type, effective_period, status, created_at, applied_at").eq("staff_id", account.staff_id).order("created_at", { ascending: false }).limit(200),
       ]);
-      if (staffResult.error || attendanceResult.error || leaveResult.error || overtimeResult.error) {
-        console.error("Employee earnings:", staffResult.error, attendanceResult.error, leaveResult.error, overtimeResult.error);
+      if (staffResult.error || attendanceResult.error || leaveResult.error || overtimeResult.error || deductionsResult.error) {
+        console.error("Employee earnings:", staffResult.error, attendanceResult.error, leaveResult.error, overtimeResult.error, deductionsResult.error);
         return jsonResponse({ error: "Unable to load your earnings records." }, 500);
       }
-      return jsonResponse({ success: true, staff: staffResult.data || null, attendance: attendanceResult.data || [], leave_requests: leaveResult.data || [], overtime: overtimeResult.data || [] });
+      return jsonResponse({ success: true, staff: staffResult.data || null, attendance: attendanceResult.data || [], leave_requests: leaveResult.data || [], overtime: overtimeResult.data || [], deductions: deductionsResult.data || [] });
     }
 
     // EMPLOYEE OVERTIME SUBMISSION (STAFF ID IS ALWAYS DERIVED SERVER-SIDE)
