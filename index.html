@@ -10027,7 +10027,7 @@ async function openNewTemplateModal() {
                 // --- SECURE STARTUP GATE ---
               async function startApp() {
             try {
-                supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+                ensureStarlinkSupabaseClient();
                 const { data: { session } } = await supabaseClient.auth.getSession();
                 
                 if (!session) {
