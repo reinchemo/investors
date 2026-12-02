@@ -10674,15 +10674,6 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                 }
             }
 
-            // Link each granted advance to this payroll item so it cannot be deducted twice.
-            const advanceApply = await supabaseClient.functions.invoke('staff-management', { body: { action: 'apply_salary_advances', run_id: runId } });
-            if (advanceApply.error || advanceApply.data?.error || !advanceApply.data?.success) {
-                await supabaseClient.from('payroll_items').delete().eq('run_id', runId);
-                await supabaseClient.from('payroll_runs').delete().eq('id', runId);
-                err.textContent = 'Could not apply salary advances: ' + (advanceApply.data?.error || advanceApply.error?.message || 'Unknown error');
-                err.style.display = 'block'; nextBtn.disabled = false; nextBtn.innerHTML = '<i class="fas fa-check"></i> Save Draft'; return;
-            }
-
             // 2. NEW: Sync to Unified Payments table (Item 14)
             const unifiedPayments = included.map(l => {
                 const staffMember = staff.find(s => s.id === l.staffId);
@@ -10962,10 +10953,14 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                 return;
             }
 
+            const advanceApply = await supabaseClient.functions.invoke('staff-management', { body: { action: 'apply_salary_advances', run_id: runId } });
+            if (advanceApply.error || advanceApply.data?.error || !advanceApply.data?.success) {
+                showToast('Payroll posted, but advance repayment linking needs attention: ' + (advanceApply.data?.error || advanceApply.error?.message || 'Unknown error'), 'error');
+            }
             await Promise.all([fetchFromCloud(), loadPayrollFromCloud()]);
             renderAll();
             openPayrollDetail(runId);
-            showToast('✅ Payroll posted to ledger', 'success');
+            if (!advanceApply.error && !advanceApply.data?.error) showToast('✅ Payroll posted to ledger', 'success');
         }
 
         async function cancelPayrollRun(runId) {
@@ -10991,10 +10986,12 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                 return;
             }
 
+            const releaseResult = await supabaseClient.functions.invoke('staff-management', { body: { action: 'release_salary_advances', run_id: runId } });
+            if (releaseResult.error || releaseResult.data?.error) showToast('Payroll cancelled; advance records need manual review: ' + (releaseResult.data?.error || releaseResult.error?.message), 'error');
             await Promise.all([fetchFromCloud(), loadPayrollFromCloud()]);
             renderAll();
             openPayrollDetail(runId);
-            showToast('✅ Payroll cancelled', 'success');
+            if (!releaseResult.error && !releaseResult.data?.error) showToast('✅ Payroll cancelled', 'success');
         }
 
         window.approvePayrollRun = approvePayrollRun;
