@@ -425,7 +425,7 @@ Deno.serve(async (req) => {
           .eq("id", account.staff_id)
           .maybeSingle(),
         admin.from("leave_requests")
-          .select("id, leave_type, start_date, end_date, days, reason, status, notes, created_at")
+          .select("id, leave_type, start_date, end_date, days, reason, status, notes, rejection_reason, approved_at, rejected_at, created_at")
           .eq("staff_id", account.staff_id)
           .order("created_at", { ascending: false }),
       ]);

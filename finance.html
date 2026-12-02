@@ -3082,35 +3082,20 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
         <!-- APPROVALS VIEW -->
         <div class="view" data-view="approvals">
             <div class="headline">
-                <h1><i class="fas fa-check-double" style="color:#b8a0ff;"></i> Pending Approvals</h1>
+                <div><h1><i class="fas fa-check-double" style="color:#b8a0ff;"></i> Approval Centre</h1><p class="subtitle">Review requests submitted across STARLINK. Decisions update the employee portal and Finance records.</p></div>
+                <button class="btn btn-ghost" id="refreshApprovalsBtn"><i class="fas fa-rotate"></i> Refresh</button>
             </div>
-            <div class="info-banner">
-                <i class="fas fa-exclamation-triangle"></i>
-                <div>
-                    <strong>UI-level approval.</strong> Approve/Reject buttons are cosmetic.
-                </div>
+            <div class="summary-row" style="margin-bottom:16px">
+                <div class="summary-card"><div class="summary-label">PENDING REQUESTS</div><div class="summary-value" id="approvalTotalCount">0</div><div class="summary-sub">Across all request types</div></div>
+                <div class="summary-card"><div class="summary-label">LEAVE REQUESTS</div><div class="summary-value" id="approvalLeaveCount">0</div><div class="summary-sub">Awaiting review</div></div>
+                <div class="summary-card"><div class="summary-label">STAFF REQUESTS</div><div class="summary-value" id="approvalStaffCount">0</div><div class="summary-sub">Advances and overtime</div></div>
             </div>
-            <div class="table-section">
-                <div class="table-wrap">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>ID</th>
-                                <th>Date</th>
-                                <th>Type</th>
-                                <th>Category</th>
-                                <th>Description</th>
-                                <th style="text-align:right;">Amount</th>
-                                <th style="text-align:right;">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="approvalsBody"></tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-
-        <!-- LOCATIONS VIEW -->
+            <div class="info-banner"><i class="fas fa-circle-info"></i><div><strong>One approval centre.</strong> Leave, salary advances, overtime and financial transactions appear here. Detailed records remain available in their respective Finance sections.</div></div>
+            <div class="table-section"><div class="table-wrap"><table class="data-table" style="min-width:900px">
+                <thead><tr><th>Request</th><th>Submitted</th><th>Type</th><th>Employee / Category</th><th>Details</th><th style="text-align:right">Amount / Days</th><th style="text-align:right">Actions</th></tr></thead>
+                <tbody id="approvalsBody"><tr><td colspan="7" class="empty-row">Loading requests…</td></tr></tbody>
+            </table></div><div id="approvalsSyncStatus" style="font-size:.72rem;color:#8fa9c4;padding:10px 2px" role="status">Refreshes automatically while this section is open.</div></div>
+        </div>        <!-- LOCATIONS VIEW -->
         <div class="view" data-view="locations">
             <div class="headline">
                 <h1><i class="fas fa-map-marker-alt" style="color:#5fc7bc;"></i> Locations</h1>
@@ -8697,31 +8682,39 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
         }
 
         function renderApprovals() {
-            const body = document.getElementById('approvalsBody');
-            const pending = transactions.filter(t => t.status === 'pending');
-            document.getElementById('approvalsBadge').textContent = pending.length;
-
-            if (!pending.length) {
-                body.innerHTML = `<tr><td colspan="7"><div class="empty-row"><i class="fas fa-check-circle"></i>No pending approvals. All caught up!</div></td></tr>`;
-                return;
-            }
-
-            body.innerHTML = pending.map(t => `
-                <tr>
-                    <td class="id-cell">${escapeHTML(t.id)}</td>
-                    <td>${escapeHTML(t.date || '—')}</td>
-                    <td>${escapeHTML(txnTypeLabel(t.type))}</td>
-                    <td>${escapeHTML(t.category || '—')}</td>
-                    <td>${escapeHTML(t.description || '—')}</td>
-                    <td class="${txnAmountClass(t.type)}" style="text-align:right;">KSh ${fmt(t.amount)}</td>
-                    <td>
-                        <div class="row-actions">
-                            <button class="approve-btn" onclick="approveTxn('${t.id}')" title="Approve"><i class="fas fa-check"></i></button>
-                            <button class="del-btn" onclick="rejectTxn('${t.id}')" title="Reject"><i class="fas fa-times"></i></button>
-                        </div>
-                    </td>
-                </tr>
-            `).join('');
+            const body=document.getElementById('approvalsBody'); if(!body)return;
+            const txns=transactions.filter(t=>t.status==='pending');
+            const leaves=leaveRequests.filter(x=>x.status==='pending');
+            const overtime=overtimeEntries.filter(x=>x.status==='pending');
+            const advances=salaryAdvanceRows.filter(x=>['requested','pending'].includes(String(x.status||'').toLowerCase()));
+            const total=txns.length+leaves.length+overtime.length+advances.length;
+            document.getElementById('approvalsBadge').textContent=total;
+            document.getElementById('approvalTotalCount').textContent=total;
+            document.getElementById('approvalLeaveCount').textContent=leaves.length;
+            document.getElementById('approvalStaffCount').textContent=overtime.length+advances.length;
+            if(!total){body.innerHTML='<tr><td colspan="7"><div class="empty-row"><i class="fas fa-check-circle"></i>No pending requests. All caught up!</div></td></tr>';return;}
+            const rows=[];
+            leaves.forEach(l=>{const emp=staff.find(x=>Number(x.id)===Number(l.staffId));rows.push({id:l.id,date:l.createdAt||l.startDate,type:'Leave request',person:emp?.fullName||('Staff #'+l.staffId),details:leaveTypeLabel(l.leaveType)+' · '+l.startDate+' → '+l.endDate+' · '+(l.reason||''),amount:l.days+' day(s)',actions:'<button class="approve-btn" onclick="approveLeave('+Number(l.id)+')" title="Approve leave"><i class="fas fa-check"></i></button> <button class="del-btn" onclick="rejectLeave('+Number(l.id)+')" title="Reject leave"><i class="fas fa-times"></i></button>'});});
+            advances.forEach(a=>{const emp=a.employee||{},id=Number(a.id);rows.push({id:a.id,date:a.requested_at,type:'Salary advance',person:emp.full_name||('Staff #'+a.staff_id),details:a.reason||'Salary advance request',amount:deductionMoney(a.request_amount),actions:'<button class="approve-btn" onclick="handleSalaryAdvanceAction(\'approve\','+id+')" title="Approve advance"><i class="fas fa-check"></i></button> <button class="del-btn" onclick="handleSalaryAdvanceAction(\'reject\','+id+')" title="Reject advance"><i class="fas fa-times"></i></button>'});});
+            overtime.forEach(o=>{const emp=staff.find(x=>Number(x.id)===Number(o.staffId)),id=Number(o.id);rows.push({id:o.id,date:o.createdAt,type:'Overtime request',person:emp?.fullName||('Staff #'+o.staffId),details:o.period+' · '+o.hours+' hour(s) · '+(o.reason||''),amount:deductionMoney(o.amount),actions:'<button class="approve-btn" onclick="approveOvertime('+id+')" title="Approve overtime"><i class="fas fa-check"></i></button> <button class="del-btn" onclick="rejectOvertime('+id+')" title="Reject overtime"><i class="fas fa-times"></i></button>'});});
+            txns.forEach(t=>{const id=String(t.id).replace(/'/g,"\\'");rows.push({id:t.id,date:t.date,type:txnTypeLabel(t.type),person:t.category||'Finance',details:t.description||'—',amount:'KSh '+fmt(t.amount),actions:'<button class="approve-btn" onclick="approveTxn(\''+id+'\')" title="Approve transaction"><i class="fas fa-check"></i></button> <button class="del-btn" onclick="rejectTxn(\''+id+'\')" title="Reject transaction"><i class="fas fa-times"></i></button>'});});
+            rows.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+            body.innerHTML=rows.map(r=>'<tr><td class="id-cell">'+escapeHTML(r.id)+'</td><td>'+escapeHTML(r.date?new Date(r.date).toLocaleDateString('en-KE'):'—')+'</td><td><span class="status-pill pending">'+escapeHTML(r.type)+'</span></td><td>'+escapeHTML(r.person)+'</td><td style="white-space:normal;min-width:220px">'+escapeHTML(r.details)+'</td><td style="text-align:right;white-space:nowrap">'+escapeHTML(r.amount)+'</td><td><div class="row-actions">'+r.actions+'</div></td></tr>').join('');
+        }
+        async function refreshApprovalCentre(){
+            const status=document.getElementById('approvalsSyncStatus');if(status)status.textContent='Refreshing requests…';
+            await Promise.allSettled([fetchLeave(),fetchOvertime(),loadSalaryAdvances()]);
+            renderApprovals();
+            if(status)status.textContent='Last refreshed '+new Date().toLocaleTimeString('en-KE')+'. Refreshes every 15 seconds while this section is open.';
+        }
+        let approvalRefreshTimer=null;
+        function startApprovalRefresh(){
+            if(approvalRefreshTimer)clearInterval(approvalRefreshTimer);
+            approvalRefreshTimer=setInterval(()=>{
+                const active=document.querySelector('.view.active');
+                if(active?.dataset.view==='approvals')refreshApprovalCentre();
+                else if(active?.dataset.view==='leave')fetchLeave().then(renderLeave);
+            },15000);
         }
 
         function renderBackup() {
@@ -12508,6 +12501,7 @@ function openTxnModal(txn = null) {
                     if (currentActive === tab) return; // already on this tab
                     document.querySelectorAll('.tab[data-view]').forEach(t => t.classList.toggle('active', t === tab));
                     document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.dataset.view === view));
+                    if (view === 'approvals') refreshApprovalCentre();
                     if (view === 'locations') renderLocations();
                     if (view === 'staff') renderStaff();
                     if (view === 'payroll') renderPayroll();
@@ -14234,6 +14228,9 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
             // Bind navigation before network requests. A failed optional data
             // source must never leave the entire Finance workspace unresponsive.
             setupTabs();
+            startApprovalRefresh();
+            const refreshApprovalsBtn=document.getElementById('refreshApprovalsBtn');
+            if(refreshApprovalsBtn)refreshApprovalsBtn.addEventListener('click',refreshApprovalCentre);
 
             const startupLoad = async (label, loader) => {
                 try {
