@@ -17,6 +17,29 @@ button,a,input{font:inherit}.wrap{max-width:1280px;margin:auto;padding:26px 28px
 .empty,.loading{padding:22px;text-align:center;color:var(--muted);font-size:11px;border:1px dashed var(--line);border-radius:12px}.error{color:#ff9baa}.hidden{display:none!important}.muted{color:var(--muted)}.footer{text-align:center;color:var(--muted);font-size:10px;padding:22px}.spinner{width:17px;height:17px;border:2px solid rgba(255,255,255,.16);border-top-color:var(--cyan);border-radius:50%;display:inline-block;vertical-align:middle;animation:spin .8s linear infinite}
 @keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}@keyframes barGrow{from{transform:scaleY(.08);opacity:.4}to{transform:scaleY(1);opacity:1}}@keyframes spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 @media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.columns{grid-template-columns:1fr}}@media(max-width:540px){.wrap{padding:16px 13px 35px}.top{align-items:flex-start;flex-wrap:wrap}.actions{width:100%}.actions .btn{flex:1;text-align:center}.hero{padding:23px}.grid{gap:9px}.metric{padding:14px;min-height:120px}.panel{padding:15px}.chart{gap:5px}.bar-label{font-size:8px}}
+
+/* Salary advance request form refresh */
+#salaryAdvanceRequestForm.advance-form{display:block;padding:22px;border:1px solid rgba(69,223,208,.18);border-radius:18px;background:linear-gradient(145deg,rgba(20,39,64,.9),rgba(13,25,44,.96));box-shadow:inset 0 1px 0 rgba(255,255,255,.035)}
+.advance-form-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:21px}
+.advance-form-heading h4{font:700 18px Outfit;margin:5px 0 4px;color:var(--text)}
+.advance-form-heading p{font-size:11px;color:var(--muted);margin:0;line-height:1.6}
+.advance-kicker{font-size:9px;letter-spacing:1.7px;font-weight:800;color:var(--cyan)}
+.advance-form-icon{width:46px;height:46px;flex:0 0 46px;display:grid;place-items:center;border-radius:15px;color:var(--cyan);background:rgba(69,223,208,.1);border:1px solid rgba(69,223,208,.18);font-size:18px}
+.advance-fields{display:grid;grid-template-columns:minmax(220px,.78fr) minmax(0,1.6fr);gap:17px;align-items:start}
+.advance-field{min-width:0}.advance-field label{display:block;font-size:11px;font-weight:800;color:#dce8f8;margin:0 0 9px}.advance-field label span{color:var(--muted);font-weight:500}
+.advance-input-wrap{display:flex;align-items:center;min-height:54px;border:1px solid rgba(148,174,215,.2);border-radius:13px;background:rgba(6,14,28,.62);transition:border-color .2s,box-shadow .2s,background .2s}
+.advance-input-wrap:focus-within,.advance-field textarea:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(69,223,208,.1);background:rgba(7,17,32,.9);outline:none}
+.advance-input-wrap .currency-prefix{padding:0 14px;color:var(--cyan);font-size:12px;font-weight:800;border-right:1px solid var(--line)}
+.advance-input-wrap input{width:100%;min-width:0;height:52px;padding:0 14px;border:0!important;outline:none!important;box-shadow:none!important;background:transparent!important;color:var(--text);font:700 17px Outfit;border-radius:0 13px 13px 0}
+.advance-field textarea{display:block;width:100%;min-height:116px;resize:vertical;padding:14px 15px;border:1px solid rgba(148,174,215,.2);border-radius:13px;background:rgba(6,14,28,.62);color:var(--text);font:500 12px/1.65 'DM Sans',sans-serif;transition:border-color .2s,box-shadow .2s,background .2s}
+.advance-field textarea::placeholder,.advance-input-wrap input::placeholder{color:#7185a2;opacity:1}
+.advance-field>small,.field-foot{font-size:10px;color:var(--muted);line-height:1.5}.advance-field>small{display:block;margin-top:8px}.field-foot{display:flex;justify-content:space-between;gap:10px;margin-top:7px}
+.advance-form-footer{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-top:20px;padding-top:17px;border-top:1px solid var(--line)}
+.advance-secure-note{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:10px;line-height:1.5}.advance-secure-note i{color:var(--cyan)}
+.advance-submit{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:46px;padding:0 20px;border:0;background:linear-gradient(105deg,#37cfc4,#398ee9);color:#071626;font-weight:800;box-shadow:0 9px 24px rgba(48,183,204,.18);white-space:nowrap}.advance-submit:hover{border:0;background:linear-gradient(105deg,#5ae4d8,#58a7ff);box-shadow:0 12px 28px rgba(48,183,204,.25)}.advance-submit:disabled{opacity:.48;cursor:not-allowed;transform:none;box-shadow:none}
+#advanceRequestMessage{padding:0 2px;font-size:11px;line-height:1.6}
+@media(max-width:700px){.advance-fields{grid-template-columns:1fr}.advance-form-footer{align-items:stretch;flex-direction:column}.advance-submit{width:100%}}
+@media(max-width:480px){#salaryAdvanceRequestForm.advance-form{padding:16px}.advance-form-heading h4{font-size:16px}.advance-form-icon{width:40px;height:40px;flex-basis:40px}}
 </style>
 <link rel="stylesheet" href="portal-ui.css?v=20261124">
 </head><body><div class="wrap">
@@ -37,10 +60,21 @@ button,a,input{font:inherit}.wrap{max-width:1280px;margin:auto;padding:26px 28px
 <p class="muted" style="font-size:10px;margin-top:10px">Your basic salary remains unchanged. Approved deductions are applied separately when payroll is prepared.</p></section>
 <section class="panel portal-reveal" style="margin-top:16px"><div class="panel-title"><div><h3>Request a salary advance</h3><p>Available after 15 approved working days in the current month. Your request goes to the administrator for review.</p></div><i class="fa-solid fa-hand-holding-dollar"></i></div>
 <div id="advanceEligibility" class="notice" style="margin-bottom:14px">Checking your approved working days…</div>
-<form id="salaryAdvanceRequestForm" style="display:grid;grid-template-columns:1fr 2fr auto;gap:10px;align-items:end">
-<div><label for="advanceRequestAmount">Amount (KSh)</label><input id="advanceRequestAmount" type="number" min="1" step="0.01" required placeholder="e.g. 5000"></div>
-<div><label for="advanceRequestReason">Reason for request</label><input id="advanceRequestReason" type="text" maxlength="500" required placeholder="Briefly explain why you need the advance"></div>
-<button class="btn" id="submitAdvanceRequest" type="submit">Submit request</button>
+<form id="salaryAdvanceRequestForm" class="advance-form">
+<div class="advance-form-heading"><div><span class="advance-kicker">NEW REQUEST</span><h4>How much do you need?</h4><p>Enter the amount and tell your administrator what the advance is for.</p></div><span class="advance-form-icon"><i class="fa-solid fa-wallet"></i></span></div>
+<div class="advance-fields">
+<div class="advance-field">
+<label for="advanceRequestAmount">Advance amount <span>(KES)</span></label>
+<div class="advance-input-wrap amount-input"><span class="currency-prefix">KSh</span><input id="advanceRequestAmount" type="number" min="1" step="0.01" required placeholder="e.g. 5,000" inputmode="decimal"></div>
+<small>Enter the amount you would like to request.</small>
+</div>
+<div class="advance-field reason-field">
+<label for="advanceRequestReason">Reason for your request</label>
+<textarea id="advanceRequestReason" maxlength="500" minlength="3" rows="4" required placeholder="Explain briefly why you need the advance and any useful details…"></textarea>
+<div class="field-foot"><small>Keep your explanation clear and specific.</small><small><span id="advanceReasonCount">0</span>/500</small></div>
+</div>
+</div>
+<div class="advance-form-footer"><div class="advance-secure-note"><i class="fa-solid fa-lock"></i><span>Your request is private and will be sent to the administrator for review.</span></div><button class="btn advance-submit" id="submitAdvanceRequest" type="submit"><i class="fa-solid fa-paper-plane"></i><span>Submit advance request</span></button></div>
 </form>
 <div id="advanceRequestMessage" class="muted" style="margin-top:8px" role="status"></div>
 <div class="table-wrap" style="margin-top:14px"><table><thead><tr><th>Requested</th><th>Reason</th><th>Requested</th><th>Approved</th><th>Status</th></tr></thead><tbody id="employeeAdvances"><tr><td colspan="5" class="loading">Loading advance requests…</td></tr></tbody></table></div></section>
@@ -129,6 +163,8 @@ async function load(){
  finally{$("refreshBtn").innerHTML='<i class="fa-solid fa-rotate"></i> Refresh'}
 }
 
+const advanceReasonInput=$("advanceRequestReason"),advanceReasonCount=$("advanceReasonCount");
+if(advanceReasonInput&&advanceReasonCount)advanceReasonInput.addEventListener("input",()=>{advanceReasonCount.textContent=String(advanceReasonInput.value.length)});
 $("salaryAdvanceRequestForm").addEventListener("submit",async e=>{
  e.preventDefault();const button=$("submitAdvanceRequest"),message=$("advanceRequestMessage");
  const amount=Number($("advanceRequestAmount").value),reason=$("advanceRequestReason").value.trim();
