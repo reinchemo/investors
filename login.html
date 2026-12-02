@@ -575,12 +575,41 @@
 
             try {
 
-                // Authenticate the user
+                // Authenticate the user. Kenyan mobile numbers are accepted
+                // as passwords in either local (07... / 01...) or international
+                // (+2547... / +2541...) format.
+                function getKenyanPhonePasswordAlternative(value) {
+                    const raw = String(value || '').trim();
+                    const digits = raw.replace(/[\\s()-]/g, '');
 
-                const loginResult = await supabaseClient.auth.signInWithPassword({
+                    if (/^0[17]\\d{8}$/.test(digits)) {
+                        return '+254' + digits.slice(1);
+                    }
+                    if (/^\\+254[17]\\d{8}$/.test(digits)) {
+                        return '0' + digits.slice(4);
+                    }
+                    if (/^254[17]\\d{8}$/.test(digits)) {
+                        return '0' + digits.slice(3);
+                    }
+                    return null;
+                }
+
+                let loginResult = await supabaseClient.auth.signInWithPassword({
                     email: email,
                     password: password
                 });
+
+                // If the entered password looks like a Kenyan phone number,
+                // retry once using the equivalent national/international format.
+                if (loginResult.error) {
+                    const alternativePassword = getKenyanPhonePasswordAlternative(password);
+                    if (alternativePassword && alternativePassword !== password) {
+                        loginResult = await supabaseClient.auth.signInWithPassword({
+                            email: email,
+                            password: alternativePassword
+                        });
+                    }
+                }
 
                 if (loginResult.error) {
                     throw loginResult.error;
