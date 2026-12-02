@@ -9950,21 +9950,42 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
             } else {
                 row.created_by = CURRENT_USER;
                 const {
+                    data: createdStaff,
                     error
                 } = await supabaseClient
                     .from('staff')
-                    .insert(row);
+                    .insert(row)
+                    .select('id,full_name,email,phone,status')
+                    .single();
                 if (error) {
                     err.textContent = '⚠️ Save failed: ' + error.message;
                     err.style.display = 'block';
                     return;
+                }
+
+                let loginNotice = '';
+                if (createdStaff.status === 'active') {
+                    if (!createdStaff.email || !createdStaff.phone) {
+                        loginNotice = ' Employee saved, but portal login was not created: add both a valid email and phone number.';
+                    } else {
+                        const { data: loginData, error: loginError } = await supabaseClient.functions.invoke('manage-personal-portal-account', {
+                            body: { action: 'provision_employee_login', staff_id: createdStaff.id }
+                        });
+                        if (loginError || !loginData?.success) {
+                            let detail = loginData?.error || loginError?.message || 'Unknown login setup error.';
+                            if (loginError?.context) { try { detail = (await loginError.context.json()).error || detail; } catch (_) {} }
+                            loginNotice = ' Employee saved, but automatic login setup failed: ' + detail;
+                        } else {
+                            loginNotice = ' Portal login created. Username: ' + loginData.credentials.email + ' | Initial password: employee phone number. The employee must change it at first login.';
+                        }
+                    }
                 }
             }
 
             await loadStaffFromCloud();
             closeStaffModal();
             renderStaff();
-            showToast(wasEditing ? '✅ Staff updated' : '✅ Staff added', 'success');
+            showToast(wasEditing ? '✅ Staff updated' : (loginNotice ? '✅ Staff added.' + loginNotice : '✅ Staff added'), loginNotice && !loginNotice.startsWith(' Portal login created') ? 'error' : 'success');
         }
 
         async function toggleStaffStatus(staffId) {
