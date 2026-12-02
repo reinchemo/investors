@@ -480,6 +480,8 @@
             <div class="stat">
                 <small>Completed</small>
                 <strong id="completed">0</strong>
+                <small style="display:block;margin-top:8px">My completion rate</small>
+                <strong id="completionRate">0%</strong>
             </div>
         </section>
 
@@ -803,6 +805,12 @@
 
             el("completed").textContent =
                 countStatus("completed");
+            const completedCount = countStatus("completed");
+            const completionRate = currentTasks.length
+                ? Math.round((completedCount / currentTasks.length) * 100)
+                : 0;
+            const rateNode = el("completionRate");
+            if (rateNode) rateNode.textContent = completionRate + "%";
         }
 
         /* =========================================
