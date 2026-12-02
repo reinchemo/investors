@@ -235,6 +235,34 @@ Deno.serve(async(req)=>{
     const {data,error}=await admin.from("funding_parties").insert({legal_name:name,contact_name:String(body.contact_name||"").trim()||null,email:String(body.email||"").trim()||null,phone:String(body.phone||"").trim()||null,party_type:body.party_type==="company"?"company":"individual",investor_id:investorId,beneficial_ownership:Array.isArray(body.beneficial_ownership)?body.beneficial_ownership:[],payment_account:body.payment_account&&typeof body.payment_account==="object"?body.payment_account:null,consent_records:Array.isArray(body.consent_records)?body.consent_records:[],kyc_status:"not_started",status:"draft",notes:String(body.notes||"").slice(0,2000)||null}).select("*").single();
     if(error)throw error; await audit("party",data.id,"created",null,data); return out({success:true,record:data});
   }
+  if(action==="update_party"){
+    if(!(await need("edit")))return out({error:"Funding edit permission required."},403);
+    const id=Number(body.id),name=String(body.legal_name||"").trim();
+    if(!Number.isSafeInteger(id)||name.length<2||name.length>180)return out({error:"A valid funder and legal name are required."},400);
+    const {data:before,error:readError}=await admin.from("funding_parties").select("*").eq("id",id).maybeSingle();
+    if(readError)throw readError;if(!before)return out({error:"Funder not found."},404);
+    const investorId=body.investor_id?Number(body.investor_id):null;
+    if(investorId&&!Number.isSafeInteger(investorId))return out({error:"Invalid linked equity investor."},400);
+    if(investorId&&investorId!==before.investor_id){
+      const {data:linked,error:linkError}=await admin.from("funding_parties").select("id").eq("investor_id",investorId).neq("id",id).maybeSingle();
+      if(linkError)throw linkError;if(linked)return out({error:"That equity investor is already linked to another funder profile."},409);
+    }
+    const account=body.payment_account&&typeof body.payment_account==="object"?{
+      bank_name:String(body.payment_account.bank_name||"").trim()||null,
+      account_name:String(body.payment_account.account_name||"").trim()||null,
+      account_number:String(body.payment_account.account_number||"").trim()||null
+    }:before.payment_account;
+    const patch={
+      legal_name:name,party_type:body.party_type==="company"?"company":"individual",
+      contact_name:String(body.contact_name||"").trim()||null,
+      email:String(body.email||"").trim()||null,phone:String(body.phone||"").trim()||null,
+      investor_id:investorId,
+      beneficial_ownership:Array.isArray(body.beneficial_ownership)?body.beneficial_ownership:before.beneficial_ownership,
+      payment_account:account,updated_at:new Date().toISOString()
+    };
+    const {data,error}=await admin.from("funding_parties").update(patch).eq("id",id).select("*").single();
+    if(error)throw error;await audit("party",id,"details_updated",before,data);return out({success:true,record:data});
+  }
   if(action==="set_party_status"){
     if(!(await need("edit")))return out({error:"Funding edit permission required."},403);
     const id=Number(body.id),status=String(body.status||"");
