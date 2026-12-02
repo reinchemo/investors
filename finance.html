@@ -2597,7 +2597,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                         <tbody id="pwLineItemsBody"></tbody>
                         <tfoot>
                             <tr class="payroll-total-row">
-                                <td colspan="4" style="text-align:right; padding-right:1rem;">TOTAL</td>
+                                <td colspan="8" style="text-align:right; padding-right:1rem;">TOTAL NET</td>
                                 <td style="text-align:right;" id="pwLineTotal">KSh 0</td>
                             </tr>
                         </tfoot>
@@ -10465,7 +10465,7 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
 
         function renderWizardReview(){
  const period=document.getElementById('pwPeriod').value.trim(),date=document.getElementById('pwRunDate').value,rows=wizardLines.filter(x=>x.include);
- const gross=rows.reduce((a,x)=>a+x.amount+x.allowance,0),ded=rows.reduce((a,x)=>a+x.deduction,0),net=gross-ded;
+ const gross=rows.reduce((a,x)=>a+x.amount+x.allowance,0),ded=rows.reduce((a,x)=>a+x.deduction+x.advanceDeduction,0),net=gross-ded;
  const html=rows.map(x=>`<tr><td>${escapeHTML(x.fullName)}</td><td>KSh ${fmt(x.amount)}</td><td>KSh ${fmt(x.allowance)}</td><td>KSh ${fmt(x.advanceDeduction)}</td><td>KSh ${fmt(x.deduction)}</td><td>KSh ${fmt(x.amount+x.allowance-x.deduction-x.advanceDeduction)}</td></tr>`).join('');
  document.getElementById('pwReviewBody').innerHTML=`<p>Period: ${escapeHTML(period)} · Run date: ${escapeHTML(date)} · Employees: ${rows.length}</p><p>Gross: KSh ${fmt(gross)} · Deductions: KSh ${fmt(ded)} · <b>Net payable: KSh ${fmt(net)}</b></p><div class="table-section"><table class="data-table"><thead><tr><th>Employee</th><th>Base + OT</th><th>Allowance</th><th>Advance</th><th>Other deduction</th><th>Net</th></tr></thead><tbody>${html}</tbody></table></div><p style="color:#e8b879">Check every deduction has an approved basis. Statutory deductions are not included automatically.</p>`;
 }
