@@ -291,18 +291,52 @@ Deno.serve(async (req) => {
       const [year, month] = period.split("-").map(Number);
       const start = `${period}-01`;
       const end = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
-      const [staffResult, attendanceResult, leaveResult, overtimeResult, deductionsResult] = await Promise.all([
+      const [staffResult, attendanceResult, leaveResult, overtimeResult, deductionsResult, advancesResult] = await Promise.all([
         admin.from("staff").select("id, employee_number, full_name, salary, start_date, end_date, status, annual_leave_days").eq("id", account.staff_id).maybeSingle(),
         admin.from("attendance").select("id, date, check_in, check_out, status, approval_notes").eq("staff_id", account.staff_id).gte("date", start).lte("date", end).order("date", { ascending: false }),
         admin.from("leave_requests").select("id, leave_type, start_date, end_date, days, status, notes, rejection_reason").eq("staff_id", account.staff_id).eq("status", "approved").lte("start_date", end).gte("end_date", start).order("start_date", { ascending: false }),
         admin.from("overtime_entries").select("id, period, hours, rate_per_hour, amount, status, reason").eq("staff_id", account.staff_id).eq("period", period).order("created_at", { ascending: false }),
         admin.from("staff_salary_deductions").select("id, amount, reason, deduction_type, effective_period, status, created_at, applied_at").eq("staff_id", account.staff_id).order("created_at", { ascending: false }).limit(200),
+        admin.from("staff_salary_advances").select("id,request_amount,approved_amount,reason,request_period,status,requested_at,reviewed_at,decision_reason,granted_at,deducted_at").eq("staff_id", account.staff_id).order("requested_at", { ascending: false }).limit(100),
       ]);
-      if (staffResult.error || attendanceResult.error || leaveResult.error || overtimeResult.error || deductionsResult.error) {
-        console.error("Employee earnings:", staffResult.error, attendanceResult.error, leaveResult.error, overtimeResult.error, deductionsResult.error);
+      if (staffResult.error || attendanceResult.error || leaveResult.error || overtimeResult.error || deductionsResult.error || advancesResult.error) {
+        console.error("Employee earnings:", staffResult.error, attendanceResult.error, leaveResult.error, overtimeResult.error, deductionsResult.error, advancesResult.error);
         return jsonResponse({ error: "Unable to load your earnings records." }, 500);
       }
-      return jsonResponse({ success: true, staff: staffResult.data || null, attendance: attendanceResult.data || [], leave_requests: leaveResult.data || [], overtime: overtimeResult.data || [], deductions: deductionsResult.data || [] });
+      const todayKenya = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      const monthStart = todayKenya.slice(0, 7) + "-01";
+      const approvedWorkDays = new Set((attendanceResult.data || []).filter((x: any) => x.status === "approved" && x.date >= monthStart && x.date <= todayKenya).map((x: any) => x.date)).size;
+      const currentAdvance = (advancesResult.data || []).find((x: any) => x.request_period === todayKenya.slice(0, 7));
+      return jsonResponse({ success: true, staff: staffResult.data || null, attendance: attendanceResult.data || [], leave_requests: leaveResult.data || [], overtime: overtimeResult.data || [], deductions: deductionsResult.data || [], advances: advancesResult.data || [], advance_eligibility: { eligible: approvedWorkDays >= 15 && !currentAdvance, approved_work_days: approvedWorkDays, required_work_days: 15, request_period: todayKenya.slice(0, 7), existing_request_status: currentAdvance?.status || null } });
+    }
+
+    // EMPLOYEE SALARY ADVANCE REQUEST (employee identity and eligibility are server-derived)
+    if (action === "submit_salary_advance") {
+      if (!account.staff_id) return jsonResponse({ error: "This account is not linked to an employee record." }, 403);
+      const amount = Number(body?.amount);
+      const reason = String(body?.reason || "").trim();
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 100000000) return jsonResponse({ error: "Enter a valid advance amount greater than zero." }, 400);
+      if (reason.length < 3 || reason.length > 500) return jsonResponse({ error: "Enter a reason between 3 and 500 characters." }, 400);
+      const { data: staff, error: staffError } = await admin.from("staff").select("id,status,salary").eq("id", account.staff_id).is("deleted_at", null).maybeSingle();
+      if (staffError) throw staffError;
+      if (!staff || staff.status !== "active") return jsonResponse({ error: "Only active employees can request an advance." }, 403);
+      const todayKenya = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      const period = todayKenya.slice(0, 7);
+      const monthStart = period + "-01";
+      const { data: days, error: daysError } = await admin.from("attendance").select("date").eq("staff_id", account.staff_id).eq("status", "approved").gte("date", monthStart).lte("date", todayKenya);
+      if (daysError) throw daysError;
+      const workedDays = new Set((days || []).map((x: any) => x.date)).size;
+      if (workedDays < 15) return jsonResponse({ error: "You need at least 15 approved working days this month before requesting a salary advance.", eligible: false, approved_work_days: workedDays, required_work_days: 15 }, 403);
+      if (staff.salary != null && amount > Number(staff.salary)) return jsonResponse({ error: "The requested advance cannot exceed your basic monthly salary." }, 400);
+      const { data: existing, error: existingError } = await admin.from("staff_salary_advances").select("id,status").eq("staff_id", account.staff_id).eq("request_period", period).maybeSingle();
+      if (existingError) throw existingError;
+      if (existing) return jsonResponse({ error: "You have already submitted a salary advance request for this month.", existing_request_status: existing.status }, 409);
+      const { data, error } = await admin.from("staff_salary_advances").insert({ staff_id: account.staff_id, request_amount: amount, reason, request_period: period, status: "requested" }).select("id,request_amount,reason,request_period,status,requested_at").single();
+      if (error) {
+        if (error.code === "23505") return jsonResponse({ error: "You have already submitted a salary advance request for this month." }, 409);
+        throw error;
+      }
+      return jsonResponse({ success: true, advance: data, message: "Your salary advance request has been sent to the administrator." });
     }
 
     // EMPLOYEE OVERTIME SUBMISSION (STAFF ID IS ALWAYS DERIVED SERVER-SIDE)
