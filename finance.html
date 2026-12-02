@@ -9637,7 +9637,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
             }
             renderEmployeePerformanceRankings({
                 from: range.from, to: range.to, attendanceRows, leaveRows,
-                assignmentRows: performanceAssignments, taskRows, mayTasks, mayAttendance, mayNames
+                assignmentRows: performanceAssignments, taskRows, allTasks: tasks, mayTasks, mayAttendance, mayNames
             });
 
             const taskGroups = {};
@@ -9765,7 +9765,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
         function renderEmployeePerformanceRankings(data) {
             const body = document.getElementById('performanceRankingBody');
             if (!body) return;
-            const { from, to, attendanceRows, leaveRows, assignmentRows, taskRows, mayTasks, mayAttendance, mayNames } = data;
+            const { from, to, attendanceRows, leaveRows, assignmentRows, taskRows, allTasks, mayTasks, mayAttendance, mayNames } = data;
             const activeStaff = staff.filter(person => {
                 const status = String(person.status || '').toLowerCase();
                 return !['inactive','terminated','deleted'].includes(status) &&
@@ -9790,11 +9790,11 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                 let assigned = [];
                 if (assignmentRows.length) {
                     assigned = assignmentRows.filter(row => String(row.staff_id) === id).map(row => {
-                        const task = taskRows.find(item => String(item.id) === String(row.task_id));
+                        const task = allTasks.find(item => String(item.id) === String(row.task_id));
                         return { deadline: task?.deadline || '', state: String(row.assignment_state || '').toLowerCase(), completedAt: row.completed_at || task?.completedAt || '' };
                     });
                 } else {
-                    assigned = taskRows.filter(task => String(task.assigneeStaffId || '') === id).map(task => ({
+                    assigned = allTasks.filter(task => String(task.assigneeStaffId || '') === id).map(task => ({
                         deadline: task.deadline || '', state: String(task.status || '').toLowerCase(), completedAt: task.completedAt || ''
                     }));
                 }
