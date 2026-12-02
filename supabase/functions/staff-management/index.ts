@@ -290,16 +290,42 @@ Deno.serve(async (req: Request) => {
         .select("id,employee_number,full_name,email,phone,role,status,start_date,end_date").single();
       if (error) throw error;
       if (salaryChanged) {
+        // Close the prior salary period before inserting the new effective rate.
+        // This prevents overlapping open-ended history rows from blocking payroll.
+        const { data: priorHistory, error: priorHistoryError } = await admin
+          .from("staff_salary_history")
+          .select("id,effective_from,effective_to")
+          .eq("staff_id", staffId)
+          .lt("effective_from", salaryEffectiveFrom)
+          .or(`effective_to.is.null,effective_to.gte.${salaryEffectiveFrom}`);
+        if (priorHistoryError) {
+          await admin.from("staff").update({ salary: current.salary }).eq("id", staffId);
+          throw new Error("Salary history could not be checked; the previous salary was restored. " + priorHistoryError.message);
+        }
+        const effectiveDayBefore = new Date(Date.parse(salaryEffectiveFrom + "T00:00:00Z") - 86400000).toISOString().slice(0, 10);
+        const { error: closeError } = await admin.from("staff_salary_history")
+          .update({ effective_to: effectiveDayBefore })
+          .eq("staff_id", staffId)
+          .lt("effective_from", salaryEffectiveFrom)
+          .or(`effective_to.is.null,effective_to.gte.${salaryEffectiveFrom}`);
+        if (closeError) {
+          await admin.from("staff").update({ salary: current.salary }).eq("id", staffId);
+          throw new Error("The previous salary period could not be closed; the previous salary was restored. " + closeError.message);
+        }
         const { error: historyError } = await admin.from("staff_salary_history").insert({
           staff_id: staffId,
           monthly_salary: newSalary,
           effective_from: salaryEffectiveFrom,
+          effective_to: null,
           reason: salaryReason,
           created_by: authData.user.id,
         });
         if (historyError) {
+          for (const prior of priorHistory || []) {
+            await admin.from("staff_salary_history").update({ effective_to: prior.effective_to }).eq("id", prior.id);
+          }
           await admin.from("staff").update({ salary: current.salary }).eq("id", staffId);
-          throw new Error("Salary history could not be saved; the previous salary was restored. " + historyError.message);
+          throw new Error("Salary history could not be saved; the previous salary and history periods were restored. " + historyError.message);
         }
       }
       return reply({ success: true, employee: data, message: salaryChanged ? "Employee record and salary history updated." : "Employee record updated." });
