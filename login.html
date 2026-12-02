@@ -319,21 +319,7 @@
                     <div class="access-card">
                         <i class="fas fa-users"></i>
                         <strong>Personal Portal</strong>
-                        <small>Employee and investor services</small>
-                    </div>
-                </label>
-
-                <label class="access-option">
-                    <input
-                        type="radio"
-                        name="loginDestination"
-                        value="funder"
-                    >
-
-                    <div class="access-card">
-                        <i class="fas fa-hand-holding-usd"></i>
-                        <strong>Short-term Funder Portal</strong>
-                        <small>Funding details and personal account</small>
+                        <small>Employee, investor and funder services</small>
                     </div>
                 </label>
 
@@ -553,35 +539,6 @@
             return true;
         }
 
-
-        // ==========================================
-        // CHECK SHORT-TERM FUNDER ACCESS
-        // ==========================================
-
-        async function checkShortTermFunderAccess(userId) {
-            const result = await supabaseClient
-                .from("personal_portal_accounts")
-                .select("id, user_id, funder_id, account_status")
-                .eq("user_id", userId)
-                .maybeSingle();
-
-            if (result.error) {
-                console.error("Short-term funder permission error:", result.error);
-                throw new Error("Unable to verify your short-term funder account. Please try again.");
-            }
-
-            if (!result.data || !result.data.funder_id) {
-                throw new Error("No short-term funder portal account is linked to these login details. Contact your administrator.");
-            }
-
-            if (result.data.account_status !== "active") {
-                throw new Error("Your short-term funder account is not active. Contact your administrator.");
-            }
-
-            return true;
-        }
-
-
         // ==========================================
         // LOGIN PROCESS
         // ==========================================
@@ -694,18 +651,6 @@
 
                     return;
                 }
-
-                if (destination === "funder") {
-
-                    await checkShortTermFunderAccess(user.id);
-
-                    showSuccess("Short-term funder access verified. Opening your funder portal...");
-
-                    window.location.replace("portal/dashboard.html");
-
-                    return;
-                }
-
                 throw new Error("Invalid login destination.");
 
             } catch (error) {
