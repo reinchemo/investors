@@ -13226,6 +13226,7 @@ function openTxnModal(txn = null) {
                 setVal('tskDescription', t.description);
                 setVal('tskCategory', t.categoryCode);
                 setVal('tskPriority', t.priority || 'normal');
+                setVal('tskNotificationChannel', t.notification_channel || t.notificationChannel || 'whatsapp');
                 setTaskAssigneeSelection(t.assigneeStaffId ? [t.assigneeStaffId] : []);
                 try {
                     const { data: assignmentData, error: assignmentLoadError } = await supabaseClient.functions.invoke('task-assignment-workflows', {
@@ -13251,6 +13252,7 @@ function openTxnModal(txn = null) {
                 setVal('tskDescription', '');
                 setVal('tskCategory', '');
                 setVal('tskPriority', 'normal');
+                setVal('tskNotificationChannel', 'whatsapp');
                 setTaskAssigneeSelection([]);
                 setVal('tskReviewer', '');
                 setVal('tskLocation', '');
