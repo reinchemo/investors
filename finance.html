@@ -4996,7 +4996,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
 
         function ensureFinanceSupabaseClient() {
             if (supabaseClient) return supabaseClient;
-            const normalizedUrl = String(SUPABASE_URL || '').trim().replace(/\\/+$/, '');
+            const normalizedUrl = String(SUPABASE_URL || '').trim().replace(/\/+$/, '');
             const normalizedKey = String(SUPABASE_KEY || '').trim();
             let parsedUrl;
             try { parsedUrl = new URL(normalizedUrl); }
