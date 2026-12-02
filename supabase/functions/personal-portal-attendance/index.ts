@@ -115,13 +115,9 @@ Deno.serve(async (req) => {
 
     // EMPLOYEE: CHECK IN
     if (action === "check_in") {
-      const { hour, minute } = now;
-
-      if (hour === 23 && minute >= 59) {
-        return response({
-          error: "The attendance cut-off has passed. Submit a correction request."
-        }, 400);
-      }
+      // The daily submission window remains open through 23:59:59 EAT.
+      // At 00:00 the Kenya-local attendance date rolls forward; overnight
+      // check-outs remain handled separately by the check_out action.
 
       // Do not allow a second shift to start while a recent shift is still open.
       // This also prevents an overnight shift from being abandoned at midnight.
