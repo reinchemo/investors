@@ -80,13 +80,75 @@ Deno.serve(async (req: Request) => {
         updated_by: user.email || user.id,
       }).eq("id", taskId).is("deleted_at", null);
       if (updateErr) throw updateErr;
+      const { data: taskDetails, error: detailErr } = await admin.from("tasks")
+        .select("id,title,description,priority,start_date,deadline,notification_channel")
+        .eq("id", taskId).maybeSingle();
+      if (detailErr) throw detailErr;
+      const channel = String(body.notification_channel || taskDetails?.notification_channel || "whatsapp").toLowerCase();
+      if (!["whatsapp","sms","email"].includes(channel)) return reply({ error: "Choose WhatsApp, SMS or email for task notifications." }, 400);
+      await admin.from("tasks").update({ notification_channel: channel }).eq("id", taskId);
+
+      // Queue immediate assignment messages, create in-portal alerts, and schedule deadline reminders.
+      const notificationTargetIds = newRows.map((row: any) => Number(row.staff_id));
+      if (notificationTargetIds.length && taskDetails) {
+        const { data: recipients, error: recipientErr } = await admin.from("staff")
+          .select("id,full_name,email,phone").in("id", notificationTargetIds);
+        if (recipientErr) throw recipientErr;
+        const { data: portalAccounts, error: accountErr } = await admin.from("personal_portal_accounts")
+          .select("staff_id,user_id").in("staff_id", notificationTargetIds).eq("account_status", "active");
+        if (accountErr) throw accountErr;
+        const userByStaff = new Map((portalAccounts || []).map((a: any) => [Number(a.staff_id), a.user_id]));
+        const deadline = taskDetails.deadline ? new Date(`${taskDetails.deadline}T23:59:00+03:00`) : null;
+        for (const person of recipients || []) {
+          const contact = channel === "email" ? person.email : person.phone;
+          const message = `STARLINK task assigned: ${taskDetails.title}. Priority: ${taskDetails.priority || "Normal"}. ${taskDetails.deadline ? `Deadline: ${taskDetails.deadline}. ` : ""}Open your employee portal to view instructions and update progress.`;
+          const portalUserId = userByStaff.get(Number(person.id));
+          if (portalUserId) {
+            const { error: portalErr } = await admin.from("notifications").insert({
+              recipient_user_id: portalUserId,
+              kind: "task_assigned",
+              severity: taskDetails.priority === "urgent" ? "urgent" : "info",
+              title: "New task assigned",
+              body: `You have been assigned "${taskDetails.title}".${taskDetails.deadline ? ` Deadline: ${taskDetails.deadline}.` : ""} Open My Tasks for details.`,
+              link_view: "tasks",
+              link_ref: taskId,
+              dedupe_key: `task-assigned:${taskId}:${person.id}`,
+              metadata: { task_id: taskId, staff_id: person.id, channel }
+            });
+            if (portalErr && !String(portalErr.message || "").includes("duplicate")) console.error("Portal task alert failed", portalErr);
+          }
+          if (contact) {
+            const { error: queueErr } = await admin.from("notification_queue").insert({
+              event_type: "task_assigned",
+              channel,
+              recipient_contact: contact,
+              payload: { message, subject: `New STARLINK task: ${taskDetails.title}`, html: `<p>Hello ${person.full_name || "there"},</p><p>${message}</p><p>Sign in to your STARLINK employee portal to view the task.</p>`, task_id: taskId, staff_id: person.id, name: person.full_name },
+              status: "pending",
+              scheduled_for: new Date().toISOString()
+            });
+            if (queueErr) console.error("Task assignment message queue failed", queueErr);
+          } else {
+            console.warn(`No ${channel} contact for assigned staff ${person.id}; portal notification remains available.`);
+          }
+          if (deadline) {
+            for (const days of [5,2,1]) {
+              const scheduled = new Date(deadline.getTime() - days * 86400000);
+              if (scheduled <= new Date()) continue;
+              const { error: reminderErr } = await admin.from("task_notification_reminders").upsert({
+                task_id: taskId, staff_id: person.id, channel, reminder_days: days, scheduled_for: scheduled.toISOString(), status: "scheduled"
+              }, { onConflict: "task_id,staff_id,channel,reminder_days" });
+              if (reminderErr) console.error("Task reminder schedule failed", reminderErr);
+            }
+          }
+        }
+      }
       const { error: commentErr } = await admin.from("task_comments").insert({
         task_id: taskId, author: user.email || "Management",
-        body: mode === "first_to_claim" || mode === "open_pool" ? `Task published to ${mode.replaceAll("_"," ")} pool.` : `Task assigned to ${ids.length} employee(s) using ${mode} mode.`,
+        body: mode === "first_to_claim" || mode === "open_pool" ? `Task published to ${mode.replaceAll("_"," ")} pool.` : `Task assigned to ${ids.length} employee(s) using ${mode} mode. Notifications: ${channel}.`,
         kind: "assignment_change",
       });
       if (commentErr) console.error("Task assignment history warning", commentErr);
-      return reply({ success: true, task_id: taskId, assignment_mode: mode, assigned_staff_ids: ids });
+      return reply({ success: true, task_id: taskId, assignment_mode: mode, assigned_staff_ids: ids, notification_channel: channel });
     }
 
     if (action === "list_task_assignees") {
