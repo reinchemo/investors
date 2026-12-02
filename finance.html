@@ -6499,7 +6499,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
             if (!confirm(`Approve ${e.hours}h overtime for KSh ${fmt(e.amount)}?`)) return;
             try {
                 const result = await submitStaffApproval("overtime", "approve", id);
-                await fetchOvertime(); renderOvertime(); showToast(result.message || "Overtime approved.", "success");
+                await fetchOvertime(); renderOvertime(); renderApprovals(); showToast(result.message || "Overtime approved.", "success");
             } catch (error) { showToast("Approval failed: " + error.message, "error"); }
         }
 
@@ -6510,7 +6510,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
             if (reason === null) return;
             try {
                 const result = await submitStaffApproval("overtime", "reject", id, reason.trim());
-                await fetchOvertime(); renderOvertime(); showToast(result.message || "Overtime rejected.", "info");
+                await fetchOvertime(); renderOvertime(); renderApprovals(); showToast(result.message || "Overtime rejected.", "info");
             } catch (error) { showToast("Rejection failed: " + error.message, "error"); }
         }
 
@@ -7003,7 +7003,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
             if (!confirm(`Approve ${l.days}-day ${leaveTypeLabel(l.leaveType)} leave?`)) return;
             try {
                 const result = await submitStaffApproval("leave", "approve", id);
-                await fetchLeave(); renderLeave(); showToast(result.message || "Leave approved.", "success");
+                await fetchLeave(); renderLeave(); renderApprovals(); showToast(result.message || "Leave approved.", "success");
             } catch (error) { showToast("Approval failed: " + error.message, "error"); }
         }
 
@@ -7014,7 +7014,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
             if (reason === null) return;
             try {
                 const result = await submitStaffApproval("leave", "reject", id, reason.trim());
-                await fetchLeave(); renderLeave(); showToast(result.message || "Leave rejected.", "info");
+                await fetchLeave(); renderLeave(); renderApprovals(); showToast(result.message || "Leave rejected.", "info");
             } catch (error) { showToast("Rejection failed: " + error.message, "error"); }
         }
 
@@ -8713,7 +8713,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
             approvalRefreshTimer=setInterval(()=>{
                 const active=document.querySelector('.view.active');
                 if(active?.dataset.view==='approvals')refreshApprovalCentre();
-                else if(active?.dataset.view==='leave')fetchLeave().then(renderLeave);
+                else if(active?.dataset.view==='leave')fetchLeave().then(()=>{renderLeave();renderApprovals();});
             },15000);
         }
 
@@ -14252,11 +14252,16 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
             await startupLoad('stock', fetchStock);
             await startupLoad('locations', loadLocationsFromCloud);
             await startupLoad('staff', loadStaffFromCloud);
+            // Load employee-submitted requests before rendering the approval badge.
+            await startupLoad('leave requests', fetchLeave);
+            await startupLoad('overtime requests', fetchOvertime);
+            await startupLoad('salary advance requests', loadSalaryAdvances);
             await startupLoad('salary deductions', loadSalaryDeductions);
             await startupLoad('payroll', loadPayrollFromCloud);
             await startupLoad('assets', loadAssetsFromCloud);
 
             renderAll();
+            renderApprovals();
             refreshLocationDropdownOptions();
 
             // Default ranges
@@ -14886,7 +14891,7 @@ async function handleSalaryAdvanceAction(action,id){
  body={action:"review_salary_advance",id,decision:approving?"approved":"rejected",approved_amount:amount,decision_reason:reason};
  }else if(action==="grant"){if(!confirm("Confirm that "+deductionMoney(row.approved_amount)+" has actually been paid to this employee? This will make it eligible for payroll deduction."))return;}else return;
  const {data,error}=await supabaseClient.functions.invoke("staff-management",{body});if(error||data?.error||!data?.success)throw new Error(data?.error||error?.message||"Action failed.");
- showToast(action==="grant"?"Advance marked as granted.":"Advance request updated.","success");await loadSalaryAdvances();
+ showToast(action==="grant"?"Advance marked as granted.":"Advance request updated.","success");await loadSalaryAdvances();renderApprovals();
  }catch(e){showToast("Could not update advance: "+e.message,"error")}
 }
 let salaryDeductionRows = [];
