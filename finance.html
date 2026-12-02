@@ -3902,41 +3902,43 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
         <!-- ============================================================ -->
         <div class="view" data-view="attendance">
             <div class="headline">
-                <h1><i class="fas fa-clock" style="color:#5fc7bc;"></i> Attendance <small id="attDateLabel">—</small></h1>
+                <h1><i class="fas fa-clock" style="color:#5fc7bc;"></i> Attendance Management</h1>
+                <span class="muted" style="font-size:.8rem;">Employee submissions · Supervisor review · Audit trail</span>
             </div>
-            <div class="info-banner" id="onLeaveTodayBanner" style="display:none; background:linear-gradient(135deg, rgba(200,154,91,0.15), rgba(200,154,91,0.03)); border-color:rgba(200,154,91,0.4); color:#e8b879;">
-                <i class="fas fa-plane-departure"></i>
-                <div>
-                    <strong>On Leave Today:</strong> <span id="onLeaveTodayList">—</span>
-                </div>
+            <div class="info-banner" style="margin-bottom:1rem;">
+                <i class="fas fa-shield-alt"></i>
+                <div><strong>Approval workspace</strong><br><span>Attendance is submitted by each employee through their own portal account. Review and approve or reject submissions here. Pending records are not included in approved paid attendance.</span></div>
+            </div>
+            <div class="summary-row" style="margin-bottom:1rem;">
+                <div class="summary-card"><div class="summary-label">RECORDS FOR DATE</div><div class="summary-value" id="attTotalRecords">0</div></div>
+                <div class="summary-card"><div class="summary-label">AWAITING APPROVAL</div><div class="summary-value" id="attPendingRecords">0</div></div>
+                <div class="summary-card"><div class="summary-label">APPROVED</div><div class="summary-value" id="attApprovedRecords">0</div></div>
+                <div class="summary-card"><div class="summary-label">CORRECTION REQUESTS</div><div class="summary-value" id="attCorrectionCount">0</div></div>
             </div>
             <div class="filter-bar" style="margin-bottom:1rem;">
-                <select id="attStaffSelect" style="min-width:240px;">
-            <option value="">— Select staff —</option>
-        </select>
-                <button class="btn btn-primary" id="attCheckInBtn"><i class="fas fa-sign-in-alt"></i> Check In</button>
-                <button class="btn btn-ghost" id="attCheckOutBtn"><i class="fas fa-sign-out-alt"></i> Check Out</button>
+                <label for="attendanceDate" style="margin:0;">Attendance date</label>
+                <input type="date" id="attendanceDate" style="min-width:180px;">
+                <button class="btn btn-primary" id="attLoadTeamBtn"><i class="fas fa-search"></i> Load records</button>
+                <button class="btn btn-ghost" id="attRefreshBtn"><i class="fas fa-sync"></i> Refresh</button>
             </div>
-
             <div class="table-section">
                 <div class="table-section-header">
-                    <h4><i class="fas fa-list" style="color:#5fc7bc; margin-right:0.4rem;"></i> Today's attendance</h4>
-                    <button class="btn btn-ghost" id="attRefreshBtn" style="font-size:0.75rem; padding:0.4rem 0.9rem; min-height:34px;"><i class="fas fa-sync"></i> Refresh</button>
+                    <h4><i class="fas fa-list" style="color:#5fc7bc;margin-right:.4rem;"></i> Employee attendance submissions</h4>
+                    <span class="muted" style="font-size:.75rem;">All times shown in Kenya time (EAT)</span>
                 </div>
                 <div class="table-wrap">
                     <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>Staff</th>
-                                <th>Role</th>
-                                <th>Check In</th>
-                                <th>Check Out</th>
-                                <th>Notes</th>
-                            </tr>
-                        </thead>
-                        <tbody id="attendanceBody"></tbody>
+                        <thead><tr><th>Employee</th><th>Employee No.</th><th>Check In</th><th>Check Out</th><th>Status</th><th>Notes / Feedback</th><th>Review</th></tr></thead>
+                        <tbody id="attendanceBody"><tr><td colspan="7"><div class="empty-row">Choose a date and load attendance.</div></td></tr></tbody>
                     </table>
                 </div>
+            </div>
+            <div class="table-section" style="margin-top:1rem;">
+                <div class="table-section-header">
+                    <h4><i class="fas fa-file-pen" style="color:#5fc7bc;margin-right:.4rem;"></i> Missed check-in / check-out corrections</h4>
+                    <button class="btn btn-ghost" id="attRefreshCorrectionsBtn"><i class="fas fa-sync"></i> Refresh requests</button>
+                </div>
+                <div id="attCorrectionList" style="padding:1rem;"><div class="empty-row">Loading correction requests…</div></div>
             </div>
         </div>
 
@@ -12513,7 +12515,7 @@ function openTxnModal(txn = null) {
                                                                                                     if (view === 'overtime') { fetchOvertime().then(renderOvertime); }
                                                                                                                         if (view === 'leave') { fetchLeave().then(renderLeave); }
                                                                                                                                             if (view === 'health') { healthRunAll(); }
-                    if (view === 'attendance') { fetchAttendanceToday().then(renderAttendance); }
+                    if (view === 'attendance') { loadAttendanceManagement(); }
                     if (view === 'stock') { fetchStock().then(renderStock); }
                     if (view === 'reports') renderPnL();
                 });
@@ -13892,117 +13894,169 @@ function openTxnModal(txn = null) {
      
 
         // ==================================================
-        // ATTENDANCE (minimal)
+        // ATTENDANCE MANAGEMENT — employee-submitted records
         // ==================================================
         let attendanceToday = [];
+        let attendanceCorrections = [];
+        let attendanceListenersBound = false;
 
-        async function fetchAttendanceToday() {
-            if (!supabaseClient) return;
-            try {
-                const { data, error } = await supabaseClient
-                    .from('attendance_today')
-                    .select('*');
-                if (error) throw error;
-                attendanceToday = data || [];
-            } catch (e) {
-                console.warn('Attendance fetch failed:', e.message);
-                attendanceToday = [];
-            }
+        function attendanceKenyaDate() {
+            return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
         }
+        function attendanceTime(value) {
+            if (!value) return "—";
+            return new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Nairobi", hour: "2-digit", minute: "2-digit", hour12: true }).format(new Date(value));
+        }
+        function attendanceDateText(value) {
+            if (!value) return "—";
+            return new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Nairobi", day: "2-digit", month: "short", year: "numeric" }).format(new Date(value + "T12:00:00+03:00"));
+        }
+        async function callAttendanceManagement(action, payload = {}) {
+            if (!supabaseClient) throw new Error("Supabase connection is not available.");
+            const sessionResult = await supabaseClient.auth.getSession();
+            const session = sessionResult.data && sessionResult.data.session;
+            if (sessionResult.error || !session) throw new Error("Your session has expired. Sign in again.");
+            const result = await supabaseClient.functions.invoke("personal-portal-attendance", { body: Object.assign({ action }, payload) });
+            if (result.error) throw new Error((result.data && result.data.error) || result.error.message || "Attendance request failed.");
+            if (result.data && result.data.error) throw new Error(result.data.error);
+            return result.data || {};
+        }
+        function attendanceStatusLabel(status) { return String(status || "pending").replace(/_/g, " "); }
 
         function renderAttendance() {
-            const body = document.getElementById('attendanceBody');
+            const body = document.getElementById("attendanceBody");
             if (!body) return;
-                        // §43 — show who's on leave today
-            const onLeave = staffOnLeaveToday();
-            const banner = document.getElementById('onLeaveTodayBanner');
-            const list = document.getElementById('onLeaveTodayList');
-            if (banner && list) {
-                if (onLeave.length) {
-                    banner.style.display = 'flex';
-                    list.textContent = onLeave.map(l => {
-                        const s = staff.find(x => x.id === l.staffId);
-                        return s ? s.fullName + ' (' + leaveTypeLabel(l.leaveType) + ')' : 'Staff #' + l.staffId;
-                    }).join(' · ');
-                } else {
-                    banner.style.display = 'none';
-                }
-            }
-
-            // Populate staff dropdown
-            const sel = document.getElementById('attStaffSelect');
-            const activeStaff = staff.filter(s => s.status === 'active');
-            const currentVal = sel.value;
-            sel.innerHTML = '<option value="">— Select staff —</option>' +
-                activeStaff.map(s => `<option value="${s.id}">${escapeHTML(s.fullName)}${s.role ? ' (' + escapeHTML(s.role) + ')' : ''}</option>`).join('');
-            sel.value = currentVal;
-
-            // Date label
-            const label = document.getElementById('attDateLabel');
-            if (label) label.textContent = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-
-            // Table
-            if (!attendanceToday.length) {
-                body.innerHTML = `<tr><td colspan="5"><div class="empty-row"><i class="fas fa-clock"></i>No one has checked in today.</div></td></tr>`;
+            const rows = attendanceToday || [];
+            const pending = rows.filter(r => ["pending", "late_pending_approval"].includes(r.status)).length;
+            document.getElementById("attTotalRecords").textContent = rows.length;
+            document.getElementById("attPendingRecords").textContent = pending;
+            document.getElementById("attApprovedRecords").textContent = rows.filter(r => r.status === "approved").length;
+            if (!rows.length) {
+                body.innerHTML = '<tr><td colspan="7"><div class="empty-row"><i class="fas fa-clock"></i>No attendance submissions for this date.</div></td></tr>';
                 return;
             }
-
-            body.innerHTML = attendanceToday.map(a => {
-                const inTime = a.check_in ? new Date(a.check_in).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—';
-                const outTime = a.check_out ? new Date(a.check_out).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—';
+            body.innerHTML = rows.map(r => {
+                const person = r.staff || {};
+                const reviewable = ["pending", "late_pending_approval"].includes(r.status);
                 return `<tr>
-                    <td><strong>${escapeHTML(a.full_name || '—')}</strong></td>
-                    <td>${escapeHTML(a.role || '—')}</td>
-                    <td style="font-family:'JetBrains Mono',monospace;">${inTime}</td>
-                    <td style="font-family:'JetBrains Mono',monospace;">${outTime}</td>
-                    <td>${escapeHTML(a.notes || '—')}</td>
+                    <td><strong>${escapeHTML(person.full_name || "Unknown employee")}</strong></td>
+                    <td>${escapeHTML(person.employee_number || "—")}</td>
+                    <td style="font-family:'JetBrains Mono',monospace;">${attendanceTime(r.check_in)}</td>
+                    <td style="font-family:'JetBrains Mono',monospace;">${attendanceTime(r.check_out)}</td>
+                    <td><span class="status-badge ${escapeHTML(r.status || "pending")}">${escapeHTML(attendanceStatusLabel(r.status))}</span></td>
+                    <td>${escapeHTML(r.approval_notes || r.notes || "—")}</td>
+                    <td>${reviewable ? `<button class="btn btn-primary btn-sm" data-att-review="approved" data-id="${r.id}"><i class="fas fa-check"></i> Approve</button> <button class="btn btn-danger btn-sm" data-att-review="rejected" data-id="${r.id}"><i class="fas fa-times"></i> Reject</button>` : '<span class="muted">Reviewed</span>'}</td>
                 </tr>`;
-            }).join('');
+            }).join("");
         }
 
-        async function checkInStaff() {
-            const staffId = parseInt(document.getElementById('attStaffSelect').value, 10);
-            if (!staffId) { showToast('⚠️ Pick a staff member first', 'error'); return; }
+        async function fetchAttendanceToday() {
+            const dateInput = document.getElementById("attendanceDate");
+            const date = dateInput && dateInput.value ? dateInput.value : attendanceKenyaDate();
+            const body = document.getElementById("attendanceBody");
+            if (body) body.innerHTML = '<tr><td colspan="7"><div class="empty-row"><i class="fas fa-spinner fa-spin"></i> Loading attendance…</div></td></tr>';
+            try {
+                const result = await callAttendanceManagement("team_attendance", { date });
+                attendanceToday = result.attendance || [];
+                renderAttendance();
+            } catch (e) {
+                attendanceToday = [];
+                if (body) body.innerHTML = `<tr><td colspan="7"><div class="empty-row">${escapeHTML(e.message)}</div></td></tr>`;
+                document.getElementById("attTotalRecords").textContent = "—";
+                document.getElementById("attPendingRecords").textContent = "—";
+                document.getElementById("attApprovedRecords").textContent = "—";
+                showToast("Attendance could not be loaded: " + e.message, "error");
+            }
+        }
 
-            const { error } = await supabaseClient
-                .from('attendance')
-                .insert({
-                    staff_id: staffId,
-                    date: todayISO(),
-                    check_in: new Date().toISOString(),
-                    created_by: CURRENT_USER
-                });
-
-            if (error) {
-                if (error.code === '23505') {
-                    showToast('⚠️ Already checked in today', 'error');
-                } else {
-                    showToast('Check-in failed: ' + error.message, 'error');
-                }
+        function renderAttendanceCorrections() {
+            const list = document.getElementById("attCorrectionList");
+            if (!list) return;
+            document.getElementById("attCorrectionCount").textContent = attendanceCorrections.length;
+            if (!attendanceCorrections.length) {
+                list.innerHTML = '<div class="empty-row">No pending correction requests.</div>';
                 return;
             }
-
-            await fetchAttendanceToday();
-            renderAttendance();
-            showToast('✅ Checked in', 'success');
+            list.innerHTML = attendanceCorrections.map(r => {
+                const person = r.staff || {};
+                return `<article style="padding:1rem;margin-bottom:.75rem;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(255,255,255,.02);">
+                    <div style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
+                        <strong>${escapeHTML(person.full_name || "Employee")} · ${escapeHTML(person.employee_number || "—")}</strong>
+                        <span class="muted">Submitted ${attendanceDateText(String(r.created_at || "").slice(0,10))}</span>
+                    </div>
+                    <p class="muted">Requested check-in: <strong>${attendanceTime(r.requested_check_in)}</strong> · Requested check-out: <strong>${attendanceTime(r.requested_check_out)}</strong></p>
+                    <p>Reason: ${escapeHTML(r.reason || "—")}</p>
+                    <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
+                        <button class="btn btn-primary btn-sm" data-att-correction="approved" data-id="${r.id}"><i class="fas fa-check"></i> Approve correction</button>
+                        <button class="btn btn-danger btn-sm" data-att-correction="rejected" data-id="${r.id}"><i class="fas fa-times"></i> Reject correction</button>
+                    </div>
+                </article>`;
+            }).join("");
         }
 
-        async function checkOutStaff() {
-            const staffId = parseInt(document.getElementById('attStaffSelect').value, 10);
-            if (!staffId) { showToast('⚠️ Pick a staff member first', 'error'); return; }
+        async function fetchAttendanceCorrections() {
+            const list = document.getElementById("attCorrectionList");
+            if (list) list.innerHTML = '<div class="empty-row"><i class="fas fa-spinner fa-spin"></i> Loading correction requests…</div>';
+            try {
+                const result = await callAttendanceManagement("pending_corrections");
+                attendanceCorrections = result.corrections || [];
+                renderAttendanceCorrections();
+            } catch (e) {
+                attendanceCorrections = [];
+                if (list) list.innerHTML = `<div class="empty-row">${escapeHTML(e.message)}</div>`;
+                document.getElementById("attCorrectionCount").textContent = "—";
+                showToast("Correction requests could not be loaded: " + e.message, "error");
+            }
+        }
 
-            const { error } = await supabaseClient
-                .from('attendance')
-                .update({ check_out: new Date().toISOString() })
-                .eq('staff_id', staffId)
-                .eq('date', todayISO())
-                .is('check_out', null);
+        async function reviewAttendanceRecord(id, decision) {
+            let notes = "";
+            if (decision === "rejected") {
+                notes = prompt("Enter the reason for rejecting this attendance record:");
+                if (!notes || !notes.trim()) return;
+            } else {
+                if (!confirm("Approve this attendance record? Approved attendance can be included in paid days.")) return;
+                notes = prompt("Approval notes (optional):") || "";
+            }
+            try {
+                await callAttendanceManagement("review_attendance", { attendance_id: Number(id), decision, review_notes: notes.trim() });
+                showToast("Attendance " + decision + " successfully.", "success");
+                await fetchAttendanceToday();
+            } catch (e) { showToast("Attendance review failed: " + e.message, "error"); }
+        }
 
-            if (error) { showToast('Check-out failed: ' + error.message, 'error'); return; }
+        async function reviewAttendanceCorrection(id, decision) {
+            const verb = decision === "approved" ? "approve" : "reject";
+            if (!confirm("Are you sure you want to " + verb + " this correction request?")) return;
+            const notes = prompt("Review notes (optional):") || "";
+            try {
+                await callAttendanceManagement("review_correction", { request_id: Number(id), decision, review_notes: notes.trim() });
+                showToast("Correction request " + decision + " successfully.", "success");
+                await Promise.all([fetchAttendanceCorrections(), fetchAttendanceToday()]);
+            } catch (e) { showToast("Correction review failed: " + e.message, "error"); }
+        }
 
-            await fetchAttendanceToday();
-            renderAttendance();
-            showToast('✅ Checked out', 'success');
+        function setupAttendanceManagement() {
+            if (attendanceListenersBound) return;
+            attendanceListenersBound = true;
+            const dateInput = document.getElementById("attendanceDate");
+            if (dateInput) dateInput.value = attendanceKenyaDate();
+            document.getElementById("attLoadTeamBtn")?.addEventListener("click", fetchAttendanceToday);
+            document.getElementById("attRefreshBtn")?.addEventListener("click", () => Promise.all([fetchAttendanceToday(), fetchAttendanceCorrections()]));
+            document.getElementById("attRefreshCorrectionsBtn")?.addEventListener("click", fetchAttendanceCorrections);
+            document.getElementById("attendanceBody")?.addEventListener("click", event => {
+                const button = event.target.closest("button[data-att-review]");
+                if (button) reviewAttendanceRecord(button.dataset.id, button.dataset.attReview);
+            });
+            document.getElementById("attCorrectionList")?.addEventListener("click", event => {
+                const button = event.target.closest("button[data-att-correction]");
+                if (button) reviewAttendanceCorrection(button.dataset.id, button.dataset.attCorrection);
+            });
+        }
+
+        async function loadAttendanceManagement() {
+            setupAttendanceManagement();
+            await Promise.all([fetchAttendanceToday(), fetchAttendanceCorrections()]);
         }
 
         // ==================================================
