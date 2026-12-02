@@ -3259,7 +3259,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                         <label style="display:block;font-size:.72rem;color:#9bb4ce;margin:12px 0 6px;">Deduction amount (KSh)</label>
                         <input id="deductionAmount" type="number" min="0.01" step="0.01" required placeholder="e.g. 1000" style="width:100%;padding:11px;border-radius:9px;background:#101e31;color:#e8eef7;border:1px solid rgba(120,200,220,.22);">
                         <label style="display:block;font-size:.72rem;color:#9bb4ce;margin:12px 0 6px;">Reason</label>
-                        <textarea id="deductionReason" rows="3" maxlength="1000" required placeholder="Explain why this deduction is being recorded…" style="width:100%;padding:11px;border-radius:9px;background:#101e31;color:#e8eef7;border:1px solid rgba(120,200,220,.22);resize:vertical;"></textarea>
+                        <textarea id="deductionReason" rows="3" maxlength="500" required placeholder="Explain why this deduction is being recorded…" style="width:100%;padding:11px;border-radius:9px;background:#101e31;color:#e8eef7;border:1px solid rgba(120,200,220,.22);resize:vertical;"></textarea>
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
                             <div><label style="display:block;font-size:.72rem;color:#9bb4ce;margin:12px 0 6px;">Type</label><select id="deductionType" style="width:100%;padding:10px;border-radius:9px;background:#101e31;color:#e8eef7;border:1px solid rgba(120,200,220,.22);"><option value="one_time">One-time</option><option value="recurring">Recurring monthly</option></select></div>
                             <div><label style="display:block;font-size:.72rem;color:#9bb4ce;margin:12px 0 6px;">Effective month</label><input id="deductionPeriod" type="month" required style="width:100%;padding:10px;border-radius:9px;background:#101e31;color:#e8eef7;border:1px solid rgba(120,200,220,.22);"></div>
@@ -14907,7 +14907,7 @@ async function submitSalaryDeduction(event) {
     const message = document.getElementById('salaryDeductionsMessage');
     if (!employee) return showToast('Select an employee first.', 'error');
     if (!Number.isFinite(amount) || amount <= 0) return showToast('Enter a valid deduction amount.', 'error');
-    if (reason.length < 3) return showToast('Enter a clear reason for the deduction.', 'error');
+    if (reason.length < 3 || reason.length > 500) return showToast('Enter a clear reason for the deduction.', 'error');
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(effectivePeriod)) return showToast('Choose the effective payroll month.', 'error');
     if (!confirm('Record ' + deductionMoney(amount) + ' for ' + employee.fullName + '? Their basic salary will remain ' + deductionMoney(employee.salary) + '.')) return;
     button.disabled = true;
