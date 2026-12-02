@@ -3779,6 +3779,23 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                     </table></div>
                 </div>
                 <div class="table-section" style="margin-bottom:1rem;">
+                    <div class="table-section-header" style="align-items:flex-start;gap:1rem;flex-wrap:wrap;">
+                        <div><h4><i class="fas fa-trophy" style="color:#5fc7bc;margin-right:.4rem;"></i> Employee Performance Rankings</h4>
+                        <div class="muted" style="font-size:.75rem;margin-top:.3rem;">Weighted score: Attendance 70% · Consistency &amp; reliability 20% · Tasks completed on time 10%. Uses the selected reporting period.</div></div>
+                        <span class="info-chip">Management view</span>
+                    </div>
+                    <div class="summary-row" style="margin:.8rem 0;">
+                        <div class="summary-card"><div class="summary-label">EMPLOYEES SCORED</div><div class="summary-value" id="perfEmployeeCount">—</div></div>
+                        <div class="summary-card"><div class="summary-label">AVERAGE SCORE</div><div class="summary-value" id="perfAverageScore">—</div></div>
+                        <div class="summary-card"><div class="summary-label">TOP PERFORMER</div><div class="summary-value" id="perfTopPerformer" style="font-size:1rem;">—</div></div>
+                    </div>
+                    <div class="table-wrap"><table class="data-table">
+                        <thead><tr><th>Rank</th><th>Employee</th><th style="text-align:right;">Attendance<br><small>70%</small></th><th style="text-align:right;">Consistency<br><small>20%</small></th><th style="text-align:right;">Tasks on time<br><small>10%</small></th><th style="text-align:right;">Total score</th><th>Performance</th><th>Data coverage</th></tr></thead>
+                        <tbody id="performanceRankingBody"><tr><td colspan="8" class="empty-row">Open this report to calculate rankings.</td></tr></tbody>
+                    </table></div>
+                    <div class="muted" style="font-size:.72rem;margin-top:.6rem;">Attendance score = approved attendance ÷ submitted attendance. Consistency = submitted attendance ÷ expected Monday–Saturday workdays (approved leave days excluded). Task score = assigned tasks completed on or before deadline ÷ tasks due in the period. Pending attendance and tasks without deadlines are excluded from the relevant quality calculation.</div>
+                </div>
+                <div class="table-section" style="margin-bottom:1rem;">
                     <div class="table-section-header"><h4><i class="fas fa-calendar-check" style="color:#5fc7bc;margin-right:.4rem;"></i> Leave Requests Summary</h4></div>
                     <div class="table-wrap"><table class="data-table">
                         <thead><tr><th>Employee</th><th style="text-align:right;">Requests</th><th style="text-align:right;">Requested Days</th><th style="text-align:right;">Pending</th><th style="text-align:right;">Approved</th><th style="text-align:right;">Rejected</th></tr></thead>
@@ -9606,6 +9623,23 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
 
             operationsReportSnapshot = { tasks: taskRows, attendance: attendanceRows, leave: leaveRows, overtime: overtimeRows, payrollRuns: runRows, payrollItems: itemRows, payrollPayments: paymentRows };
 
+            // Load assignment-level task records so shared tasks are credited to each assignee.
+            let performanceAssignments = [];
+            if (mayTasks) {
+                const assignmentResult = await supabaseClient.from('task_assignments')
+                    .select('task_id,staff_id,assignment_state,completed_at')
+                    .limit(5000);
+                if (!assignmentResult.error) {
+                    performanceAssignments = assignmentResult.data || [];
+                } else {
+                    console.warn('Performance assignment detail unavailable; using task primary assignees:', assignmentResult.error.message);
+                }
+            }
+            renderEmployeePerformanceRankings({
+                from: range.from, to: range.to, attendanceRows, leaveRows,
+                assignmentRows: performanceAssignments, taskRows, mayTasks, mayAttendance, mayNames
+            });
+
             const taskGroups = {};
             taskRows.forEach(task => {
                 const key = task.assigneeStaffId ? String(task.assigneeStaffId) : 'unassigned';
@@ -9715,6 +9749,86 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
             if (!mayTasks && !mayAttendance && !mayLeave && !mayOvertime && !mayPayroll) {
                 notice.textContent = 'Your account can open Reports, but it does not currently have view permission for Tasks, Attendance, Leave, Overtime or Payroll data.';
             }
+        }
+
+        function countMondayToSaturdayDays(from, to) {
+            if (!from || !to || from > to) return 0;
+            const start = new Date(from + 'T12:00:00');
+            const end = new Date(to + 'T12:00:00');
+            let count = 0;
+            for (const d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+                if (d.getDay() !== 0) count++;
+            }
+            return count;
+        }
+
+        function renderEmployeePerformanceRankings(data) {
+            const body = document.getElementById('performanceRankingBody');
+            if (!body) return;
+            const { from, to, attendanceRows, leaveRows, assignmentRows, taskRows, mayTasks, mayAttendance, mayNames } = data;
+            const activeStaff = staff.filter(person => {
+                const status = String(person.status || '').toLowerCase();
+                return !['inactive','terminated','deleted'].includes(status) &&
+                    (!person.startDate || person.startDate <= to) &&
+                    (!person.endDate || person.endDate >= from);
+            });
+            const rows = activeStaff.map(person => {
+                const id = String(person.id);
+                const attendance = attendanceRows.filter(row => String(row.staff_id) === id);
+                const approvedAttendance = attendance.filter(row => String(row.status || '').toLowerCase() === 'approved').length;
+                const decidedAttendance = attendance.filter(row => ['approved','rejected'].includes(String(row.status || '').toLowerCase())).length;
+                const submittedAttendance = attendance.filter(row => ['approved','rejected','pending','submitted','late-pending-approval'].includes(String(row.status || '').toLowerCase())).length;
+                const approvedLeave = leaveRows.filter(row => String(row.staff_id) === id && String(row.status || '').toLowerCase() === 'approved')
+                    .reduce((sum, row) => sum + safeNum(row.days), 0);
+                const expectedDays = Math.max(0, countMondayToSaturdayDays(
+                    person.startDate && person.startDate > from ? person.startDate : from,
+                    person.endDate && person.endDate < to ? person.endDate : to
+                ) - approvedLeave);
+                const attendanceRate = decidedAttendance ? approvedAttendance / decidedAttendance * 100 : 0;
+                const consistencyRate = expectedDays ? Math.min(100, submittedAttendance / expectedDays * 100) : 0;
+
+                let assigned = [];
+                if (assignmentRows.length) {
+                    assigned = assignmentRows.filter(row => String(row.staff_id) === id).map(row => {
+                        const task = taskRows.find(item => String(item.id) === String(row.task_id));
+                        return { deadline: task?.deadline || '', state: String(row.assignment_state || '').toLowerCase(), completedAt: row.completed_at || task?.completedAt || '' };
+                    });
+                } else {
+                    assigned = taskRows.filter(task => String(task.assigneeStaffId || '') === id).map(task => ({
+                        deadline: task.deadline || '', state: String(task.status || '').toLowerCase(), completedAt: task.completedAt || ''
+                    }));
+                }
+                const dueTasks = assigned.filter(task => task.deadline && task.deadline >= from && task.deadline <= to);
+                const onTimeTasks = dueTasks.filter(task => ['completed','approved'].includes(task.state) && task.completedAt && task.completedAt.slice(0,10) <= task.deadline).length;
+                const taskRate = dueTasks.length ? onTimeTasks / dueTasks.length * 100 : 0;
+                const score = (attendanceRate * .70) + (consistencyRate * .20) + (taskRate * .10);
+                const hasAttendanceData = attendance.length > 0;
+                const hasTaskData = dueTasks.length > 0;
+                return {
+                    id, name: mayNames ? (person.fullName || 'Staff #' + id) : 'Staff #' + id,
+                    attendanceRate, consistencyRate, taskRate, score,
+                    attendanceCount: attendance.length, expectedDays, dueTasks: dueTasks.length,
+                    coverage: (hasAttendanceData ? 'Attendance' : 'No attendance') + (mayTasks ? (hasTaskData ? ' · Tasks' : ' · No due tasks') : ' · Tasks restricted'),
+                    rankable: hasAttendanceData || hasTaskData
+                };
+            }).filter(row => row.rankable).sort((a,b) => b.score - a.score || a.name.localeCompare(b.name));
+
+            document.getElementById('perfEmployeeCount').textContent = String(rows.length);
+            document.getElementById('perfAverageScore').textContent = rows.length ? (rows.reduce((sum,row) => sum + row.score,0) / rows.length).toFixed(1) + '%' : '—';
+            document.getElementById('perfTopPerformer').textContent = rows.length ? rows[0].name : '—';
+            if (!rows.length) {
+                body.innerHTML = '<tr><td colspan="8" class="empty-row">No employee attendance or task data is available for this period. Rankings will appear when records are submitted.</td></tr>';
+                return;
+            }
+            body.innerHTML = rows.map((row,index) => {
+                const band = row.score >= 85 ? 'Excellent' : row.score >= 70 ? 'Good' : row.score >= 50 ? 'Needs improvement' : 'Low';
+                return '<tr><td><strong>#' + (index + 1) + '</strong></td><td>' + escapeHTML(row.name) + '</td>' +
+                    '<td style="text-align:right;">' + (mayAttendance ? row.attendanceRate.toFixed(1) + '%' : 'Restricted') + '</td>' +
+                    '<td style="text-align:right;">' + (mayAttendance ? row.consistencyRate.toFixed(1) + '%' : 'Restricted') + '</td>' +
+                    '<td style="text-align:right;">' + (mayTasks ? row.taskRate.toFixed(1) + '%' : 'Restricted') + '</td>' +
+                    '<td style="text-align:right;"><strong>' + row.score.toFixed(1) + '%</strong></td>' +
+                    '<td>' + band + '</td><td><small>' + escapeHTML(row.coverage) + '</small></td></tr>';
+            }).join('');
         }
 
         function exportOperationsReportCSV() {
