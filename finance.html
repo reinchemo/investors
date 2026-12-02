@@ -10474,7 +10474,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
  document.getElementById('pwReviewBody').innerHTML=`<p>Period: ${escapeHTML(period)} · Run date: ${escapeHTML(date)} · Employees: ${rows.length}</p><p>Gross: KSh ${fmt(gross)} · Deductions: KSh ${fmt(ded)} · <b>Net payable: KSh ${fmt(net)}</b></p><div class="table-section"><table class="data-table"><thead><tr><th>Employee</th><th>Base + OT</th><th>Allowance</th><th>Advance</th><th>Other deduction</th><th>Net</th></tr></thead><tbody>${html}</tbody></table></div><p style="color:#e8b879">Check every deduction has an approved basis. Statutory deductions are not included automatically.</p>`;
 }
 
-        function wizardNext() {
+        async function wizardNext() {
             if (currentWizardStep === 1) {
                 const period = Validation.sanitize(document.getElementById('pwPeriod').value, 7);
                 const runDate = document.getElementById('pwRunDate').value;
