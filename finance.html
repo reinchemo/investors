@@ -10517,7 +10517,14 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                     return;
                 }
 
-                await loadSalaryAdvances();
+                const { data: advanceData, error: advanceLoadError } = await supabaseClient.functions.invoke('staff-management', { body: { action: 'list_salary_advances' } });
+                if (advanceLoadError || advanceData?.error || !advanceData?.success) {
+                    err.textContent = 'Could not verify granted salary advances. Refresh and try again: ' + (advanceData?.error || advanceLoadError?.message || 'Unknown error');
+                    err.style.display = 'block';
+                    return;
+                }
+                salaryAdvanceRows = advanceData.advances || [];
+                renderSalaryAdvances();
                 wizardLines = preview.rows.map(row => {
                     const staffId = Number(row.staff_id);
                     const approvedOvertime = overtimeEntries.filter(entry => Number(entry.staffId) === staffId && entry.status === 'approved' && entry.period === period);
