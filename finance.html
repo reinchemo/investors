@@ -8367,38 +8367,57 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
             return '';
         }
 
-                    async function renderDashboard() {
-    const period = document.getElementById('dashPeriodSelect').value;
-    const fromInput = document.getElementById('dashCustomFrom').value;
-    const toInput = document.getElementById('dashCustomTo').value;
+        function renderDashboard() {
+    const periodEl = document.getElementById('dashPeriodSelect');
+    const fromEl = document.getElementById('dashCustomFrom');
+    const toEl = document.getElementById('dashCustomTo');
+    if (!periodEl || !fromEl || !toEl) return;
 
-    // Show/hide custom date inputs
+    const period = periodEl.value || 'this_month';
+    const fromInput = fromEl.value;
+    const toInput = toEl.value;
     const isCustom = period === 'custom';
-    document.getElementById('dashCustomFrom').style.display = isCustom ? 'block' : 'none';
-    document.getElementById('dashCustomTo').style.display = isCustom ? 'block' : 'none';
+    fromEl.style.display = isCustom ? 'block' : 'none';
+    toEl.style.display = isCustom ? 'block' : 'none';
 
-    // 1. Get the date range from our SQL function
+    // Calculate date ranges locally. The dashboard must not depend on an RPC
+    // response to display ledger values; this also keeps the browser's local
+    // calendar (including the user's timezone) consistent with the selector.
+    const toISODate = (date) => {
+        const y = date.getFullYear();
+        const m = String(date.getMonth() + 1).padStart(2, '0');
+        const d = String(date.getDate()).padStart(2, '0');
+        return y + '-' + m + '-' + d;
+    };
+    const today = new Date();
+    const todayDate = new Date(today.getFullYear(), today.getMonth(), today.getDate());
     let fromDate = '';
     let toDate = '';
 
-    if (isCustom && fromInput && toInput) {
-        fromDate = fromInput;
-        toDate = toInput;
-    } else {
-        const { data, error } = await supabaseClient.rpc('period_range', {
-            p_period: period,
-            p_from: null,
-            p_to: null
-        });
-        if (!error && data && data.length > 0) {
-            fromDate = data[0].range_from;
-            toDate = data[0].range_to;
-        }
+    if (period === 'today') {
+        fromDate = toDate = toISODate(todayDate);
+    } else if (period === 'yesterday') {
+        const yesterday = new Date(todayDate);
+        yesterday.setDate(yesterday.getDate() - 1);
+        fromDate = toDate = toISODate(yesterday);
+    } else if (period === 'this_week') {
+        const monday = new Date(todayDate);
+        monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+        fromDate = toISODate(monday);
+        toDate = toISODate(todayDate);
+    } else if (period === 'this_month') {
+        fromDate = toISODate(new Date(today.getFullYear(), today.getMonth(), 1));
+        toDate = toISODate(new Date(today.getFullYear(), today.getMonth() + 1, 0));
+    } else if (period === 'prev_month') {
+        fromDate = toISODate(new Date(today.getFullYear(), today.getMonth() - 1, 1));
+        toDate = toISODate(new Date(today.getFullYear(), today.getMonth(), 0));
+    } else if (period === 'custom') {
+        fromDate = fromInput || '';
+        toDate = toInput || '';
     }
 
-    // 2. Filter transactions using ACTUAL business dates (Item 16)
-    const periodTxns = transactions.filter(t => {
-        const d = t.txn_date || t.date || t.actualDate;
+    const periodTxns = (Array.isArray(transactions) ? transactions : []).filter(t => {
+        const d = String(t.txn_date || t.date || t.actualDate || '').slice(0, 10);
         if (!d) return false;
         if (fromDate && d < fromDate) return false;
         if (toDate && d > toDate) return false;
@@ -8406,34 +8425,21 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
     });
 
     const incomes = periodTxns.filter(t => t.type === 'income');
-    const capitals = periodTxns.filter(t => t.type === 'capital');
-
-       // Count ALL expenses for this period (matches the Ledger exactly)
     const expenses = periodTxns.filter(t => t.type === 'expense');
-
-    const totalIncome = incomes.reduce((s, t) => s + safeNum(t.amount), 0);
-    const totalExpense = expenses.reduce((s, t) => s + safeNum(t.amount), 0);
-
-    // 🆕 4. CAPITAL — read straight from the ledger, no proposals fallback.
-    const totalCapital = capitals.reduce((s, t) => s + safeNum(t.amount), 0);
-    const capitalCount = capitals.length;
-
-    const net = totalIncome - totalExpense;
-    const feesTotal = periodTxns.reduce((s, t) => s + safeNum(t.fee), 0);
+    const capitals = periodTxns.filter(t => t.type === 'capital');
+    const totalIncome = incomes.reduce((sum, t) => sum + safeNum(t.amount), 0);
+    const totalExpense = expenses.reduce((sum, t) => sum + safeNum(t.amount), 0);
+    const totalCapital = capitals.reduce((sum, t) => sum + safeNum(t.amount), 0);
+    const feesTotal = periodTxns.reduce((sum, t) => sum + safeNum(t.fee), 0);
     const feesCount = periodTxns.filter(t => safeNum(t.fee) > 0).length;
+    const net = totalIncome - totalExpense;
 
-    // 5. Update the cards
     document.getElementById('sumIncome').textContent = 'KSh ' + fmt(totalIncome);
     document.getElementById('sumIncomeCount').textContent = incomes.length + ' transaction' + (incomes.length !== 1 ? 's' : '');
-
     document.getElementById('sumExpense').textContent = 'KSh ' + fmt(totalExpense);
     document.getElementById('sumExpenseCount').textContent = expenses.length + ' transaction' + (expenses.length !== 1 ? 's' : '');
-
     document.getElementById('sumCapital').textContent = 'KSh ' + fmt(totalCapital);
-
-
-document.getElementById('sumCapitalCount').textContent = capitalCount + ' transaction' + (capitalCount !== 1 ? 's' : '');
-
+    document.getElementById('sumCapitalCount').textContent = capitals.length + ' transaction' + (capitals.length !== 1 ? 's' : '');
     document.getElementById('sumNet').textContent = (net >= 0 ? 'KSh ' : '−KSh ') + fmt(Math.abs(net));
 
     const feesEl = document.getElementById('sumFees');
@@ -8443,26 +8449,25 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
         if (countEl) countEl.textContent = feesCount + ' with fees';
     }
 
-    // Update the label (e.g., showing the date range)
     let labelText = '';
-    if (period === 'today') labelText = 'Today, ' + new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    if (period === 'today') labelText = 'Today, ' + today.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
     else if (period === 'all') labelText = 'All Time';
     else if (fromDate && toDate) labelText = fromDate + ' → ' + toDate;
-
+    else if (period === 'custom') labelText = 'Choose both dates';
     document.getElementById('todayLabel').textContent = labelText;
 
-    // 6. Recent Activity
-    const recent = [...transactions]
-        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+    const recent = [...(Array.isArray(transactions) ? transactions : [])]
+        .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
         .slice(0, 10);
-
     const feed = document.getElementById('activityFeed');
+    if (!feed) return;
     if (!recent.length) {
         feed.innerHTML = `<div class="empty-row"><i class="fas fa-inbox"></i>No transactions yet. Click "New Transaction" to begin.</div>`;
     } else {
         feed.innerHTML = recent.map(t => {
             const icon = t.type === 'income' ? '💰' : t.type === 'expense' ? '💸' : '🏛️';
-            return `<div class="activity-item ${t.type}">
+            const activityDate = String(t.txn_date || t.date || t.actualDate || '').slice(0, 10);
+            return `<div class="activity-item ${escapeHTML(t.type)}">
                 <span class="icon">${icon}</span>
                 <div style="flex:1;">
                     <div><strong>${escapeHTML(t.description || 'No description')}</strong></div>
@@ -8472,13 +8477,12 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                 </div>
                 <div style="text-align:right;">
                     <div class="${txnAmountClass(t.type)}">${txnAmountSign(t.type)} KSh ${fmt(t.amount)}</div>
-                    <div class="time">${new Date(t.txn_date || t.date).toLocaleDateString()}</div>
+                    <div class="time">${activityDate ? new Date(activityDate + 'T00:00:00').toLocaleDateString() : '—'}</div>
                 </div>
             </div>`;
         }).join('');
     }
 }
-
 
 
                 function printLedger() {
