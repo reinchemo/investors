@@ -146,18 +146,26 @@ async function completeReinvestment(id){
  }catch(e){msg(e.message||"Unable to complete reinvestment.",true);}
 }
 async function load(){
- $("message").innerHTML="";const {data:session}=await sb.auth.getSession();if(!session.session){location.href="login.html";return;}
- try{
-  const resources=["opportunities","parties","commitments","receipts","settlements","renewals","ledger"];
-  const results=await Promise.all(resources.map(resource=>api("list",{resource})));
-  resources.forEach((r,i)=>cache[r]=results[i].records||[]);
-  let portalLoadError=null;
-  try{const accounts=await portalAdmin("list_users",{page:1,per_page:100});cache.portalAccounts=accounts.funder_portal_accounts||[];}catch(e){cache.portalAccounts=[];portalLoadError=e;console.warn("Funder portal account list unavailable",e);}
-  try{cache.investors=(await api("list_equity_investors")).records||[]}catch(e){cache.investors=[];console.warn("Equity investor list unavailable",e);}
-  try{cache.documents=(await api("list",{resource:"documents"})).records||[]}catch(e){cache.documents=[];}
-  render();
-  if(portalLoadError){$("portalFundersOverviewBody").insertAdjacentHTML("beforeend",'<tr><td colspan="4" class="muted">Portal login details could not be loaded. Funder profiles are still listed above.</td></tr>');}
- }catch(e){$("portalFundersOverviewBody").innerHTML='<tr><td colspan="4">Unable to load funder records: '+esc(e.message||"Please refresh.")+'</td></tr>';msg(e.message||"Unable to load funding administration.",true);}
+ $("message").innerHTML="";
+ const {data:session}=await sb.auth.getSession();
+ if(!session.session){location.href="login.html";return;}
+ // Fetch each resource independently. A failure in commitments or ledger must
+ // never prevent the administrator funder list from rendering.
+ const resources=["opportunities","parties","commitments","receipts","settlements","renewals","ledger"];
+ const results=await Promise.allSettled(resources.map(resource=>api("list",{resource})));
+ const errors=[];
+ resources.forEach((resource,index)=>{
+  const result=results[index];
+  if(result.status==="fulfilled")cache[resource]=result.value.records||[];
+  else{cache[resource]=[];errors.push(resource+": "+(result.reason?.message||"load failed"));console.error("Funding resource load failed:",resource,result.reason);}
+ });
+ // Portal account details are supplemental; party profiles must still display if this call fails.
+ try{const accounts=await portalAdmin("list_users",{page:1,per_page:100});cache.portalAccounts=accounts.funder_portal_accounts||[];}
+ catch(e){cache.portalAccounts=[];errors.push("portal accounts: "+(e.message||"load failed"));console.error("Funder portal account list unavailable",e);}
+ try{cache.investors=(await api("list_equity_investors")).records||[];}catch(e){cache.investors=[];console.warn("Equity investor list unavailable",e);}
+ try{cache.documents=(await api("list",{resource:"documents"})).records||[];}catch(e){cache.documents=[];console.warn("Funding documents unavailable",e);}
+ render();
+ if(errors.length)msg("Some funding data could not be loaded: "+errors.join(" · "),true);
 }
 function status(s){const c=["open","active","verified","paid","active_funding","fully_settled","matured"].includes(s)?"good":["draft","pending","pending_approval","interested","commitment_submitted","agreement_pending","payment_pending","payment_received","payment_verified","paused","pending_agreement"].includes(s)?"warn":"bad";return '<span class="badge '+c+'">'+esc(String(s||"—").replaceAll("_"," "))+'</span>';}
 function renderFundingDashboard(parties,opps){
