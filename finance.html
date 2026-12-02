@@ -10762,25 +10762,47 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
 
             if (!confirm('Record this employee payment as PAID? Only do this after the money has actually been sent.')) return;
 
-            const now = new Date().toISOString();
-            const { error } = await supabaseClient
-                .from('payroll_payments')
+            // Use the audited payment transition RPC so ledger posting and payment
+            // state change together. A pending payment must first be approved.
+            const referenceValue = reference.trim() || null;
+            const { data: approval, error: approvalError } = await supabaseClient.rpc('advance_payroll_payment', {
+                p_id: paymentId,
+                p_new_status: 'approved',
+                p_actor: CURRENT_USER,
+                p_reference: referenceValue
+            });
+            if (approvalError) {
+                showToast('Payment approval failed: ' + approvalError.message, 'error');
+                return;
+            }
+            const { data: paidResult, error: paidError } = await supabaseClient.rpc('advance_payroll_payment', {
+                p_id: paymentId,
+                p_new_status: 'paid',
+                p_actor: CURRENT_USER,
+                p_reference: referenceValue
+            });
+            if (paidError) {
+                showToast('Payment was approved but could not be marked paid: ' + paidError.message, 'error');
+                return;
+            }
+
+            const ledgerTxnId = paidResult?.ledger_txn_id || approval?.ledger_txn_id || null;
+            const paymentEmployeeId = Number(payment.employee_id);
+            const { error: overtimeError } = await supabaseClient
+                .from('overtime_entries')
                 .update({
                     status: 'paid',
-                    txn_date: paidDate,
-                    payment_method: method.trim(),
-                    reference: reference.trim() || null,
-                    status_updated_at: now,
-                    status_updated_by: CURRENT_USER,
-                    updated_at: now,
+                    paid_at: new Date(paidDate + 'T12:00:00+03:00').toISOString(),
+                    transaction_id: ledgerTxnId,
+                    updated_at: new Date().toISOString(),
                     updated_by: CURRENT_USER
                 })
-                .eq('id', paymentId)
-                .eq('status', 'pending');
-
-            if (error) {
-                showToast('Payment record failed: ' + error.message, 'error');
-                return;
+                .eq('payroll_run_id', Number(payment.payroll_run_id))
+                .eq('staff_id', paymentEmployeeId)
+                .eq('status', 'approved')
+                .is('paid_at', null);
+            if (overtimeError) {
+                showToast('Payroll payment was recorded, but overtime payment status needs reconciliation: ' + overtimeError.message, 'warning');
             }
 
             await loadPayrollFromCloud();
