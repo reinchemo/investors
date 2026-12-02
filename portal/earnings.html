@@ -35,6 +35,15 @@ button,a,input{font:inherit}.wrap{max-width:1280px;margin:auto;padding:26px 28px
 <section class="panel portal-reveal" style="margin-top:16px"><div class="panel-title"><div><h3>My salary deductions</h3><p>Amounts recorded by your employer, including the reason and payroll period.</p></div><i class="fa-solid fa-file-invoice-dollar"></i></div>
 <div class="table-wrap"><table><thead><tr><th>Reason</th><th>Period</th><th>Type</th><th>Amount</th><th>Status</th></tr></thead><tbody id="employeeDeductions"><tr><td colspan="5" class="loading">Loading deductions…</td></tr></tbody></table></div>
 <p class="muted" style="font-size:10px;margin-top:10px">Your basic salary remains unchanged. Approved deductions are applied separately when payroll is prepared.</p></section>
+<section class="panel portal-reveal" style="margin-top:16px"><div class="panel-title"><div><h3>Request a salary advance</h3><p>Available after 15 approved working days in the current month. Your request goes to the administrator for review.</p></div><i class="fa-solid fa-hand-holding-dollar"></i></div>
+<div id="advanceEligibility" class="notice" style="margin-bottom:14px">Checking your approved working days…</div>
+<form id="salaryAdvanceRequestForm" style="display:grid;grid-template-columns:1fr 2fr auto;gap:10px;align-items:end">
+<div><label for="advanceRequestAmount">Amount (KSh)</label><input id="advanceRequestAmount" type="number" min="1" step="0.01" required placeholder="e.g. 5000"></div>
+<div><label for="advanceRequestReason">Reason for request</label><input id="advanceRequestReason" type="text" maxlength="500" required placeholder="Briefly explain why you need the advance"></div>
+<button class="btn" id="submitAdvanceRequest" type="submit">Submit request</button>
+</form>
+<div id="advanceRequestMessage" class="muted" style="margin-top:8px" role="status"></div>
+<div class="table-wrap" style="margin-top:14px"><table><thead><tr><th>Requested</th><th>Reason</th><th>Requested</th><th>Approved</th><th>Status</th></tr></thead><tbody id="employeeAdvances"><tr><td colspan="5" class="loading">Loading advance requests…</td></tr></tbody></table></div></section>
 </section>
 <section id="investorSection" class="hidden">
 <div class="section-head"><div><h2>Investor earnings &amp; returns</h2><p>Your own cap-table, declared dividend allocations and funding portfolio.</p></div></div>
@@ -76,6 +85,12 @@ async function loadEmployee(profile){
  ["Employee",staff.full_name||"My profile"],["Employee number",staff.employee_number||"—"],["Current pay period",period],["Approved attendance days",approvedDays+" days"],["Pending attendance (excluded)",attendance.filter(x=>["pending","late_pending_approval"].includes(x.status)).length],["Approved leave days (shown separately)",(earnings.leave_requests||[]).reduce((n,x)=>n+Number(x.days||0),0)+" days"],["Indicative attendance subtotal",staff.salary==null?"Not configured":money(attendanceEstimate)]
  ].map(([k,v])=>'<div class="row"><span>'+safe(k)+'</span><strong>'+safe(v)+'</strong></div>').join("");
  const deductions=(earnings.deductions||[]); $("employeeDeductions").innerHTML=deductions.length?deductions.map(d=>"<tr><td>"+safe(d.reason)+"</td><td>"+safe(d.effective_period)+"</td><td>"+safe(String(d.deduction_type||"one_time").replace("_"," "))+"</td><td>"+money(d.amount)+"</td><td>"+statusTag(d.status)+"</td></tr>").join(""):"<tr><td colspan=\"5\" class=\"empty\">No salary deductions have been recorded.</td></tr>";
+ const eligibility=earnings.advance_eligibility||{eligible:false,approved_work_days:approvedDays,required_work_days:15};
+ $("advanceEligibility").textContent=eligibility.eligible?"Eligible: "+eligibility.approved_work_days+" approved working days recorded this month. You may submit one request.":eligibility.existing_request_status?"You already have a request this month ("+eligibility.existing_request_status.replaceAll("_"," ")+").":"Not yet eligible: "+eligibility.approved_work_days+" of 15 approved working days recorded this month.";
+ $("submitAdvanceRequest").disabled=!eligibility.eligible;
+ $("advanceRequestAmount").max=staff.salary?String(staff.salary):"";
+ const advances=earnings.advances||[];
+ $("employeeAdvances").innerHTML=advances.length?advances.map(a=>"<tr><td>"+dateText(a.requested_at?.slice(0,10))+"</td><td>"+safe(a.reason)+"</td><td>"+money(a.request_amount)+"</td><td>"+(a.approved_amount==null?"—":money(a.approved_amount))+"</td><td>"+statusTag(a.status)+"</td></tr>").join(""):"<tr><td colspan=\"5\" class=\"empty\">No salary advance requests yet.</td></tr>";
  $("paymentRows").innerHTML=paid.length?paid.slice(0,8).map(x=>'<div class="row"><span>'+dateText(x.date)+' · '+safe(x.description||"Payroll payment")+'<br>'+statusTag(x.status)+'</span><strong>'+money(x.amount)+'</strong></div>').join(""):'<div class="empty">No posted or approved payroll payments are recorded yet.</div>';
 }
 function renderDividendChart(rows){
@@ -113,5 +128,15 @@ async function load(){
  }catch(e){console.error(e);showMessage(e.message||"Unable to load your financial overview.");}
  finally{$("refreshBtn").innerHTML='<i class="fa-solid fa-rotate"></i> Refresh'}
 }
+
+$("salaryAdvanceRequestForm").addEventListener("submit",async e=>{
+ e.preventDefault();const button=$("submitAdvanceRequest"),message=$("advanceRequestMessage");
+ const amount=Number($("advanceRequestAmount").value),reason=$("advanceRequestReason").value.trim();
+ if(!Number.isFinite(amount)||amount<=0||reason.length<3){message.textContent="Enter a valid amount and reason.";return}
+ button.disabled=true;button.textContent="Submitting…";message.textContent="";
+ try{await invoke("submit_salary_advance",{amount,reason});$("advanceRequestAmount").value="";$("advanceRequestReason").value="";message.textContent="Your request has been submitted to the administrator.";await load()}
+ catch(err){message.textContent=err.message||"Unable to submit your request."}
+ finally{button.disabled=false;button.textContent="Submit request"}
+});
 $("refreshBtn").addEventListener("click",load);load();
 </script></body></html>
