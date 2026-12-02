@@ -7538,11 +7538,11 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                 if (error) throw error;
                 escalationRules = (data || []).map(r => ({
                     id: r.id,
-                    kind: r.kind,
-                    label: r.label,
-                    hours: r.hours,
-                    targetSeverity: r.target_severity,
-                    active: r.active !== false,
+                    kind: r.kind || 'default',
+                    label: r.label || 'Default escalation',
+                    hours: Number(r.hours ?? r.hours_to_wait ?? 2),
+                    targetSeverity: r.target_severity || 'warning',
+                    active: (r.active ?? r.is_active) !== false,
                     updatedAt: r.updated_at,
                     updatedBy: r.updated_by,
                     version: r.version || 1
@@ -7640,7 +7640,8 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                         target_severity: upd.target_severity,
                         active: upd.active,
                         updated_at: new Date().toISOString(),
-                        updated_by: CURRENT_USER
+                        updated_by: CURRENT_USER,
+                        version: (escalationRules.find(r => r.kind === upd.kind)?.version || 1) + 1
                     })
                     .eq('kind', upd.kind);
                 if (error) {
