@@ -15120,9 +15120,12 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
   const openWorkspace=(file,label)=>{
    dashboard.hidden=true;
    workspacePane.hidden=false;
-   if(frame.dataset.page!==file){
-    frame.src=file;
-    frame.dataset.page=file;
+   // Always refresh Short-Term Funding when opened so the iframe cannot retain an older cached page.
+   const pageUrl=file==='funding.html'?'funding.html?v=20261202-2':'';
+   const target=pageUrl||file;
+   if(frame.dataset.page!==target||file==='funding.html'){
+    frame.src=target;
+    frame.dataset.page=target;
    }
    titleNode.textContent=label;
    close();
