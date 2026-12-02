@@ -475,6 +475,75 @@ Deno.serve(async (request: Request): Promise<Response> => {
       return jsonResponse(200, { success: true, employee, message: "Employee record updated." }, origin);
     }
 
+    if (action === "provision_employee_login") {
+      const staffId = Number(body.staff_id);
+      if (!validId(staffId)) return jsonResponse(400, { error: "A valid employee record is required." }, origin);
+      const { data: staff, error: staffError } = await supabaseAdmin.from("staff")
+        .select("id,full_name,email,phone,status,deleted_at").eq("id", staffId).maybeSingle();
+      if (staffError) return jsonResponse(500, { error: "Unable to load employee details." }, origin);
+      if (!staff || staff.deleted_at || staff.status !== "active") return jsonResponse(409, { error: "Only active employee records can receive automatic portal access." }, origin);
+      const email = String(staff.email || "").trim().toLowerCase();
+      const phone = String(staff.phone || "").trim();
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return jsonResponse(400, { error: "Add a valid employee email address before creating portal access." }, origin);
+      if (phone.replace(/\D/g, "").length < 8) return jsonResponse(400, { error: "Add a valid phone number of at least 8 digits. It will be the temporary first-login password." }, origin);
+
+      const { data: existingLink, error: linkError } = await supabaseAdmin.from("personal_portal_accounts")
+        .select("id,user_id,account_status").eq("staff_id", staffId).maybeSingle();
+      if (linkError) return jsonResponse(500, { error: "Unable to check existing employee portal access." }, origin);
+
+      let authUser: any;
+      if (existingLink) {
+        const { data: currentUser, error: getUserError } = await supabaseAdmin.auth.admin.getUserById(existingLink.user_id);
+        if (getUserError || !currentUser.user) return jsonResponse(500, { error: "The employee portal account could not be retrieved." }, origin);
+        const currentMetadata = currentUser.user.user_metadata || {};
+        const { data: updated, error: updateAuthError } = await supabaseAdmin.auth.admin.updateUserById(existingLink.user_id, {
+          email, password: phone, email_confirm: true,
+          user_metadata: { ...currentMetadata, full_name: staff.full_name, portal_username: email, account_type: "employee", must_change_password: true }
+        });
+        if (updateAuthError || !updated.user) return jsonResponse(409, { error: updateAuthError?.message || "Unable to update employee sign-in details." }, origin);
+        authUser = updated.user;
+        const { error: activateError } = await supabaseAdmin.from("personal_portal_accounts").update({ account_status: "active" }).eq("id", existingLink.id);
+        if (activateError) return jsonResponse(500, { error: "Login details updated, but portal access could not be activated. Contact an administrator." }, origin);
+      } else {
+        const { data: created, error: createError } = await supabaseAdmin.auth.admin.createUser({
+          email, password: phone, email_confirm: true,
+          user_metadata: { full_name: staff.full_name, portal_username: email, account_type: "employee", must_change_password: true }
+        });
+        if (createError || !created.user) return jsonResponse(409, { error: createError?.message || "Unable to create the employee login. Check whether the email is already registered." }, origin);
+        authUser = created.user;
+        const { error: profileError } = await supabaseAdmin.from("profiles").upsert({
+          id: authUser.id, full_name: staff.full_name, email, phone, username: email
+        }, { onConflict: "id" });
+        if (profileError) {
+          await supabaseAdmin.auth.admin.deleteUser(authUser.id);
+          return jsonResponse(500, { error: "Could not save the employee login profile." }, origin);
+        }
+        const { error: accountError } = await supabaseAdmin.from("personal_portal_accounts").insert({
+          user_id: authUser.id, staff_id: staff.id, investor_id: null, funder_id: null, account_status: "active"
+        });
+        if (accountError) {
+          await supabaseAdmin.auth.admin.deleteUser(authUser.id);
+          return jsonResponse(409, { error: "The employee login could not be linked to the employee record." }, origin);
+        }
+      }
+
+      const { error: profileUpdateError } = await supabaseAdmin.from("profiles").upsert({
+        id: authUser.id, full_name: staff.full_name, email, phone, username: email
+      }, { onConflict: "id" });
+      if (profileUpdateError) return jsonResponse(500, { error: "Login created, but the employee profile could not be synchronized." }, origin);
+
+      await writeAuditLog({
+        actor: user.id, action: "EMPLOYEE_EMAIL_PHONE_LOGIN_PROVISIONED",
+        entityId: String(staffId), before: null,
+        after: { employee_id: staffId, email, initial_password_set_to_phone: true, must_change_password: true },
+        ipAddress: request.headers.get("x-forwarded-for"), deviceInfo: request.headers.get("user-agent")
+      });
+      return jsonResponse(200, {
+        success: true, message: "Employee portal login is ready. The employee must change the temporary phone-number password after signing in.",
+        credentials: { email, initial_password: phone, must_change_password: true }
+      }, origin);
+    }
+
     if (action === "create_employee_account") {
       const username = typeof body.username === "string" ? body.username.trim().toLowerCase() : "";
       const password = typeof body.password === "string" ? body.password : "";
