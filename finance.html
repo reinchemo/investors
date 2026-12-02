@@ -2381,6 +2381,15 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                     </div>
                 </div>
                 <div>
+                    <label>Notification medium</label>
+                    <select id="tskNotificationChannel">
+                        <option value="whatsapp" selected>WhatsApp (recommended)</option>
+                        <option value="sms">SMS</option>
+                        <option value="email">Email</option>
+                    </select>
+                    <small style="display:block;color:#7f9bb8;margin-top:5px;">One selected channel is used for assignment messages and 5-day, 2-day and 1-day deadline reminders. Portal notifications are always enabled.</small>
+                </div>
+                <div>
                     <label>Designated Reviewer (Staff)</label>
                     <select id="tskReviewer"></select>
                 </div>
@@ -13269,6 +13278,7 @@ function openTxnModal(txn = null) {
             const assigneeStaffIds = getSelectedTaskAssigneeIds();
             const assigneeStaffId = assigneeStaffIds.length ? assigneeStaffIds[0] : null;
             const assignmentMode = assigneeStaffIds.length > 1 ? 'everyone_must_complete' : 'single';
+            const notificationChannel = document.getElementById('tskNotificationChannel')?.value || 'whatsapp';
             const reviewerRaw = document.getElementById('tskReviewer').value;
             const reviewerStaffId = reviewerRaw ? parseInt(reviewerRaw, 10) : null;
             const locationRaw = document.getElementById('tskLocation').value;
@@ -13319,7 +13329,7 @@ function openTxnModal(txn = null) {
                 if (error) { err.textContent = '⚠️ Save failed: ' + error.message; err.style.display = 'block'; return; }
                 // Always sync the full checked list, including an empty list, so unchecked staff are removed.
                 const { error: assignmentError } = await supabaseClient.functions.invoke('task-assignment-workflows', {
-                    body: { action: 'assign_task', task_id: editingTaskId, staff_ids: assigneeStaffIds, assignment_mode: assignmentMode }
+                    body: { action: 'assign_task', task_id: editingTaskId, staff_ids: assigneeStaffIds, assignment_mode: assignmentMode, notification_channel: notificationChannel }
                 });
                 if (assignmentError) { err.textContent = '⚠️ Task saved, but staff assignment failed: ' + assignmentError.message; err.style.display = 'block'; return; }
                 showToast('✅ Task updated', 'success');
@@ -13347,7 +13357,7 @@ function openTxnModal(txn = null) {
                 if (error) { err.textContent = '⚠️ Save failed: ' + error.message; err.style.display = 'block'; return; }
                 if (assigneeStaffIds.length) {
                     const { error: assignmentError } = await supabaseClient.functions.invoke('task-assignment-workflows', {
-                        body: { action: 'assign_task', task_id: newId, staff_ids: assigneeStaffIds, assignment_mode: assignmentMode }
+                        body: { action: 'assign_task', task_id: newId, staff_ids: assigneeStaffIds, assignment_mode: assignmentMode, notification_channel: notificationChannel }
                     });
                     if (assignmentError) { err.textContent = '⚠️ Task created, but staff assignment failed: ' + assignmentError.message; err.style.display = 'block'; return; }
                 }
