@@ -76,7 +76,7 @@ Deno.serve(async (req: Request) => {
     if (action === "list_salary_deductions") {
       const { data, error } = await admin
         .from("staff_salary_deductions")
-        .select("id,staff_id,amount,reason,deduction_type,effective_period,status,created_at,created_by,applied_at,applied_payroll_run_id")
+        .select("id,staff_id,amount,reason,deduction_type,effective_period,status,created_at,created_by,applied_at,applied_payroll_item_id")
         .order("created_at", { ascending: false })
         .limit(500);
       if (error) throw error;
