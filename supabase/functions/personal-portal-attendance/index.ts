@@ -313,6 +313,82 @@ Deno.serve(async (req) => {
       return response({ success: true, correction: data });
     }
 
+    // EMPLOYEE: SUBMIT A LATE / MISSED-DAY ATTENDANCE ENTRY.
+    // The actual attendance date and times are employee-supplied claims;
+    // submitted_at is always server-generated and the record remains pending
+    // until an authorised manager reviews it.
+    if (action === "submit_late_attendance") {
+      const attendanceDate = String(body.date || "");
+      const reason = String(body.reason || "").trim();
+      const parseKenyaLocal = (value: unknown): string | null => {
+        if (typeof value !== "string") return null;
+        const match = value.match(/^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})$/);
+        if (!match) return null;
+        const [, y, mo, d, h, mi] = match;
+        const iso = `${y}-${mo}-${d}T${h}:${mi}:00+03:00`;
+        const ms = Date.parse(iso);
+        return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+      };
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(attendanceDate) ||
+          !reason || reason.length < 5 || reason.length > 1000) {
+        return response({ error: "Select the missed date and provide a reason of at least 5 characters." }, 400);
+      }
+      const checkIn = parseKenyaLocal(body.check_in);
+      const checkOut = parseKenyaLocal(body.check_out);
+      if (!checkIn || !checkOut || checkOut <= checkIn) {
+        return response({ error: "Enter valid check-in and check-out times. Check-out must be after check-in." }, 400);
+      }
+      const kenyaDate = (timestamp: string) => new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit"
+      }).format(new Date(timestamp));
+      const dayAfter = new Date(Date.parse(attendanceDate + "T00:00:00+03:00") + 86400000);
+      const latestAllowedDate = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit"
+      }).format(dayAfter);
+      if (kenyaDate(checkIn) !== attendanceDate ||
+          ![attendanceDate, latestAllowedDate].includes(kenyaDate(checkOut))) {
+        return response({ error: "Check-in must fall on the selected date; check-out may fall on that date or the following date for an overnight shift." }, 400);
+      }
+      if (Date.parse(checkOut) - Date.parse(checkIn) > 24 * 60 * 60 * 1000) {
+        return response({ error: "A late attendance shift cannot exceed 24 hours." }, 400);
+      }
+      if (attendanceDate >= now.date) {
+        return response({ error: "Use the normal check-in/check-out buttons for today. Late entries are only for previous dates." }, 400);
+      }
+      const { data: existing, error: lookupError } = await admin
+        .from("attendance").select("id").eq("staff_id", staffId).eq("date", attendanceDate).maybeSingle();
+      if (lookupError) throw lookupError;
+      if (existing) {
+        return response({ error: "An attendance record already exists for that date. Use the correction request instead." }, 409);
+      }
+      const { data, error } = await admin.from("attendance").insert({
+        staff_id: staffId,
+        date: attendanceDate,
+        check_in: checkIn,
+        check_out: checkOut,
+        notes: `LATE SUBMISSION — ${reason}`,
+        status: "pending",
+        submitted_at: now.timestamp,
+        created_by: user.id,
+      }).select().single();
+      if (error) {
+        if (error.code === "23505") return response({ error: "An attendance record already exists for that date." }, 409);
+        throw error;
+      }
+      const { error: auditError } = await admin.from("attendance_audit_log").insert({
+        attendance_id: data.id,
+        actor_id: user.id,
+        action: "late_attendance_submitted",
+        new_values: data,
+        details: `Late attendance submitted for ${attendanceDate}. Reason: ${reason}`,
+      });
+      if (auditError) {
+        console.error("Late attendance audit failure", auditError);
+        return response({ error: "Late attendance was saved but audit logging failed. Contact an administrator before retrying.", attendance: data }, 500);
+      }
+      return response({ success: true, attendance: data });
+    }
+
     // MANAGEMENT: TEAM ATTENDANCE
     if (action === "team_attendance") {
       const { data: permitted, error: permissionError } =
