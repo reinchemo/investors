@@ -1322,7 +1322,7 @@
                     const link = accounts.get(Number(s.id));
                     const status = link?.account?.account_status || 'Not created';
                     const statusClass = status === 'active' ? 'text-emerald-400' : status === 'suspended' ? 'text-rose-400' : 'text-gray-500';
-                    return '<tr class="border-t border-gray-800"><td class="px-4 py-3 text-white">' + escapePortalText(s.full_name) + '<div class="text-xs text-gray-500">' + escapePortalText(s.employee_number) + '</div></td><td class="px-4 py-3 text-gray-300">' + escapePortalText(s.email || '—') + '<div class="text-xs text-gray-500">' + escapePortalText(s.phone || '') + '</div></td><td class="px-4 py-3 text-gray-300">' + escapePortalText(s.role || 'Employee') + '</td><td class="px-4 py-3 text-gray-300">' + escapePortalText(s.status || '—') + '</td><td class="px-4 py-3 ' + statusClass + '">' + escapePortalText(status) + '</td><td class="px-4 py-3 text-cyan-200 font-mono text-xs">' + (link ? escapePortalText(link.user.username || 'Username unavailable') : '<span class="text-gray-500">No login</span>') + '</td><td class="px-4 py-3 text-right"><button onclick="editPortalEmployee(' + s.id + ')" class="text-xs px-3 py-2 rounded border border-gray-700 hover:border-cyan-500 text-cyan-300">Edit</button>' + (link ? ' <button onclick="openPortalPasswordReset(\'' + link.user.id + '\',\'' + escapePortalText(s.full_name).replace(/'/g, '&#39;') + '\',\'' + escapePortalText(link.user.username || '') + '\')" class="text-xs px-3 py-2 rounded border border-gray-700 text-cyan-300">Reset password</button> <button onclick="setPortalAccountStatus(\'' + link.user.id + '\',\'' + (status === 'active' ? 'suspend' : 'activate') + '\')" class="text-xs px-3 py-2 rounded border border-gray-700 text-amber-300">' + (status === 'active' ? 'Suspend login' : 'Activate login') + '</button>' : '') + '</td></tr>';
+                    return '<tr class="border-t border-gray-800"><td class="px-4 py-3 text-white">' + escapePortalText(s.full_name) + '<div class="text-xs text-gray-500">' + escapePortalText(s.employee_number) + '</div></td><td class="px-4 py-3 text-gray-300">' + escapePortalText(s.email || '—') + '<div class="text-xs text-gray-500">' + escapePortalText(s.phone || '') + '</div></td><td class="px-4 py-3 text-gray-300">' + escapePortalText(s.role || 'Employee') + '</td><td class="px-4 py-3 text-gray-300">' + escapePortalText(s.status || '—') + '</td><td class="px-4 py-3 ' + statusClass + '">' + escapePortalText(status) + '</td><td class="px-4 py-3 text-cyan-200 font-mono text-xs">' + (link ? escapePortalText(link.user.username || 'Username unavailable') : '<span class="text-gray-500">No login</span>') + '</td><td class="px-4 py-3 text-right"><button onclick="editPortalEmployee(' + s.id + ')" class="text-xs px-3 py-2 rounded border border-gray-700 hover:border-cyan-500 text-cyan-300">Edit</button> <button onclick="deletePortalEmployee(' + s.id + ',\'' + escapePortalText(s.full_name).replace(/'/g, '&#39;') + '\')" class="text-xs px-3 py-2 rounded border border-rose-900 text-rose-300 hover:bg-rose-950">Delete</button>' + (link ? ' <button onclick="openPortalPasswordReset(\'' + link.user.id + '\',\'' + escapePortalText(s.full_name).replace(/'/g, '&#39;') + '\',\'' + escapePortalText(link.user.username || '') + '\')" class="text-xs px-3 py-2 rounded border border-gray-700 text-cyan-300">Reset password</button> <button onclick="setPortalAccountStatus(\'' + link.user.id + '\',\'' + (status === 'active' ? 'suspend' : 'activate') + '\')" class="text-xs px-3 py-2 rounded border border-gray-700 text-amber-300">' + (status === 'active' ? 'Suspend login' : 'Activate login') + '</button>' : '') + '</td></tr>';
                 }).join('');
                 funderSelect.innerHTML = '<option value="">Select eligible funder…</option>' + portalFunderCache.filter(f => !['closed','suspended'].includes(String(f.status || '').toLowerCase()) && !funderAccounts.has(Number(f.id))).map(f => '<option value="' + f.id + '">' + escapePortalText(f.legal_name) + ' · ' + escapePortalText(f.party_type || 'Funder') + '</option>').join('');
                 if (!portalFunderCache.length) funderRows.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-gray-500">No short-term funder profiles found. Register a funder in Funding Management first.</td></tr>';
@@ -1525,6 +1525,22 @@
                 document.getElementById('passwordResetConfirm').value = '';
             } catch (e) { msg.textContent = e.message; }
             finally { btn.disabled = false; btn.textContent = 'Reset password'; }
+        }
+
+        async function deletePortalEmployee(staffId, employeeName) {
+            const reason = prompt('Archive ' + employeeName + '? This will hide the employee from active registers and suspend their portal login. Historical payroll and related records will be preserved.\n\nEnter a reason for the audit record:');
+            if (reason === null) return;
+            if (!reason.trim()) { alert('A reason is required. No changes were made.'); return; }
+            if (!confirm('Confirm archive of ' + employeeName + '? This cannot be undone from this screen.')) return;
+            try {
+                const { data, error } = await supabaseClient.functions.invoke('staff-management', {
+                    body: { action: 'delete_staff', staff_id: Number(staffId), reason: reason.trim() }
+                });
+                if (error) { let message = error.message; try { message = (await error.context.json()).error || message; } catch (_) {} throw new Error(message); }
+                if (!data?.success) throw new Error(data?.error || 'Unable to archive employee.');
+                alert(data.message || 'Employee archived.');
+                await loadPortalAccess();
+            } catch (e) { alert('Employee could not be archived: ' + e.message); }
         }
 
         async function setPortalAccountStatus(userId, action) {
