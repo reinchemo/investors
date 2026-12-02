@@ -14828,6 +14828,37 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
 // ==================================================
 // STAFF SALARY DEDUCTIONS UI
 // ==================================================
+let salaryAdvanceRows = [];
+function renderSalaryAdvances(){
+ const body=document.getElementById("salaryAdvancesBody");if(!body)return;
+ if(!salaryAdvanceRows.length){body.innerHTML='<tr><td colspan="7" class="empty-row">No salary advance requests have been submitted.</td></tr>';return}
+ body.innerHTML=salaryAdvanceRows.map(a=>{const emp=a.employee||{},status=String(a.status||"requested");let actions="—";
+ if(status==="requested")actions='<button class="btn btn-primary" style="font-size:.65rem;padding:6px 9px" data-advance-action="approve" data-id="'+a.id+'">Approve</button> <button class="btn btn-ghost" style="font-size:.65rem;padding:6px 9px" data-advance-action="reject" data-id="'+a.id+'">Reject</button>';
+ else if(status==="approved")actions='<button class="btn btn-primary" style="font-size:.65rem;padding:6px 9px" data-advance-action="grant" data-id="'+a.id+'">Mark as granted</button>';
+ return '<tr><td><strong>'+escapeHTML(emp.full_name||("Employee #"+a.staff_id))+'</strong><div style="font-size:.65rem;color:#829bb5">'+escapeHTML(emp.employee_number||"")+'</div></td><td>'+deductionMoney(a.request_amount)+'</td><td>'+(a.approved_amount==null?"—":deductionMoney(a.approved_amount))+'</td><td style="white-space:normal;max-width:210px">'+escapeHTML(a.reason||"")+'</td><td>'+escapeHTML(a.request_period||"—")+'</td><td><span class="status-pill '+(status==="paid"||status==="deducted"?"active":status==="rejected"||status==="cancelled"?"inactive":"pending")+'">'+escapeHTML(status.replaceAll("_"," "))+'</span></td><td>'+actions+'</td></tr>';
+ }).join("");
+}
+async function loadSalaryAdvances(){
+ const panel=document.getElementById("salaryAdvancesPanel");if(!panel||!supabaseClient)return;
+ if(!window.IS_FULL_ADMIN){panel.style.display="none";return}panel.style.display="";
+ const body=document.getElementById("salaryAdvancesBody");body.innerHTML='<tr><td colspan="7" class="empty-row">Loading requests…</td></tr>';
+ try{const {data,error}=await supabaseClient.functions.invoke("staff-management",{body:{action:"list_salary_advances"}});
+ if(error||data?.error)throw new Error(data?.error||error?.message||"Unable to load requests.");
+ salaryAdvanceRows=data?.advances||[];renderSalaryAdvances();document.getElementById("salaryAdvancesMessage").textContent=salaryAdvanceRows.length+" advance request(s) loaded.";
+ }catch(e){body.innerHTML='<tr><td colspan="7" class="empty-row">Could not load requests: '+escapeHTML(e.message)+'</td></tr>'}
+}
+async function handleSalaryAdvanceAction(action,id){
+ const row=salaryAdvanceRows.find(x=>Number(x.id)===Number(id));if(!row)return;
+ try{let body={action:"grant_salary_advance",id};
+ if(action==="approve"||action==="reject"){const approving=action==="approve";const amount=approving?Number(prompt("Approve amount (maximum "+deductionMoney(row.request_amount)+")",String(row.request_amount))):null;
+ if(approving&&(!Number.isFinite(amount)||amount<=0||amount>Number(row.request_amount)))return showToast("Enter a valid approved amount.","error");
+ const reason=prompt(approving?"Optional approval note":"Reason for rejection",approving?"Approved":"");if(reason===null)return;
+ body={action:"review_salary_advance",id,decision:approving?"approved":"rejected",approved_amount:amount,decision_reason:reason};
+ }else if(action==="grant"){if(!confirm("Confirm that "+deductionMoney(row.approved_amount)+" has actually been paid to this employee? This will make it eligible for payroll deduction."))return;}else return;
+ const {data,error}=await supabaseClient.functions.invoke("staff-management",{body});if(error||data?.error||!data?.success)throw new Error(data?.error||error?.message||"Action failed.");
+ showToast(action==="grant"?"Advance marked as granted.":"Advance request updated.","success");await loadSalaryAdvances();
+ }catch(e){showToast("Could not update advance: "+e.message,"error")}
+}
 let salaryDeductionRows = [];
 function deductionMoney(value) {
     return 'KSh ' + Number(value || 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
