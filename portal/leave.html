@@ -759,6 +759,8 @@ async function logout(){
 }
 
 loadLeave();
+// Keep employee leave status aligned with administrator decisions in Finance.
+setInterval(() => { if(document.visibilityState==="visible") loadLeave(); }, 15000);
     </script>
 </body>
 
