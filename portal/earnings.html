@@ -32,6 +32,9 @@ button,a,input{font:inherit}.wrap{max-width:1280px;margin:auto;padding:26px 28px
 <div class="metric" style="--accent:var(--orange);--iconbg:rgba(255,189,105,.12)"><div class="metric-top">Approved overtime <span class="metric-icon"><i class="fa-solid fa-clock"></i></span></div><div class="metric-value" id="overtimeEarned">—</div><div class="metric-note">Separate approved amount; may be included in payroll</div></div>
 </div>
 <div class="columns"><section class="panel portal-reveal"><div class="panel-title"><div><h3>Monthly earnings snapshot</h3><p>Approved records in the current calendar month.</p></div><i class="fa-solid fa-chart-column"></i></div><div class="rows" id="employeeBreakdown"><div class="loading">Loading employee records…</div></div></section><section class="panel portal-reveal"><div class="panel-title"><div><h3>Recent payroll payments</h3><p>Net amounts recorded as paid or posted.</p></div><i class="fa-solid fa-money-bill-transfer"></i></div><div class="rows" id="paymentRows"><div class="loading">Loading payments…</div></div></section></div>
+<section class="panel portal-reveal" style="margin-top:16px"><div class="panel-title"><div><h3>My salary deductions</h3><p>Amounts recorded by your employer, including the reason and payroll period.</p></div><i class="fa-solid fa-file-invoice-dollar"></i></div>
+<div class="table-wrap"><table><thead><tr><th>Reason</th><th>Period</th><th>Type</th><th>Amount</th><th>Status</th></tr></thead><tbody id="employeeDeductions"><tr><td colspan="5" class="loading">Loading deductions…</td></tr></tbody></table></div>
+<p class="muted" style="font-size:10px;margin-top:10px">Your basic salary remains unchanged. Approved deductions are applied separately when payroll is prepared.</p></section>
 </section>
 <section id="investorSection" class="hidden">
 <div class="section-head"><div><h2>Investor earnings &amp; returns</h2><p>Your own cap-table, declared dividend allocations and funding portfolio.</p></div></div>
@@ -72,6 +75,7 @@ async function loadEmployee(profile){
  $("employeeBreakdown").innerHTML=[
  ["Employee",staff.full_name||"My profile"],["Employee number",staff.employee_number||"—"],["Current pay period",period],["Approved attendance days",approvedDays+" days"],["Pending attendance (excluded)",attendance.filter(x=>["pending","late_pending_approval"].includes(x.status)).length],["Approved leave days (shown separately)",(earnings.leave_requests||[]).reduce((n,x)=>n+Number(x.days||0),0)+" days"],["Indicative attendance subtotal",staff.salary==null?"Not configured":money(attendanceEstimate)]
  ].map(([k,v])=>'<div class="row"><span>'+safe(k)+'</span><strong>'+safe(v)+'</strong></div>').join("");
+ const deductions=(earnings.deductions||[]); $("employeeDeductions").innerHTML=deductions.length?deductions.map(d=>"<tr><td>"+safe(d.reason)+"</td><td>"+safe(d.effective_period)+"</td><td>"+safe(String(d.deduction_type||"one_time").replace("_"," "))+"</td><td>"+money(d.amount)+"</td><td>"+statusTag(d.status)+"</td></tr>").join(""):"<tr><td colspan=\"5\" class=\"empty\">No salary deductions have been recorded.</td></tr>";
  $("paymentRows").innerHTML=paid.length?paid.slice(0,8).map(x=>'<div class="row"><span>'+dateText(x.date)+' · '+safe(x.description||"Payroll payment")+'<br>'+statusTag(x.status)+'</span><strong>'+money(x.amount)+'</strong></div>').join(""):'<div class="empty">No posted or approved payroll payments are recorded yet.</div>';
 }
 function renderDividendChart(rows){
