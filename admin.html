@@ -456,7 +456,7 @@
             </div>
             <div class="order-1 bg-[#181c2e] border border-gray-800 rounded-xl overflow-hidden min-w-0">
               <div class="px-4 py-3 border-b border-gray-800 flex justify-between items-center"><div><h3 class="font-semibold text-white">Employee register</h3><p class="text-xs text-gray-400 mt-1">Manage every employee record and see portal status.</p></div><button onclick="loadPortalAccess()" class="text-cyan-400 text-sm"><i class="fas fa-rotate mr-1"></i>Refresh</button></div>
-              <div class="overflow-x-auto"><table class="w-full text-sm min-w-[760px]"><thead class="bg-[#22273c] text-gray-400 text-xs uppercase"><tr><th class="text-left px-4 py-3">Employee</th><th class="text-left px-4 py-3">Contact</th><th class="text-left px-4 py-3">Role</th><th class="text-left px-4 py-3">Employment</th><th class="text-left px-4 py-3">Portal</th><th class="text-right px-4 py-3">Manage</th></tr></thead><tbody id="portalAccessRows"><tr><td colspan="6" class="p-6 text-center text-gray-500">Loading employees…</td></tr></tbody></table></div>
+              <div class="overflow-x-auto"><table class="w-full text-sm min-w-[760px]"><thead class="bg-[#22273c] text-gray-400 text-xs uppercase"><tr><th class="text-left px-4 py-3">Employee</th><th class="text-left px-4 py-3">Contact</th><th class="text-left px-4 py-3">Role</th><th class="text-left px-4 py-3">Employment</th><th class="text-left px-4 py-3">Portal</th><th class="text-left px-4 py-3">Username</th><th class="text-right px-4 py-3">Manage</th></tr></thead><tbody id="portalAccessRows"><tr><td colspan="7" class="p-6 text-center text-gray-500">Loading employees…</td></tr></tbody></table></div>
             </div>
           </div>
           <div class="bg-[#181c2e] border border-gray-800 rounded-xl p-4"><div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-4"><div><h3 class="font-semibold text-white mb-1">Create employee portal login</h3><p class="text-xs text-gray-400">Only active employees without an account can receive a login.</p></div><div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 items-end flex-1"><div><label class="block text-xs text-gray-400 mb-2">Employee</label><select id="portalStaffSelect" class="w-full bg-[#111424] border border-gray-700 rounded-lg p-3 text-white"></select></div><div><label class="block text-xs text-gray-400 mb-2">Username</label><input id="portalInviteUsername" maxlength="32" placeholder="john.kiptoo" class="w-full bg-[#111424] border border-gray-700 rounded-lg p-3 text-white"></div><div><label class="block text-xs text-gray-400 mb-2">Temporary password</label><input id="portalInvitePassword" type="password" placeholder="At least 8 characters" class="w-full bg-[#111424] border border-gray-700 rounded-lg p-3 text-white"></div><button id="portalInviteBtn" onclick="inviteEmployeePortal()" class="bg-cyan-600 hover:bg-cyan-500 rounded-lg py-3 font-bold text-white">Create portal login</button></div><div id="portalInviteMessage" class="hidden text-xs rounded-lg p-3 mt-3"></div></div>
@@ -1300,7 +1300,7 @@
             const staffSelect = document.getElementById('portalStaffSelect');
             const funderRows = document.getElementById('portalFunderRows');
             const funderSelect = document.getElementById('portalFunderSelect');
-            rows.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-gray-500">Loading…</td></tr>';
+            rows.innerHTML = '<tr><td colspan="7" class="p-6 text-center text-gray-500">Loading…</td></tr>';
             funderRows.innerHTML = '<tr><td colspan="5" class="p-6 text-center text-gray-500">Loading funders…</td></tr>';
             try {
                 const [{ data: staffData, error: staffError }, { data: portalData, error: portalError }] = await Promise.all([
@@ -1317,12 +1317,12 @@
                 const accounts = new Map(users.filter(u => u.portal_account?.staff_id).map(u => [Number(u.portal_account.staff_id), { user: u, account: u.portal_account }]));
                 const funderAccounts = new Map(users.filter(u => u.portal_account?.funder_id).map(u => [Number(u.portal_account.funder_id), { user: u, account: u.portal_account }]));
                 staffSelect.innerHTML = '<option value="">Select active employee…</option>' + portalStaffCache.filter(s => s.status === 'active' && !accounts.has(Number(s.id))).map(s => '<option value="' + s.id + '">' + escapePortalText(s.employee_number) + ' · ' + escapePortalText(s.full_name) + '</option>').join('');
-                if (!portalStaffCache.length) rows.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-gray-500">No employee records found. Register your first employee.</td></tr>';
+                if (!portalStaffCache.length) rows.innerHTML = '<tr><td colspan="7" class="p-6 text-center text-gray-500">No employee records found. Register your first employee.</td></tr>';
                 else rows.innerHTML = portalStaffCache.map(s => {
                     const link = accounts.get(Number(s.id));
                     const status = link?.account?.account_status || 'Not created';
                     const statusClass = status === 'active' ? 'text-emerald-400' : status === 'suspended' ? 'text-rose-400' : 'text-gray-500';
-                    return '<tr class="border-t border-gray-800"><td class="px-4 py-3 text-white">' + escapePortalText(s.full_name) + '<div class="text-xs text-gray-500">' + escapePortalText(s.employee_number) + '</div></td><td class="px-4 py-3 text-gray-300">' + escapePortalText(s.email || '—') + '<div class="text-xs text-gray-500">' + escapePortalText(s.phone || '') + '</div></td><td class="px-4 py-3 text-gray-300">' + escapePortalText(s.role || 'Employee') + '</td><td class="px-4 py-3 text-gray-300">' + escapePortalText(s.status || '—') + '</td><td class="px-4 py-3 ' + statusClass + '">' + escapePortalText(status) + '</td><td class="px-4 py-3 text-right"><button onclick="editPortalEmployee(' + s.id + ')" class="text-xs px-3 py-2 rounded border border-gray-700 hover:border-cyan-500 text-cyan-300">Edit</button>' + (link ? ' <button onclick="openPortalPasswordReset(\'' + link.user.id + '\',\'' + escapePortalText(s.full_name).replace(/'/g, '&#39;') + '\')" class="text-xs px-3 py-2 rounded border border-gray-700 text-cyan-300">Reset password</button> <button onclick="setPortalAccountStatus(\'' + link.user.id + '\',\'' + (status === 'active' ? 'suspend' : 'activate') + '\')" class="text-xs px-3 py-2 rounded border border-gray-700 text-amber-300">' + (status === 'active' ? 'Suspend login' : 'Activate login') + '</button>' : '') + '</td></tr>';
+                    return '<tr class="border-t border-gray-800"><td class="px-4 py-3 text-white">' + escapePortalText(s.full_name) + '<div class="text-xs text-gray-500">' + escapePortalText(s.employee_number) + '</div></td><td class="px-4 py-3 text-gray-300">' + escapePortalText(s.email || '—') + '<div class="text-xs text-gray-500">' + escapePortalText(s.phone || '') + '</div></td><td class="px-4 py-3 text-gray-300">' + escapePortalText(s.role || 'Employee') + '</td><td class="px-4 py-3 text-gray-300">' + escapePortalText(s.status || '—') + '</td><td class="px-4 py-3 ' + statusClass + '">' + escapePortalText(status) + '</td><td class="px-4 py-3 text-cyan-200 font-mono text-xs">' + (link ? escapePortalText(link.user.username || 'Username unavailable') : '<span class="text-gray-500">No login</span>') + '</td><td class="px-4 py-3 text-right"><button onclick="editPortalEmployee(' + s.id + ')" class="text-xs px-3 py-2 rounded border border-gray-700 hover:border-cyan-500 text-cyan-300">Edit</button>' + (link ? ' <button onclick="openPortalPasswordReset(\'' + link.user.id + '\',\'' + escapePortalText(s.full_name).replace(/'/g, '&#39;') + '\')" class="text-xs px-3 py-2 rounded border border-gray-700 text-cyan-300">Reset password</button> <button onclick="setPortalAccountStatus(\'' + link.user.id + '\',\'' + (status === 'active' ? 'suspend' : 'activate') + '\')" class="text-xs px-3 py-2 rounded border border-gray-700 text-amber-300">' + (status === 'active' ? 'Suspend login' : 'Activate login') + '</button>' : '') + '</td></tr>';
                 }).join('');
                 funderSelect.innerHTML = '<option value="">Select eligible funder…</option>' + portalFunderCache.filter(f => !['closed','suspended'].includes(String(f.status || '').toLowerCase()) && !funderAccounts.has(Number(f.id))).map(f => '<option value="' + f.id + '">' + escapePortalText(f.legal_name) + ' · ' + escapePortalText(f.party_type || 'Funder') + '</option>').join('');
                 if (!portalFunderCache.length) funderRows.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-gray-500">No short-term funder profiles found. Register a funder in Funding Management first.</td></tr>';
@@ -1333,7 +1333,7 @@
                     return '<tr class="border-t border-gray-800"><td class="px-4 py-3 text-white">' + escapePortalText(f.legal_name) + '<div class="text-xs text-gray-500">Funder #' + escapePortalText(f.id) + '</div></td><td class="px-4 py-3 text-gray-300">' + escapePortalText(f.party_type || '—') + '</td><td class="px-4 py-3 text-gray-300">' + escapePortalText(f.status || '—') + '</td><td class="px-4 py-3 text-gray-300">' + escapePortalText(f.kyc_status || '—') + '</td><td class="px-4 py-3 ' + statusClass + '">' + escapePortalText(status) + '</td><td class="px-4 py-3 text-right">' + (link ? '<button onclick="openPortalPasswordReset(\'' + link.user.id + '\',\'' + escapePortalText(f.legal_name).replace(/'/g, '&#39;') + '\')" class="text-xs px-3 py-2 rounded border border-gray-700 text-cyan-300">Reset password</button> <button onclick="setPortalAccountStatus(\'' + link.user.id + '\',\'' + (status === 'active' ? 'suspend' : 'activate') + '\')" class="text-xs px-3 py-2 rounded border border-gray-700 text-amber-300">' + (status === 'active' ? 'Suspend login' : 'Activate login') + '</button>' : '<span class="text-xs text-gray-500">No login</span>') + '</td></tr>';
                 }).join('');
             } catch (e) {
-                rows.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-red-400">' + escapePortalText(e.message) + '</td></tr>';
+                rows.innerHTML = '<tr><td colspan="7" class="p-6 text-center text-red-400">' + escapePortalText(e.message) + '</td></tr>';
                 funderRows.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-red-400">' + escapePortalText(e.message) + '</td></tr>';
             }
         }
@@ -1393,6 +1393,11 @@
             } catch(e) { msg.textContent = e.message; }
             finally { btn.disabled = false; btn.innerHTML = id ? '<i class="fas fa-save mr-2"></i> Update employee' : '<i class="fas fa-user-plus mr-2"></i> Save employee record'; }
         }
+        function GenUICopyPortalCredentials(username, password) {
+            const value = 'Username: ' + username + '\nTemporary password: ' + password;
+            navigator.clipboard?.writeText(value).then(() => alert('Credentials copied. Share them securely.')).catch(() => alert('Clipboard unavailable. Please copy the credentials manually.'));
+        }
+
         async function inviteEmployeePortal() {
             const staffId = Number(document.getElementById('portalStaffSelect').value);
             const username = document.getElementById('portalInviteUsername').value.trim();
@@ -1405,7 +1410,7 @@
                 const { data, error } = await supabaseClient.functions.invoke('manage-personal-portal-account', { body: { action: 'create_employee_account', staff_id: staffId, username, password } });
                 if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch (_) {} throw new Error(m); }
                 if (!data?.success) throw new Error(data?.error || 'Unable to create portal login.');
-                msg.className = 'text-xs rounded-lg p-3 bg-emerald-500/10 text-emerald-300'; msg.textContent = data.message || 'Portal login created.';
+                msg.className = 'text-xs rounded-lg p-3 bg-emerald-500/10 text-emerald-300'; msg.innerHTML = '<div class="font-semibold mb-2">Login created. Save these credentials now:</div><div>Username: <strong class="font-mono">' + escapePortalText(username) + '</strong></div><div class="mt-1">Temporary password: <strong class="font-mono">' + escapePortalText(password) + '</strong></div><button type="button" class="mt-3 px-3 py-2 rounded bg-emerald-700 text-white" onclick="GenUICopyPortalCredentials(\'' + escapePortalText(username) + '\',\'' + escapePortalText(password) + '\')">Copy credentials</button><div class="mt-2 text-xs">This password is shown once only. Store it securely and ask the employee to change it after signing in.</div>';
                 document.getElementById('portalInviteUsername').value = ''; document.getElementById('portalInvitePassword').value = '';
                 await loadPortalAccess();
             } catch(e) { msg.textContent = e.message; }
@@ -1502,7 +1507,8 @@
                 if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch (_) {} throw new Error(m); }
                 if (!data?.success) throw new Error(data?.error || 'Unable to reset password.');
                 msg.className = 'text-xs rounded-lg p-3 bg-emerald-500/10 text-emerald-300';
-                msg.textContent = 'Password reset successfully. Share the new password securely with the account holder.';
+                const resetPassword = password;
+                msg.innerHTML = 'Password reset successfully.<div class="mt-2">New temporary password: <strong class="font-mono">' + escapePortalText(resetPassword) + '</strong></div><button type="button" class="mt-3 px-3 py-2 rounded bg-emerald-700 text-white" onclick="GenUICopyPortalCredentials(\'' + escapePortalText(document.getElementById('passwordResetName').textContent) + '\',\'' + escapePortalText(resetPassword) + '\')">Copy credentials</button><div class="mt-2">Share securely and ask the employee to change it after signing in.</div>';
                 document.getElementById('passwordResetNew').value = '';
                 document.getElementById('passwordResetConfirm').value = '';
             } catch (e) { msg.textContent = e.message; }
