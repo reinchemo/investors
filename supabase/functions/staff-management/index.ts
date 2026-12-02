@@ -159,6 +159,60 @@ Deno.serve(async (req: Request) => {
       return reply({ success: true, employee: data, message: salaryChanged ? "Employee record and salary history updated." : "Employee record updated." });
     }
 
+    if (action === "delete_staff") {
+      const staffId = Number(body.staff_id);
+      const reason = String(body.reason || "").trim().slice(0, 250);
+      if (!Number.isSafeInteger(staffId) || staffId <= 0) return reply({ error: "Select a valid employee." }, 400);
+      if (!reason) return reply({ error: "A reason is required before deleting an employee record." }, 400);
+
+      const { data: current, error: currentError } = await admin
+        .from("staff").select("id,employee_number,full_name,status,deleted_at")
+        .eq("id", staffId).is("deleted_at", null).maybeSingle();
+      if (currentError) throw currentError;
+      if (!current) return reply({ error: "Employee record not found or already deleted." }, 404);
+
+      const deletedAt = new Date().toISOString();
+      const { data: archived, error: archiveError } = await admin.from("staff")
+        .update({ deleted_at: deletedAt, status: "inactive", end_date: new Date().toISOString().slice(0, 10), updated_at: deletedAt, updated_by: authData.user.id })
+        .eq("id", staffId).is("deleted_at", null)
+        .select("id,employee_number,full_name,status,deleted_at").single();
+      if (archiveError) throw archiveError;
+
+      const { data: links, error: linksError } = await admin.from("personal_portal_accounts")
+        .select("id,user_id,account_status").eq("staff_id", staffId);
+      if (linksError) {
+        await admin.from("staff").update({ deleted_at: null, status: current.status, end_date: null }).eq("id", staffId);
+        throw linksError;
+      }
+
+      if (links?.length) {
+        const { error: suspendError } = await admin.from("personal_portal_accounts")
+          .update({ account_status: "suspended" }).eq("staff_id", staffId);
+        if (suspendError) {
+          await admin.from("staff").update({ deleted_at: null, status: current.status, end_date: null }).eq("id", staffId);
+          throw suspendError;
+        }
+      }
+
+      try {
+        await admin.from("audit_log").insert({
+          actor: authData.user.id,
+          action: "EMPLOYEE_SOFT_DELETED",
+          module: "Staff Management",
+          entity_id: String(staffId),
+          record_before: { employee_number: current.employee_number, full_name: current.full_name, status: current.status },
+          record_after: { deleted_at: deletedAt, status: "inactive", portal_access_suspended: Boolean(links?.length) },
+          changed_fields: ["deleted_at", "status", "portal_access"],
+          reason,
+          device_info: request.headers.get("user-agent"),
+        });
+      } catch (auditError) {
+        console.error("Employee deletion audit failed", auditError);
+      }
+
+      return reply({ success: true, employee: archived, message: "Employee archived. Historical payroll and related records have been preserved, and portal access has been suspended." });
+    }
+
     if (action === "invite_staff") {
       const staffId = Number(body.staff_id);
       const email = String(body.email || "").trim().toLowerCase();
