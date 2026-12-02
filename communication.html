@@ -393,6 +393,10 @@
             background-color: #121a2a;
             color: #ffffff;
         }
+        .send-channel-option{display:flex!important;align-items:center;gap:.65rem;margin:0!important;padding:.8rem .9rem;border:1px solid rgba(120,200,220,.2);border-radius:12px;background:rgba(255,255,255,.035);color:#c7d5e6!important;text-transform:none!important;font-size:.8rem!important;cursor:pointer;transition:.2s}
+        .send-channel-option:has(input:checked){border-color:rgba(95,199,188,.65);background:rgba(95,199,188,.1);color:#7fded1!important}
+        .send-channel-option input{width:17px!important;height:17px;accent-color:#5fc7bc;flex:0 0 auto}
+        .send-channel-option span{display:flex;align-items:center;gap:.5rem}
         /* Mobile Responsiveness */
         
         @media (max-width: 768px) {
@@ -656,24 +660,35 @@ body{min-height:100vh!important}
         </div>
     </div>
 
-    <!-- SEND MANUAL MESSAGE MODAL -->
+    <!-- SEND MESSAGE MODAL -->
     <div class="modal-overlay" id="sendMessageModal">
-        <div class="modal-card" style="max-width:500px;">
+        <div class="modal-card" style="max-width:620px;">
             <h3 id="sendMessageTitle"><i class="fas fa-paper-plane" style="color:#5fc7bc;"></i> Send Message</h3>
-            <label>Channel</label>
-            <select id="sendChannel">
-                <option value="sms">SMS (BlessedTexts)</option>
-                <option value="email">Email (Resend)</option>
-                <option value="whatsapp">WhatsApp (Kreative)</option>
+            <label for="sendAudience">Recipient Group</label>
+            <select id="sendAudience" onchange="handleAudienceChange()">
+                <option value="all_investors">All Investors</option>
+                <option value="all_employees">All Employees</option>
+                <option value="one_investor">Individual Investor</option>
+                <option value="one_employee">Individual Employee</option>
             </select>
-            <label>Recipient Phone / Email</label>
-            <input type="text" id="sendRecipient" placeholder="e.g. 254712345678 or email@test.com">
-            <label>Message Body</label>
-            <textarea id="sendMessageBody" rows="4" placeholder="Type your message here..."></textarea>
-            <div style="display:flex; gap:0.5rem; margin-top:1rem;">
-                <button class="btn btn-ghost" style="flex:1; justify-content:center;" onclick="document.getElementById('sendMessageModal').classList.remove('show')">Cancel</button>
-                <button class="btn btn-primary" style="flex:1; justify-content:center;" onclick="dispatchMessage()">Send Now</button>
+            <div id="individualRecipientWrap" style="display:none;">
+                <label for="sendIndividualRecipient">Choose Recipient</label>
+                <select id="sendIndividualRecipient"><option value="">Loading recipients...</option></select>
             </div>
+            <label>Send Using <span style="color:#f0a89f;">*</span></label>
+            <div id="sendChannelChoices" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:.65rem;margin:.45rem 0 1rem;">
+                <label class="send-channel-option"><input type="checkbox" name="sendChannels" value="sms"> <span><i class="fas fa-comment-sms"></i> SMS</span></label>
+                <label class="send-channel-option"><input type="checkbox" name="sendChannels" value="whatsapp"> <span><i class="fab fa-whatsapp"></i> WhatsApp</span></label>
+                <label class="send-channel-option"><input type="checkbox" name="sendChannels" value="email"> <span><i class="fas fa-envelope"></i> Email</span></label>
+            </div>
+            <p style="color:#7f9bb8;font-size:.75rem;margin:-.45rem 0 .8rem;">Select one, two, or all three channels.</p>
+            <label for="sendMessageBody">Message Body</label>
+            <textarea id="sendMessageBody" rows="5" placeholder="Type your message here..."></textarea>
+            <div style="display:flex;gap:.5rem;margin-top:1rem;">
+                <button class="btn btn-ghost" style="flex:1;justify-content:center;" onclick="document.getElementById('sendMessageModal').classList.remove('show')">Cancel</button>
+                <button class="btn btn-primary" style="flex:1;justify-content:center;" onclick="dispatchMessage()">Send Now</button>
+            </div>
+            <p id="sendMessageHint" style="color:#7f9bb8;font-size:.72rem;margin-top:.8rem;"></p>
         </div>
     </div>
 
@@ -957,45 +972,137 @@ body{min-height:100vh!important}
         // ==================================================
         // 3. SEND MANUAL MESSAGE
         // ==================================================
+        let communicationRecipients = { investors: [], employees: [] };
+
         function openSendMessageModal() {
             document.getElementById('sendMessageModal').classList.add('show');
+            document.getElementById('sendMessageBody').value = '';
+            document.querySelectorAll('input[name="sendChannels"]').forEach(input => input.checked = false);
+            document.getElementById('sendAudience').value = 'all_investors';
+            handleAudienceChange();
+            loadCommunicationRecipients();
+        }
+
+        function handleAudienceChange() {
+            const audience = document.getElementById('sendAudience').value;
+            const individual = audience === 'one_investor' || audience === 'one_employee';
+            document.getElementById('individualRecipientWrap').style.display = individual ? 'block' : 'none';
+            if (individual) renderIndividualRecipients();
+            const hint = document.getElementById('sendMessageHint');
+            hint.textContent = audience === 'all_investors' ? 'This message will be sent to every investor with a valid contact for the selected channel(s).' :
+                audience === 'all_employees' ? 'This message will be sent to every employee with a valid contact for the selected channel(s).' :
+                'Choose one person from the selected group.';
+        }
+
+        async function loadCommunicationRecipients() {
+            const select = document.getElementById('sendIndividualRecipient');
+            select.innerHTML = '<option value="">Loading recipients...</option>';
+            try {
+                const [investorResult, employeeResult] = await Promise.all([
+                    supabaseClient.from('investors').select('*'),
+                    supabaseClient.from('staff').select('id,full_name,phone,email,status').order('full_name', { ascending: true })
+                ]);
+                if (investorResult.error) throw investorResult.error;
+                if (employeeResult.error) throw employeeResult.error;
+                communicationRecipients.investors = investorResult.data || [];
+                communicationRecipients.employees = employeeResult.data || [];
+                renderIndividualRecipients();
+            } catch (error) {
+                select.innerHTML = '<option value="">Could not load recipients</option>';
+                console.error('Communication recipients failed to load:', error);
+                document.getElementById('sendMessageHint').textContent = 'Could not load recipient list: ' + error.message;
+            }
+        }
+
+        function renderIndividualRecipients() {
+            const audience = document.getElementById('sendAudience').value;
+            const select = document.getElementById('sendIndividualRecipient');
+            const people = audience === 'one_investor' ? communicationRecipients.investors : communicationRecipients.employees;
+            const options = people.map(person => {
+                const id = person.id;
+                const name = person.full_name || person.name || person.investor_name || person.fullName || person.email || person.phone || 'Unnamed recipient';
+                const contact = person.email || person.phone || '';
+                return '<option value="' + String(id).replace(/&/g,'&amp;').replace(/"/g,'&quot;') + '">' +
+                    String(name).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') +
+                    (contact ? ' — ' + String(contact).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : '') + '</option>';
+            }).join('');
+            select.innerHTML = '<option value="">Select a person</option>' + options;
         }
 
         async function dispatchMessage() {
-            const channel = document.getElementById('sendChannel').value;
-            const recipient = document.getElementById('sendRecipient').value.trim();
+            const audience = document.getElementById('sendAudience').value;
+            const selectedChannels = [...document.querySelectorAll('input[name="sendChannels"]:checked')].map(input => input.value);
             const message = document.getElementById('sendMessageBody').value.trim();
-            if (!recipient || !message) {
-                alert('Please fill in all fields.');
-                return;
+            if (!selectedChannels.length) return alert('Please tick at least one delivery channel.');
+            if (!message) return alert('Please enter a message.');
+
+            let people = [];
+            if (audience === 'all_investors' || audience === 'one_investor') {
+                people = communicationRecipients.investors;
+                if (audience === 'one_investor') {
+                    const id = document.getElementById('sendIndividualRecipient').value;
+                    if (!id) return alert('Please choose an investor.');
+                    people = people.filter(person => String(person.id) === String(id));
+                }
+            } else {
+                people = communicationRecipients.employees;
+                if (audience === 'one_employee') {
+                    const id = document.getElementById('sendIndividualRecipient').value;
+                    if (!id) return alert('Please choose an employee.');
+                    people = people.filter(person => String(person.id) === String(id));
+                }
             }
+            if (!people.length) return alert('No recipients found in the selected group.');
 
-            const payload = channel === 'email' ? {
-                subject: 'Starlink Notification',
-                html: `<p>${message}</p>`
-            } : {
-                message: message
+            const rows = [];
+            const missing = { sms: 0, whatsapp: 0, email: 0 };
+            people.forEach(person => {
+                const phone = person.phone || person.phone_number || '';
+                const email = person.email || '';
+                selectedChannels.forEach(channel => {
+                    const contact = channel === 'email' ? email : phone;
+                    if (!contact) { missing[channel]++; return; }
+                    const payload = channel === 'email' ? {
+                        subject: 'STARLINK Notification',
+                        html: '<p>' + message.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>') + '</p>'
+                    } : { message };
+                    rows.push({ event_type: 'manual_dispatch', channel, recipient_contact: contact, payload });
+                });
+            });
+            if (!rows.length) return alert('No valid phone numbers or email addresses were found for the selected channel(s).');
+
+            const { error } = await supabaseClient.from('notification_queue').insert(rows);
+            if (error) return alert('Could not queue messages: ' + error.message);
+
+            const processors = {
+                sms: 'process-notification-queue',
+                email: 'process-email-queue',
+                whatsapp: 'process-whatsapp-queue'
             };
-            await supabaseClient.from('notification_queue').insert({
-                event_type: 'manual_dispatch',
-                channel: channel,
-                recipient_contact: recipient,
-                payload: payload
-            });
-
-            const functionName = channel === 'sms' ? 'process-notification-queue' : channel === 'email' ? 'process-email-queue' : 'process-whatsapp-queue';
-            await fetch(`https://ujhasodlnduoozlmxdbv.supabase.co/functions/v1/${functionName}`, {
-                method: 'POST',
-                headers: {
-                    'Authorization': 'Bearer sb_publishable_DK0i6IuTFcE6_g1P6gG_-A_IkwguvIL',
-                    'Content-Type': 'application/json'
-                },
-                body: '{}'
-            });
-
-            alert('✅ Message Sent!');
+            const results = await Promise.all(selectedChannels.map(async channel => {
+                try {
+                    const response = await fetch('https://ujhasodlnduoozlmxdbv.supabase.co/functions/v1/' + processors[channel], {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': 'Bearer sb_publishable_DK0i6IuTFcE6_g1P6gG_-A_IkwguvIL',
+                            'Content-Type': 'application/json'
+                        },
+                        body: '{}'
+                    });
+                    return { channel, ok: response.ok };
+                } catch (error) {
+                    console.error('Queue processor failed for ' + channel, error);
+                    return { channel, ok: false };
+                }
+            }));
+            const failedProcessors = results.filter(result => !result.ok).map(result => result.channel);
+            let summary = 'Queued ' + rows.length + ' message(s) for ' + people.length + ' recipient(s).';
+            const skipped = Object.entries(missing).filter(([, count]) => count > 0).map(([channel, count]) => count + ' missing ' + channel + ' contact(s)');
+            if (skipped.length) summary += '\nSkipped: ' + skipped.join(', ') + '.';
+            if (failedProcessors.length) summary += '\nQueue trigger issue: ' + failedProcessors.join(', ') + '. Messages remain queued for processing.';
+            alert(summary);
             document.getElementById('sendMessageModal').classList.remove('show');
-            setTimeout(loadLogs, 2000);
+            setTimeout(loadLogs, 2500);
         }
 
         // ==================================================
