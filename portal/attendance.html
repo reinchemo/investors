@@ -430,6 +430,22 @@
 
         <section class="panel portal-reveal">
             <div class="panel-head">
+                <i class="fa-solid fa-calendar-plus"></i> Submit missed attendance (late submission)
+            </div>
+            <div class="panel-body">
+                <p class="small">Use this form only when you missed submitting attendance for a previous working day. Enter the actual times and explain why you submitted late. Your submission time is recorded separately by the server and the entry remains pending until management approval. Overnight shifts may end the following day.</p>
+                <form id="lateAttendanceForm" class="form-grid">
+                    <div><label for="lateAttendanceDate">Date worked</label><input class="field" id="lateAttendanceDate" type="date" required></div>
+                    <div><label for="lateAttendanceIn">Actual check-in time (Kenya time)</label><input class="field" id="lateAttendanceIn" type="datetime-local" required></div>
+                    <div><label for="lateAttendanceOut">Actual check-out time (Kenya time)</label><input class="field" id="lateAttendanceOut" type="datetime-local" required></div>
+                    <div class="full"><label for="lateAttendanceReason">Why is this attendance being submitted late?</label><textarea class="field" id="lateAttendanceReason" rows="3" maxlength="1000" required placeholder="Explain why you missed the normal submission deadline…"></textarea></div>
+                    <div class="full right"><button class="btn primary" id="submitLateAttendance" type="submit"><i class="fa-solid fa-paper-plane"></i> Submit for approval</button></div>
+                </form>
+            </div>
+        </section>
+
+        <section class="panel portal-reveal">
+            <div class="panel-head">
                 <i class="fa-solid fa-file-pen"></i> Request an attendance correction
             </div>
 
@@ -751,6 +767,34 @@
 
         $("refreshBtn").addEventListener("click", loadAttendance);
 
+
+        /* =========================================
+           LATE / MISSED-DAY ATTENDANCE
+        ========================================= */
+
+        $("lateAttendanceForm").addEventListener("submit", async e => {
+            e.preventDefault();
+            const button = $("submitLateAttendance");
+            const old = button.innerHTML;
+            button.disabled = true;
+            button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Submitting…';
+            try {
+                await callAttendance("submit_late_attendance", {
+                    date: $("lateAttendanceDate").value,
+                    check_in: $("lateAttendanceIn").value,
+                    check_out: $("lateAttendanceOut").value,
+                    reason: $("lateAttendanceReason").value.trim()
+                });
+                e.target.reset();
+                showMessage("Late attendance submitted. It is pending management approval and will not count in earnings until approved.");
+                await loadAttendance();
+            } catch (error) {
+                showMessage(error.message, "error");
+            } finally {
+                button.disabled = false;
+                button.innerHTML = old;
+            }
+        });
 
         /* =========================================
            CORRECTION REQUEST
