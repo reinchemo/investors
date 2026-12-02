@@ -498,7 +498,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
         const currentMetadata = currentUser.user.user_metadata || {};
         const { data: updated, error: updateAuthError } = await supabaseAdmin.auth.admin.updateUserById(existingLink.user_id, {
           email, password: phone, email_confirm: true,
-          user_metadata: { ...currentMetadata, full_name: staff.full_name, portal_username: email, account_type: "employee", must_change_password: true }
+          user_metadata: { ...currentMetadata, full_name: staff.full_name, portal_username: email, account_type: "employee", must_change_password: false }
         });
         if (updateAuthError || !updated.user) return jsonResponse(409, { error: updateAuthError?.message || "Unable to update employee sign-in details." }, origin);
         authUser = updated.user;
@@ -507,7 +507,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
       } else {
         const { data: created, error: createError } = await supabaseAdmin.auth.admin.createUser({
           email, password: phone, email_confirm: true,
-          user_metadata: { full_name: staff.full_name, portal_username: email, account_type: "employee", must_change_password: true }
+          user_metadata: { full_name: staff.full_name, portal_username: email, account_type: "employee", must_change_password: false }
         });
         if (createError || !created.user) return jsonResponse(409, { error: createError?.message || "Unable to create the employee login. Check whether the email is already registered." }, origin);
         authUser = created.user;
@@ -535,12 +535,12 @@ Deno.serve(async (request: Request): Promise<Response> => {
       await writeAuditLog({
         actor: user.id, action: "EMPLOYEE_EMAIL_PHONE_LOGIN_PROVISIONED",
         entityId: String(staffId), before: null,
-        after: { employee_id: staffId, email, initial_password_set_to_phone: true, must_change_password: true },
+        after: { employee_id: staffId, email, initial_password_set_to_phone: true, must_change_password: false },
         ipAddress: request.headers.get("x-forwarded-for"), deviceInfo: request.headers.get("user-agent")
       });
       return jsonResponse(200, {
-        success: true, message: "Employee portal login is ready. The employee must change the temporary phone-number password after signing in.",
-        credentials: { email, initial_password: phone, must_change_password: true }
+        success: true, message: "Employee portal login is ready. The employee may keep the phone-number password or change it at any time.",
+        credentials: { email, initial_password: phone, must_change_password: false }
       }, origin);
     }
 
