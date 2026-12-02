@@ -455,7 +455,7 @@
               <div id="portalEmployeeMessage" class="hidden text-xs rounded-lg p-3 mb-3"></div><button id="portalEmployeeSaveBtn" onclick="savePortalEmployee()" class="w-full bg-gradient-to-r from-cyan-600 to-blue-600 rounded-lg py-3 font-bold text-white"><i class="fas fa-user-plus mr-2"></i> Save employee record</button>
             </div>
             <div class="order-1 bg-[#181c2e] border border-gray-800 rounded-xl overflow-hidden min-w-0">
-              <div class="px-4 py-3 border-b border-gray-800 flex justify-between items-center"><div><h3 class="font-semibold text-white">Employee register</h3><p class="text-xs text-gray-400 mt-1">Manage every employee record and see portal status.</p></div><button onclick="loadPortalAccess()" class="text-cyan-400 text-sm"><i class="fas fa-rotate mr-1"></i>Refresh</button></div>
+              <div class="px-4 py-3 border-b border-gray-800 flex justify-between items-center"><div><h3 class="font-semibold text-white">Employee register</h3><p class="text-xs text-gray-400 mt-1">Manage every employee record and see portal status.</p></div><div class="flex items-center gap-3 flex-wrap"><button onclick="syncEmployeePhoneLogins()" class="text-amber-300 text-sm border border-amber-700 rounded-lg px-3 py-2"><i class="fas fa-key mr-1"></i>Convert employee logins</button><button onclick="loadPortalAccess()" class="text-cyan-400 text-sm"><i class="fas fa-rotate mr-1"></i>Refresh</button></div></div>
               <div class="overflow-x-auto"><table class="w-full text-sm min-w-[760px]"><thead class="bg-[#22273c] text-gray-400 text-xs uppercase"><tr><th class="text-left px-4 py-3">Employee</th><th class="text-left px-4 py-3">Contact</th><th class="text-left px-4 py-3">Role</th><th class="text-left px-4 py-3">Employment</th><th class="text-left px-4 py-3">Portal</th><th class="text-left px-4 py-3">Username</th><th class="text-right px-4 py-3">Manage</th></tr></thead><tbody id="portalAccessRows"><tr><td colspan="7" class="p-6 text-center text-gray-500">Loading employees…</td></tr></tbody></table></div>
             </div>
           </div>
@@ -1525,6 +1525,29 @@
                 document.getElementById('passwordResetConfirm').value = '';
             } catch (e) { msg.textContent = e.message; }
             finally { btn.disabled = false; btn.textContent = 'Reset password'; }
+        }
+
+        async function syncEmployeePhoneLogins() {
+            const eligible = (portalStaffCache || []).filter(x => x.status === 'active' && x.email && x.phone);
+            if (!eligible.length) { alert('No active employees with both email and phone numbers were found.'); return; }
+            const warning = 'This will convert ' + eligible.length + ' active employee account(s) to email sign-in with their phone number as a temporary password. Existing employee passwords will be replaced. Every employee will be required to change the temporary password at first login. Continue?';
+            if (!confirm(warning)) return;
+            const failures = [];
+            let success = 0;
+            for (const employee of eligible) {
+                try {
+                    const { data, error } = await supabaseClient.functions.invoke('manage-personal-portal-account', {
+                        body: { action: 'provision_employee_login', staff_id: employee.id }
+                    });
+                    if (error || !data?.success) {
+                        let message = data?.error || error?.message || 'Unknown error';
+                        if (error?.context) { try { message = (await error.context.json()).error || message; } catch (_) {} }
+                        failures.push(employee.full_name + ': ' + message);
+                    } else success++;
+                } catch (e) { failures.push(employee.full_name + ': ' + e.message); }
+            }
+            await loadPortalAccess();
+            alert('Employee login conversion finished. Updated: ' + success + '. Failed: ' + failures.length + (failures.length ? '\n\n' + failures.join('\n') : ''));
         }
 
         async function deletePortalEmployee(staffId, employeeName) {
