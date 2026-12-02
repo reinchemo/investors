@@ -285,29 +285,116 @@ Deno.serve(async (req) => {
     // ====================
     // EMPLOYEE EARNINGS PERIOD (PERSONAL ONLY)
     if (action === "employee_earnings") {
-      if (!account.staff_id) return jsonResponse({ success: true, staff: null, attendance: [], leave_requests: [], overtime: [] });
+      if (!account.staff_id) return jsonResponse({ success: true, staff: null, attendance: [], leave_requests: [], overtime: [], daily_ledger: [] });
       const period = String(body?.period || "");
-      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) return jsonResponse({ error: "A valid YYYY-MM payroll period is required." }, 400);
+      if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(period)) return jsonResponse({ error: "A valid YYYY-MM payroll period is required." }, 400);
       const [year, month] = period.split("-").map(Number);
-      const start = `${period}-01`;
-      const end = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
-      const [staffResult, attendanceResult, leaveResult, overtimeResult, deductionsResult, advancesResult] = await Promise.all([
+      const startDate = `${period}-01`;
+      const endDate = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+      const todayKenya = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      const requestedAsOf = String(body?.as_of || todayKenya);
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(requestedAsOf) || requestedAsOf < startDate || requestedAsOf > endDate) {
+        return jsonResponse({ error: "Choose an as-at date within the selected payroll month." }, 400);
+      }
+      const asOf = requestedAsOf > todayKenya ? todayKenya : requestedAsOf;
+      const [staffResult, attendanceResult, leaveResult, overtimeResult, deductionsResult, advancesResult, holidayResult, overrideResult, salaryHistoryResult, leavePolicyResult] = await Promise.all([
         admin.from("staff").select("id, employee_number, full_name, salary, start_date, end_date, status, annual_leave_days").eq("id", account.staff_id).maybeSingle(),
-        admin.from("attendance").select("id, date, check_in, check_out, status, approval_notes").eq("staff_id", account.staff_id).gte("date", start).lte("date", end).order("date", { ascending: false }),
-        admin.from("leave_requests").select("id, leave_type, start_date, end_date, days, status, notes, rejection_reason").eq("staff_id", account.staff_id).eq("status", "approved").lte("start_date", end).gte("end_date", start).order("start_date", { ascending: false }),
+        admin.from("attendance").select("id, date, check_in, check_out, status, approval_notes, submitted_at, approved_at").eq("staff_id", account.staff_id).gte("date", startDate).lte("date", endDate).order("date", { ascending: false }),
+        admin.from("leave_requests").select("id, leave_type, start_date, end_date, days, status, notes, rejection_reason").eq("staff_id", account.staff_id).eq("status", "approved").is("cancelled_at", null).lte("start_date", endDate).gte("end_date", startDate).order("start_date", { ascending: false }),
         admin.from("overtime_entries").select("id, period, hours, rate_per_hour, amount, status, reason").eq("staff_id", account.staff_id).eq("period", period).order("created_at", { ascending: false }),
         admin.from("staff_salary_deductions").select("id, amount, reason, deduction_type, effective_period, status, created_at, applied_at").eq("staff_id", account.staff_id).order("created_at", { ascending: false }).limit(200),
         admin.from("staff_salary_advances").select("id,request_amount,approved_amount,reason,request_period,status,requested_at,reviewed_at,decision_reason,granted_at,deducted_at").eq("staff_id", account.staff_id).order("requested_at", { ascending: false }).limit(100),
+        admin.from("payroll_public_holidays").select("holiday_date,holiday_name").eq("country_code", "KE").is("region", null).eq("is_active", true).gte("holiday_date", startDate).lte("holiday_date", endDate),
+        admin.from("payroll_day_overrides").select("pay_date,treatment,reason,status").eq("staff_id", account.staff_id).eq("status", "approved").gte("pay_date", startDate).lte("pay_date", endDate),
+        admin.from("staff_salary_history").select("monthly_salary,effective_from,effective_to").eq("staff_id", account.staff_id).lte("effective_from", endDate).or(`effective_to.is.null,effective_to.gte.${startDate}`).order("effective_from", { ascending: true }),
+        admin.from("payroll_leave_pay_policies").select("leave_type,is_paid,paid_day_limit,effective_from,effective_to,requires_adviser_review").eq("is_active", true).lte("effective_from", endDate).or(`effective_to.is.null,effective_to.gte.${startDate}`),
       ]);
-      if (staffResult.error || attendanceResult.error || leaveResult.error || overtimeResult.error || deductionsResult.error || advancesResult.error) {
-        console.error("Employee earnings:", staffResult.error, attendanceResult.error, leaveResult.error, overtimeResult.error, deductionsResult.error, advancesResult.error);
+      const queryErrors = [staffResult.error, attendanceResult.error, leaveResult.error, overtimeResult.error, deductionsResult.error, advancesResult.error, holidayResult.error, overrideResult.error, salaryHistoryResult.error, leavePolicyResult.error].filter(Boolean);
+      if (queryErrors.length) {
+        console.error("Employee earnings ledger queries:", queryErrors);
         return jsonResponse({ error: "Unable to load your earnings records." }, 500);
       }
-      const todayKenya = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-      const monthStart = todayKenya.slice(0, 7) + "-01";
-      const approvedWorkDays = new Set((attendanceResult.data || []).filter((x: any) => x.status === "approved" && x.date >= monthStart && x.date <= todayKenya).map((x: any) => x.date)).size;
+      const staff = staffResult.data;
+      if (!staff) return jsonResponse({ success: true, staff: null, attendance: [], leave_requests: [], overtime: [], daily_ledger: [] });
+      const attendance = attendanceResult.data || [];
+      const leaveRequests = leaveResult.data || [];
+      const holidays = holidayResult.data || [];
+      const overrides = overrideResult.data || [];
+      const salaryHistory = salaryHistoryResult.data || [];
+      const leavePolicies = leavePolicyResult.data || [];
+      const attendanceByDate = new Map(attendance.map((x: any) => [x.date, x]));
+      const holidayByDate = new Map(holidays.map((x: any) => [x.holiday_date, x.holiday_name]));
+      const overrideByDate = new Map(overrides.map((x: any) => [x.pay_date, x]));
+      const leavePaidUsage = new Map<number, number>();
+      const ledger: any[] = [];
+      const monthDays = new Date(Date.UTC(year, month, 0)).getUTCDate();
+      const eligibleFrom = staff.start_date && staff.start_date > startDate ? staff.start_date : startDate;
+      const eligibleTo = staff.end_date && staff.end_date < endDate ? staff.end_date : endDate;
+      const monthDates: string[] = [];
+      for (let day = 1; day <= monthDays; day++) monthDates.push(`${period}-${String(day).padStart(2,"0")}`);
+      let earnedToDate = 0;
+      let approvedAttendanceDays = 0, paidSundays = 0, paidPublicHolidays = 0, paidLeaveDays = 0, unpaidAbsences = 0, pendingAttendance = 0;
+      let projectedRemainder = 0;
+      for (const date of monthDates) {
+        if (date < eligibleFrom || date > eligibleTo) continue;
+        const attendanceRow: any = attendanceByDate.get(date);
+        const override: any = overrideByDate.get(date);
+        const leave: any = leaveRequests.find((x: any) => date >= x.start_date && date <= x.end_date);
+        const d = new Date(date + "T00:00:00Z");
+        const sunday = d.getUTCDay() === 0;
+        const holidayName = holidayByDate.get(date) || null;
+        const isHoliday = Boolean(holidayName);
+        const salaryRecord: any = [...salaryHistory].reverse().find((x: any) => x.effective_from <= date && (!x.effective_to || x.effective_to >= date));
+        const monthlySalary = salaryRecord ? Number(salaryRecord.monthly_salary) : Number(staff.salary || 0);
+        const dailyRate = monthlySalary / monthDays;
+        const policy: any = leave ? leavePolicies.filter((x: any) => x.leave_type.toLowerCase() === String(leave.leave_type).toLowerCase() && x.effective_from <= date && (!x.effective_to || x.effective_to >= date)).sort((a: any,b: any)=>b.effective_from.localeCompare(a.effective_from))[0] : null;
+        let leavePaid = false;
+        if (leave && policy?.is_paid) {
+          const used = leavePaidUsage.get(Number(leave.id)) || 0;
+          leavePaid = policy.paid_day_limit == null || sunday || isHoliday || used < Number(policy.paid_day_limit);
+          if (leavePaid && !sunday && !isHoliday) leavePaidUsage.set(Number(leave.id), used + 1);
+        }
+        let isPaid = false, reason = "Unpaid / no approved paid record", category = "unpaid_absence";
+        if (override?.treatment === "unpaid_absence") { isPaid = false; reason = override.reason || "Authorised unpaid absence"; category = "unpaid_absence"; }
+        else if (override?.treatment === "paid") { isPaid = true; reason = override.reason || "Authorised paid day"; category = "paid_override"; }
+        else if (sunday) { isPaid = true; reason = "Paid Sunday rest day"; category = "sunday"; }
+        else if (isHoliday) { isPaid = true; reason = holidayName; category = "public_holiday"; }
+        else if (leave) { isPaid = leavePaid; reason = leavePaid ? `Approved paid ${leave.leave_type} leave` : `Approved unpaid ${leave.leave_type} leave`; category = leavePaid ? "paid_leave" : "unpaid_leave"; }
+        else if (attendanceRow?.status === "approved") { isPaid = true; reason = "Approved attendance"; category = "attendance"; }
+        else if (attendanceRow && ["pending","late_pending_approval"].includes(attendanceRow.status)) { category = "pending_attendance"; reason = "Pending approval — excluded from earnings"; pendingAttendance++; }
+        const amount = isPaid ? dailyRate : 0;
+        if (date <= asOf) {
+          earnedToDate += amount;
+          if (category === "attendance") approvedAttendanceDays++;
+          if (category === "sunday") paidSundays++;
+          if (category === "public_holiday") paidPublicHolidays++;
+          if (category === "paid_leave") paidLeaveDays++;
+          if (category === "unpaid_absence" || category === "unpaid_leave") unpaidAbsences++;
+          ledger.push({ date, category, reason, monthly_salary: monthlySalary, daily_rate: dailyRate, amount, cumulative: earnedToDate, attendance_status: attendanceRow?.status || null, submitted_at: attendanceRow?.submitted_at || null, approved_at: attendanceRow?.approved_at || null });
+        } else {
+          // Projection assumes the employee attends remaining ordinary working days;
+          // Sundays/public holidays remain paid, and approved leave/overrides retain their configured treatment.
+          const isWorkingDay = !sunday && !isHoliday;
+          if (isPaid || (isWorkingDay && !leave && !override)) projectedRemainder += dailyRate;
+        }
+      }
+      const projectedMonthly = earnedToDate + projectedRemainder;
+      const approvedWorkDays = approvedAttendanceDays;
       const currentAdvance = (advancesResult.data || []).find((x: any) => x.request_period === todayKenya.slice(0, 7));
-      return jsonResponse({ success: true, staff: staffResult.data || null, attendance: attendanceResult.data || [], leave_requests: leaveResult.data || [], overtime: overtimeResult.data || [], deductions: deductionsResult.data || [], advances: advancesResult.data || [], advance_eligibility: { eligible: approvedWorkDays >= 15 && !currentAdvance, approved_work_days: approvedWorkDays, required_work_days: 15, request_period: todayKenya.slice(0, 7), existing_request_status: currentAdvance?.status || null } });
+      return jsonResponse({
+        success: true, staff, attendance, leave_requests: leaveRequests, overtime: overtimeResult.data || [],
+        deductions: deductionsResult.data || [], advances: advancesResult.data || [],
+        daily_ledger: ledger, earnings_summary: {
+          period, as_of: asOf, calendar_days: monthDays, daily_rate: Number(staff.salary || 0) / monthDays,
+          approved_paid_days: ledger.filter((x: any) => x.amount > 0).length,
+          approved_attendance_days: approvedAttendanceDays, paid_sundays: paidSundays,
+          paid_public_holidays: paidPublicHolidays, paid_leave_days: paidLeaveDays,
+          unpaid_absences: unpaidAbsences, pending_attendance: pendingAttendance,
+          earnings_to_date: Math.round(earnedToDate), projected_monthly_earnings: Math.round(projectedMonthly),
+          projection_note: "Projection assumes attendance on remaining ordinary working days and applies recorded approved leave, holidays and overrides. It is not a final payroll amount."
+        },
+        advance_eligibility: { eligible: approvedWorkDays >= 15 && !currentAdvance, approved_work_days: approvedWorkDays, required_work_days: 15, request_period: todayKenya.slice(0, 7), existing_request_status: currentAdvance?.status || null }
+      });
     }
 
     // EMPLOYEE SALARY ADVANCE REQUEST (employee identity and eligibility are server-derived)
