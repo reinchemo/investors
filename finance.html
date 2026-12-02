@@ -10017,7 +10017,7 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                             if (loginError?.context) { try { detail = (await loginError.context.json()).error || detail; } catch (_) {} }
                             loginNotice = ' Employee saved, but automatic login setup failed: ' + detail;
                         } else {
-                            loginNotice = ' Portal login created. Username: ' + loginData.credentials.email + ' | Initial password: employee phone number. The employee must change it at first login.';
+                            loginNotice = ' Portal login created. Username: ' + loginData.credentials.email + ' | Initial password: employee phone number. The employee may keep this password or change it later.';
                         }
                     }
                 }
@@ -10502,6 +10502,16 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                     return;
                 }
 
+                const deductionLookups = await Promise.all(preview.rows.map(async row => {
+                    const staffId = Number(row.staff_id);
+                    const {data,error} = await supabaseClient.functions.invoke('staff-management',{body:{action:'list_deductions',staff_id:staffId}});
+                    if(error || !data?.success) throw new Error(data?.error || error?.message || 'Unable to load salary deductions for '+(row.employee_name||'employee'));
+                    const applicable = (data.deductions||[]).filter(d => d.status === 'approved' && (
+                        d.effective_period === period || (d.deduction_type === 'recurring' && d.effective_period < period)
+                    ));
+                    return {staffId, deductions:applicable, amount:applicable.reduce((sum,d)=>sum+safeNum(d.amount),0)};
+                }));
+                const deductionsByStaff = new Map(deductionLookups.map(x=>[x.staffId,x]));
                 wizardLines = preview.rows.map(row => {
                     const staffId = Number(row.staff_id);
                     const approvedOvertime = overtimeEntries.filter(entry => Number(entry.staffId) === staffId && entry.status === 'approved' && entry.period === period);
@@ -10510,7 +10520,7 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                     const hasUnpricedOvertime = approvedOvertime.some(entry => safeNum(entry.hours) > 0 && (entry.amount === null || entry.amount === undefined || !Number.isFinite(Number(entry.amount)) || Number(entry.amount) <= 0));
                     const basicPay = safeNum(row.calculated_basic_pay);
                     const person = staff.find(item => Number(item.id) === staffId) || {};
-                    return { staffId, employeeNumber: row.employee_number || '', fullName: row.employee_name || 'Unknown employee', role: person.role || '', locationId: person.locationId || null, salary: safeNum(row.monthly_salary), paidDays: safeNum(row.paid_days), basicPay, overtime: overtimeAmount, overtimeHours, hasUnpricedOvertime, allowance: 0, deduction: 0, amount: basicPay + overtimeAmount, include: basicPay + overtimeAmount > 0, hasSalary: safeNum(row.monthly_salary) > 0 };
+                    const deductionInfo = deductionsByStaff.get(staffId) || {deductions:[],amount:0};\n                    return { staffId, employeeNumber: row.employee_number || '', fullName: row.employee_name || 'Unknown employee', role: person.role || '', locationId: person.locationId || null, salary: safeNum(row.monthly_salary), paidDays: safeNum(row.paid_days), basicPay, overtime: overtimeAmount, overtimeHours, hasUnpricedOvertime, allowance: 0, deduction: deductionInfo.amount, deductionIds: deductionInfo.deductions.map(d=>d.id), amount: basicPay + overtimeAmount, include: basicPay + overtimeAmount > 0, hasSalary: safeNum(row.monthly_salary) > 0 };
                 });
                 const unpricedOvertime = wizardLines.filter(line => line.hasUnpricedOvertime);
                 if (unpricedOvertime.length) {
@@ -10926,6 +10936,16 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                 showToast('Post failed: ' + error.message, 'error');
                 console.error('Post payroll error:', error);
                 return;
+            }
+
+            const deductionApply = await supabaseClient.functions.invoke('staff-management', {
+                body: { action: 'apply_period_deductions', period: r.period, run_id: runId }
+            });
+            if (deductionApply.error || !deductionApply.data?.success) {
+                showToast('Payroll posted, but deduction application needs administrator review: ' + (deductionApply.data?.error || deductionApply.error?.message || 'Unknown error'), 'error');
+                console.error('Deduction application failed after payroll posting', deductionApply);
+            } else if (deductionApply.data.applied) {
+                showToast('Payroll posted. ' + deductionApply.data.applied + ' deduction(s) applied; ' + deductionApply.data.carried_forward + ' recurring deduction(s) carried forward.', 'success');
             }
 
             await Promise.all([fetchFromCloud(), loadPayrollFromCloud()]);
