@@ -617,6 +617,12 @@
 
                     await checkPersonalPortalAccess(user.id);
 
+                    if (user.user_metadata?.must_change_password === true) {
+                        showSuccess("First sign-in detected. Please set a new password to secure your account...");
+                        window.location.replace("portal/change-password.html");
+                        return;
+                    }
+
                     showSuccess("Personal portal access verified. Opening your portal...");
 
                     window.location.replace("portal/dashboard.html");
