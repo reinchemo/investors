@@ -123,6 +123,90 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+
+    if (action === "list_salary_advances") {
+      const { data, error } = await admin
+        .from("staff_salary_advances")
+        .select("id,staff_id,request_amount,approved_amount,reason,request_period,status,requested_at,reviewed_at,decision_reason,granted_at,deducted_at,payroll_item_id")
+        .order("requested_at", { ascending: false }).limit(500);
+      if (error) throw error;
+      const ids = [...new Set((data || []).map((x: any) => x.staff_id))];
+      const { data: people, error: peopleError } = ids.length
+        ? await admin.from("staff").select("id,full_name,employee_number,salary").in("id", ids)
+        : { data: [], error: null };
+      if (peopleError) throw peopleError;
+      const byId = new Map((people || []).map((x: any) => [x.id, x]));
+      return reply({ success: true, advances: (data || []).map((x: any) => ({ ...x, employee: byId.get(x.staff_id) || null })) });
+    }
+
+    if (action === "review_salary_advance") {
+      const id = Number(body.id);
+      const decision = String(body.decision || "");
+      const decisionReason = String(body.decision_reason || "").trim();
+      const approvedAmount = Number(body.approved_amount);
+      if (!Number.isSafeInteger(id) || id <= 0) return reply({ error: "Select a valid advance request." }, 400);
+      if (!["approved", "rejected"].includes(decision)) return reply({ error: "Choose approve or reject." }, 400);
+      if (decision === "rejected" && decisionReason.length < 3) return reply({ error: "Enter a reason for rejection." }, 400);
+      const { data: request, error: requestError } = await admin.from("staff_salary_advances").select("id,status,request_amount,staff_id").eq("id", id).maybeSingle();
+      if (requestError) throw requestError;
+      if (!request || request.status !== "requested") return reply({ error: "This request is no longer awaiting review." }, 409);
+      if (decision === "approved" && (!Number.isFinite(approvedAmount) || approvedAmount <= 0 || approvedAmount > Number(request.request_amount))) return reply({ error: "Approved amount must be greater than zero and cannot exceed the requested amount." }, 400);
+      const { data, error } = await admin.from("staff_salary_advances").update({
+        status: decision, approved_amount: decision === "approved" ? approvedAmount : null,
+        reviewed_by: authData.user.id, reviewed_at: new Date().toISOString(),
+        decision_reason: decisionReason || (decision === "approved" ? "Approved" : null), updated_at: new Date().toISOString()
+      }).eq("id", id).eq("status", "requested").select("*").maybeSingle();
+      if (error) throw error;
+      if (!data) return reply({ error: "The request changed while being reviewed. Refresh and try again." }, 409);
+      return reply({ success: true, advance: data });
+    }
+
+    if (action === "grant_salary_advance") {
+      const id = Number(body.id);
+      if (!Number.isSafeInteger(id) || id <= 0) return reply({ error: "Select a valid advance request." }, 400);
+      const { data, error } = await admin.from("staff_salary_advances").update({
+        status: "paid", granted_by: authData.user.id, granted_at: new Date().toISOString(), updated_at: new Date().toISOString()
+      }).eq("id", id).eq("status", "approved").select("*").maybeSingle();
+      if (error) throw error;
+      if (!data) return reply({ error: "Only approved requests can be marked as granted." }, 409);
+      return reply({ success: true, advance: data });
+    }
+
+    if (action === "apply_salary_advances") {
+      const runId = Number(body.run_id);
+      if (!Number.isSafeInteger(runId) || runId <= 0) return reply({ error: "A valid payroll run is required." }, 400);
+      const { data: run, error: runError } = await admin.from("payroll_runs").select("id,period,status").eq("id", runId).maybeSingle();
+      if (runError) throw runError;
+      if (!run || run.status !== "draft") return reply({ error: "Advances can only be applied to a draft payroll run." }, 409);
+      const { data: items, error: itemsError } = await admin.from("payroll_items").select("id,staff_id,gross,deductions,net,advance_deduction,other_deductions").eq("run_id", runId);
+      if (itemsError) throw itemsError;
+      let applied = 0;
+      for (const item of items || []) {
+        const { data: advances, error: advError } = await admin.from("staff_salary_advances")
+          .select("id,approved_amount").eq("staff_id", item.staff_id).eq("request_period", run.period).eq("status", "paid").is("payroll_item_id", null);
+        if (advError) throw advError;
+        const amount = (advances || []).reduce((sum: number, a: any) => sum + Number(a.approved_amount || 0), 0);
+        if (!amount) continue;
+        if (amount > Number(item.gross || 0) - Number(item.deductions || 0)) {
+          return reply({ error: "Advance deduction exceeds available pay for employee record " + item.staff_id + ". Reduce or defer the advance before saving payroll." }, 409);
+        }
+        const newDed = Number(item.deductions || 0) + amount;
+        const newNet = Number(item.gross || 0) - newDed;
+        const { error: updateError } = await admin.from("payroll_items").update({
+          advance_deduction: amount, deductions: newDed, other_deductions: Number(item.other_deductions || 0) + amount,
+          net: newNet, calculation_notes: "Includes approved salary advance repayment of KSh " + amount
+        }).eq("id", item.id);
+        if (updateError) throw updateError;
+        const ids = (advances || []).map((a: any) => a.id);
+        const { error: linkError } = await admin.from("staff_salary_advances").update({
+          status: "deducted", payroll_item_id: item.id, deducted_at: new Date().toISOString(), updated_at: new Date().toISOString()
+        }).in("id", ids).eq("status", "paid").is("payroll_item_id", null);
+        if (linkError) throw linkError;
+        applied += amount;
+      }
+      return reply({ success: true, applied_amount: applied });
+    }
+
     if (action === "create_staff") {
       const fullName = String(body.full_name || "").trim();
       const employeeNumber = String(body.employee_number || "").trim();
