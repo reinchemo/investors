@@ -475,6 +475,10 @@
                 <div class="stat-value green" id="usedDays">—</div>
             </div>
             <div class="stat">
+                <div class="stat-label">Remaining Annual Leave</div>
+                <div class="stat-value cyan" id="remainingDays">—</div>
+            </div>
+            <div class="stat">
                 <div class="stat-label">Pending Requests</div>
                 <div class="stat-value yellow" id="pendingCount">—</div>
             </div>
@@ -589,12 +593,15 @@
         function updateSummary() {
             // The annual allowance applies to annual leave only. Sick, unpaid,
             // maternity, paternity and other leave must not reduce this balance.
+            const currentYear = new Date().getFullYear();
             const approved = leaveRecords
                 .filter(record =>
                     record.status === "approved" &&
-                    String(record.leave_type || "").toLowerCase() === "annual"
+                    String(record.leave_type || "").toLowerCase() === "annual" &&
+                    String(record.start_date || "").slice(0, 4) === String(currentYear)
                 )
                 .reduce((sum, record) => sum + Number(record.days || 0), 0);
+            const remaining = Math.max(annualAllowance - approved, 0);
 
             const pending = leaveRecords
                 .filter(record => record.status === "pending").length;
@@ -602,6 +609,7 @@
             document.getElementById("allowance").textContent =
                 annualAllowance + " days";
             document.getElementById("usedDays").textContent = approved + " days";
+            document.getElementById("remainingDays").textContent = remaining + " days";
             document.getElementById("pendingCount").textContent = pending;
         }
 
