@@ -4994,6 +4994,21 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
         const SUPABASE_URL = 'https://ujhasodlnduoozlmxdbv.supabase.co';
         const SUPABASE_KEY = 'sb_publishable_DK0i6IuTFcE6_g1P6gG_-A_IkwguvIL';
 
+        function ensureFinanceSupabaseClient() {
+            if (supabaseClient) return supabaseClient;
+            const normalizedUrl = String(SUPABASE_URL || '').trim().replace(/\\/+$/, '');
+            const normalizedKey = String(SUPABASE_KEY || '').trim();
+            let parsedUrl;
+            try { parsedUrl = new URL(normalizedUrl); }
+            catch (_) { throw new Error('Finance Supabase URL is invalid. Check SUPABASE_URL configuration.'); }
+            if (!['https:', 'http:'].includes(parsedUrl.protocol) || !parsedUrl.hostname) {
+                throw new Error('Finance Supabase URL must be a valid HTTP(S) URL.');
+            }
+            if (!normalizedKey) throw new Error('Finance Supabase publishable key is missing.');
+            supabaseClient = supabase.createClient(parsedUrl.origin, normalizedKey);
+            return supabaseClient;
+        }
+
         let CURRENT_USER = 'admin';
         let USER_PERMISSIONS = [];
         window.IS_FULL_ADMIN = false;
@@ -14558,7 +14573,7 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
                 return;
             }
 
-            supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+            ensureFinanceSupabaseClient();
 
             // --- HIDE BUTTONS IMMEDIATELY BEFORE DATA LOADS ---
             applyPermissionsToUI();
