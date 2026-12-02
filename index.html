@@ -3757,6 +3757,20 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
         // ==================================================
         const SUPABASE_URL = 'https://ujhasodlnduoozlmxdbv.supabase.co';
         const SUPABASE_KEY = 'sb_publishable_DK0i6IuTFcE6_g1P6gG_-A_IkwguvIL';
+        function ensureStarlinkSupabaseClient() {
+            if (supabaseClient) return supabaseClient;
+            const normalizedUrl = String(SUPABASE_URL || '').trim().replace(/\/+$/, '');
+            const normalizedKey = String(SUPABASE_KEY || '').trim();
+            let parsedUrl;
+            try { parsedUrl = new window.URL(normalizedUrl); }
+            catch (_) { throw new Error('STARLINK Supabase URL is invalid. Check SUPABASE_URL configuration.'); }
+            if (!['https:', 'http:'].includes(parsedUrl.protocol) || !parsedUrl.hostname) {
+                throw new Error('STARLINK Supabase URL must be a valid HTTP(S) URL.');
+            }
+            if (!normalizedKey) throw new Error('STARLINK Supabase publishable key is missing.');
+            supabaseClient = window.supabase.createClient(parsedUrl.origin, normalizedKey);
+            return supabaseClient;
+        }
         const STARLINK_VIRTUAL_BASE = 377259;
         let CURRENT_USER = 'admin';
         let USER_PERMISSIONS = [];
@@ -9366,7 +9380,7 @@ async function openNewTemplateModal() {
                 setLoading(false);
                 return;
             }
-            supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+            ensureStarlinkSupabaseClient();
 
             await fetchStarlinkInvestmentTotal();
 
