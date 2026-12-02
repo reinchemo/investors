@@ -13943,9 +13943,9 @@ function openTxnModal(txn = null) {
                     <td>${escapeHTML(person.employee_number || "—")}</td>
                     <td style="font-family:'JetBrains Mono',monospace;">${attendanceTime(r.check_in)}</td>
                     <td style="font-family:'JetBrains Mono',monospace;">${attendanceTime(r.check_out)}</td>
-                    <td><span class="status-badge ${escapeHTML(r.status || "pending")}">${escapeHTML(attendanceStatusLabel(r.status))}</span></td>
+                    <td><span style="display:inline-block;padding:.3rem .55rem;border-radius:20px;font-size:.7rem;font-weight:700;text-transform:capitalize;background:${r.status === "approved" ? "rgba(62,214,160,.14)" : r.status === "rejected" ? "rgba(255,113,133,.14)" : "rgba(255,189,105,.14)"};color:${r.status === "approved" ? "#73e2b8" : r.status === "rejected" ? "#ff9eaa" : "#ffd18b"};">${escapeHTML(attendanceStatusLabel(r.status))}</span></td>
                     <td>${escapeHTML(r.approval_notes || r.notes || "—")}</td>
-                    <td>${reviewable ? `<button class="btn btn-primary btn-sm" data-att-review="approved" data-id="${r.id}"><i class="fas fa-check"></i> Approve</button> <button class="btn btn-danger btn-sm" data-att-review="rejected" data-id="${r.id}"><i class="fas fa-times"></i> Reject</button>` : '<span class="muted">Reviewed</span>'}</td>
+                    <td>${reviewable ? `<button class="btn btn-primary" style="padding:.4rem .65rem;font-size:.72rem;min-height:30px;" data-att-review="approved" data-id="${r.id}"><i class="fas fa-check"></i> Approve</button> <button class="btn btn-ghost" style="padding:.4rem .65rem;font-size:.72rem;min-height:30px;color:#ff9eaa;" data-att-review="rejected" data-id="${r.id}"><i class="fas fa-times"></i> Reject</button>` : '<span class="muted">Reviewed</span>'}</td>
                 </tr>`;
             }).join("");
         }
@@ -13987,8 +13987,8 @@ function openTxnModal(txn = null) {
                     <p class="muted">Requested check-in: <strong>${attendanceTime(r.requested_check_in)}</strong> · Requested check-out: <strong>${attendanceTime(r.requested_check_out)}</strong></p>
                     <p>Reason: ${escapeHTML(r.reason || "—")}</p>
                     <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
-                        <button class="btn btn-primary btn-sm" data-att-correction="approved" data-id="${r.id}"><i class="fas fa-check"></i> Approve correction</button>
-                        <button class="btn btn-danger btn-sm" data-att-correction="rejected" data-id="${r.id}"><i class="fas fa-times"></i> Reject correction</button>
+                        <button class="btn btn-primary" style="padding:.4rem .65rem;font-size:.72rem;min-height:30px;" data-att-correction="approved" data-id="${r.id}"><i class="fas fa-check"></i> Approve correction</button>
+                        <button class="btn btn-ghost" style="padding:.4rem .65rem;font-size:.72rem;min-height:30px;color:#ff9eaa;" data-att-correction="rejected" data-id="${r.id}"><i class="fas fa-times"></i> Reject correction</button>
                     </div>
                 </article>`;
             }).join("");
@@ -14412,15 +14412,7 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
                 renderStock();
             });
 
-            const attInBtn = document.getElementById('attCheckInBtn');
-            if (attInBtn) attInBtn.addEventListener('click', checkInStaff);
-            const attOutBtn = document.getElementById('attCheckOutBtn');
-            if (attOutBtn) attOutBtn.addEventListener('click', checkOutStaff);
-            const attRefreshBtn = document.getElementById('attRefreshBtn');
-            if (attRefreshBtn) attRefreshBtn.addEventListener('click', async () => {
-                await fetchAttendanceToday();
-                renderAttendance();
-            });
+            // Attendance management listeners are bound when the Attendance view opens.
 
             const newTaskBtn = document.getElementById('newTaskBtn');
             if (newTaskBtn) newTaskBtn.addEventListener('click', () => openTaskModal(null));
