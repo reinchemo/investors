@@ -1318,7 +1318,14 @@
                 portalFunderCache = portalData.funders || [];
                 const users = portalData.users || [];
                 const accounts = new Map(users.filter(u => u.portal_account?.staff_id).map(u => [Number(u.portal_account.staff_id), { user: u, account: u.portal_account }]));
-                const funderAccounts = new Map(users.filter(u => u.portal_account?.funder_id).map(u => [Number(u.portal_account.funder_id), { user: u, account: u.portal_account }]));
+                const funderAccounts = new Map(
+                    (portalData.funder_portal_accounts || [])
+                        .filter(account => account.funder_id !== null && account.funder_id !== undefined)
+                        .map(account => [Number(account.funder_id), {
+                            user: { id: account.user_id, username: account.username || null },
+                            account: { account_status: account.account_status }
+                        }])
+                );
 
                 staffSelect.innerHTML = '<option value="">Select active employee…</option>' + portalStaffCache.filter(s => s.status === 'active' && !accounts.has(Number(s.id))).map(s => '<option value="' + s.id + '">' + escapePortalText(s.employee_number) + ' · ' + escapePortalText(s.full_name) + '</option>').join('');
 

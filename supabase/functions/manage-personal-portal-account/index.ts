@@ -405,6 +405,35 @@ Deno.serve(async (request: Request): Promise<Response> => {
 
       const {data:funderRows,error:funderListError}=await supabaseAdmin.from("funding_parties").select("id,legal_name,party_type,status,kyc_status").order("legal_name",{ascending:true}).limit(500);
       if(funderListError)return jsonResponse(500,{error:"Unable to retrieve short-term funder records."},origin);
+
+      // Return funder-to-portal links independently of the paginated auth user list.
+      // This guarantees the Employee Register can identify a funder's active portal account.
+      const { data: funderAccountRows, error: funderAccountError } = await supabaseAdmin
+        .from("personal_portal_accounts")
+        .select("funder_id,user_id,account_status")
+        .not("funder_id", "is", null);
+
+      if (funderAccountError) {
+        console.error("Funder portal account list failed:", funderAccountError.message);
+        return jsonResponse(500, { error: "Unable to retrieve short-term funder portal links." }, origin);
+      }
+
+      const funderUserIds = (funderAccountRows ?? []).map((account) => account.user_id);
+      const { data: funderProfileRows, error: funderProfileError } = funderUserIds.length
+        ? await supabaseAdmin.from("profiles").select("id,username,full_name").in("id", funderUserIds)
+        : { data: [], error: null };
+
+      if (funderProfileError) {
+        console.error("Funder portal profile list failed:", funderProfileError.message);
+        return jsonResponse(500, { error: "Unable to retrieve short-term funder login names." }, origin);
+      }
+
+      const funderProfilesById = new Map((funderProfileRows ?? []).map((profile) => [profile.id, profile]));
+      const funderPortalAccounts = (funderAccountRows ?? []).map((account) => ({
+        ...account,
+        username: funderProfilesById.get(account.user_id)?.username ?? null,
+        full_name: funderProfilesById.get(account.user_id)?.full_name ?? null,
+      }));
       return jsonResponse(
         200,
         {
@@ -417,6 +446,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
           staff: staffRows ?? [],
           investors: investorRows ?? [],
           funders: funderRows ?? [],
+          funder_portal_accounts: funderPortalAccounts,
         },
         origin,
       );
