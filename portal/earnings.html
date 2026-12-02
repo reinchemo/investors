@@ -163,7 +163,9 @@ async function load(){
  finally{$("refreshBtn").innerHTML='<i class="fa-solid fa-rotate"></i> Refresh'}
 }
 
-const advanceReasonInput=$("advanceRequestReason"),advanceReasonCount=$("advanceReasonCount");\nif(advanceReasonInput&&advanceReasonCount)advanceReasonInput.addEventListener("input",()=>{advanceReasonCount.textContent=String(advanceReasonInput.value.length)});\n$("salaryAdvanceRequestForm").addEventListener("submit",async e=>{
+const advanceReasonInput=$("advanceRequestReason"),advanceReasonCount=$("advanceReasonCount");
+if(advanceReasonInput&&advanceReasonCount)advanceReasonInput.addEventListener("input",()=>{advanceReasonCount.textContent=String(advanceReasonInput.value.length)});
+$("salaryAdvanceRequestForm").addEventListener("submit",async e=>{
  e.preventDefault();const button=$("submitAdvanceRequest"),message=$("advanceRequestMessage");
  const amount=Number($("advanceRequestAmount").value),reason=$("advanceRequestReason").value.trim();
  if(!Number.isFinite(amount)||amount<=0||reason.length<3){message.textContent="Enter a valid amount and reason.";return}
