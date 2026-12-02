@@ -12,6 +12,7 @@ on:
       - "*.svg"
       - "*.ico"
       - "portal/**"
+      - "supabase/functions/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
