@@ -626,7 +626,7 @@
      </div>
      <div class="leave-dates">
       ${dateText(record.start_date)} – ${dateText(record.end_date)}
-      <br>Requested duration: ${safe(record.days)} calendar day(s)
+      <br>Requested duration: ${safe(record.days)} working day(s)
      </div>
      <div class="leave-reason">${safe(record.reason||"No reason provided.")}</div>
      ${record.notes?`<div class="leave-reason"><strong>Administrator notes:</strong> ${safe(record.notes)}</div>`:""}
