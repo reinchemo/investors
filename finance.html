@@ -2591,7 +2591,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                                 <th>Employee</th>
                                 <th>Role</th>
                                 <th>Location</th>
-                                <th style="text-align:right;">Base + OT</th><th>Allowance</th><th>Deduction</th><th style="text-align:right;">Gross / Net</th>
+                                <th style="text-align:right;">Base + OT</th><th>Allowance</th><th>Advance</th><th>Other deduction</th><th style="text-align:right;">Gross / Net</th>
                             </tr>
                         </thead>
                         <tbody id="pwLineItemsBody"></tbody>
@@ -10457,7 +10457,7 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
 
         function renderWizardLines(){
  const body=document.getElementById('pwLineItemsBody');let total=0;
- body.innerHTML=wizardLines.map((l,i)=>{const gross=safeNum(l.amount)+safeNum(l.allowance),net=gross-safeNum(l.deduction);if(l.include)total+=net;return `<tr><td><input type="checkbox" class="pw-line-include" data-idx="${i}" ${l.include?'checked':''}></td><td><b>${escapeHTML(l.fullName)}</b><div>${escapeHTML(l.employeeNumber)}</div></td><td>${escapeHTML(l.role||'—')}</td><td>${escapeHTML(getLocationName(l.locationId))}</td><td style="text-align:right;">KSh ${fmt(l.amount)}</td><td><input type="number" min="0" step=".01" class="payroll-line-input pw-line-allowance" data-idx="${i}" value="${safeNum(l.allowance)}" style="width:95px"></td><td><input type="number" min="0" step=".01" class="payroll-line-input pw-line-deduction" data-idx="${i}" value="${safeNum(l.deduction)}" style="width:95px"></td><td style="text-align:right;">KSh ${fmt(gross)}<div style="color:#7fded1;">Net KSh ${fmt(net)}</div></td></tr>`;}).join('');
+ body.innerHTML=wizardLines.map((l,i)=>{const gross=safeNum(l.amount)+safeNum(l.allowance),net=gross-safeNum(l.deduction)-safeNum(l.advanceDeduction);if(l.include)total+=net;return `<tr><td><input type="checkbox" class="pw-line-include" data-idx="${i}" ${l.include?'checked':''}></td><td><b>${escapeHTML(l.fullName)}</b><div>${escapeHTML(l.employeeNumber)}</div></td><td>${escapeHTML(l.role||'—')}</td><td>${escapeHTML(getLocationName(l.locationId))}</td><td style="text-align:right;">KSh ${fmt(l.amount)}</td><td><input type="number" min="0" step=".01" class="payroll-line-input pw-line-allowance" data-idx="${i}" value="${safeNum(l.allowance)}" style="width:95px"></td><td style="text-align:right;color:#ffbd69;">KSh ${fmt(l.advanceDeduction)}</td><td><input type="number" min="0" step=".01" class="payroll-line-input pw-line-deduction" data-idx="${i}" value="${safeNum(l.deduction)}" style="width:95px"></td><td style="text-align:right;">KSh ${fmt(gross)}<div style="color:#7fded1;">Net KSh ${fmt(net)}</div></td></tr>`;}).join('');
  document.getElementById('pwLineTotal').textContent='KSh '+fmt(total);
  body.querySelectorAll('.pw-line-include').forEach(x=>x.addEventListener('change',()=>{wizardLines[+x.dataset.idx].include=x.checked;renderWizardLines();}));
  body.querySelectorAll('.pw-line-allowance,.pw-line-deduction').forEach(x=>x.addEventListener('change',()=>{const l=wizardLines[+x.dataset.idx];if(x.classList.contains('pw-line-allowance'))l.allowance=Math.max(0,safeNum(x.value));else l.deduction=Math.max(0,safeNum(x.value));renderWizardLines();}));
@@ -10466,8 +10466,8 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
         function renderWizardReview(){
  const period=document.getElementById('pwPeriod').value.trim(),date=document.getElementById('pwRunDate').value,rows=wizardLines.filter(x=>x.include);
  const gross=rows.reduce((a,x)=>a+x.amount+x.allowance,0),ded=rows.reduce((a,x)=>a+x.deduction,0),net=gross-ded;
- const html=rows.map(x=>`<tr><td>${escapeHTML(x.fullName)}</td><td>KSh ${fmt(x.amount)}</td><td>KSh ${fmt(x.allowance)}</td><td>KSh ${fmt(x.deduction)}</td><td>KSh ${fmt(x.amount+x.allowance-x.deduction)}</td></tr>`).join('');
- document.getElementById('pwReviewBody').innerHTML=`<p>Period: ${escapeHTML(period)} · Run date: ${escapeHTML(date)} · Employees: ${rows.length}</p><p>Gross: KSh ${fmt(gross)} · Deductions: KSh ${fmt(ded)} · <b>Net payable: KSh ${fmt(net)}</b></p><div class="table-section"><table class="data-table"><thead><tr><th>Employee</th><th>Base + OT</th><th>Allowance</th><th>Deduction</th><th>Net</th></tr></thead><tbody>${html}</tbody></table></div><p style="color:#e8b879">Check every deduction has an approved basis. Statutory deductions are not included automatically.</p>`;
+ const html=rows.map(x=>`<tr><td>${escapeHTML(x.fullName)}</td><td>KSh ${fmt(x.amount)}</td><td>KSh ${fmt(x.allowance)}</td><td>KSh ${fmt(x.advanceDeduction)}</td><td>KSh ${fmt(x.deduction)}</td><td>KSh ${fmt(x.amount+x.allowance-x.deduction-x.advanceDeduction)}</td></tr>`).join('');
+ document.getElementById('pwReviewBody').innerHTML=`<p>Period: ${escapeHTML(period)} · Run date: ${escapeHTML(date)} · Employees: ${rows.length}</p><p>Gross: KSh ${fmt(gross)} · Deductions: KSh ${fmt(ded)} · <b>Net payable: KSh ${fmt(net)}</b></p><div class="table-section"><table class="data-table"><thead><tr><th>Employee</th><th>Base + OT</th><th>Allowance</th><th>Advance</th><th>Other deduction</th><th>Net</th></tr></thead><tbody>${html}</tbody></table></div><p style="color:#e8b879">Check every deduction has an approved basis. Statutory deductions are not included automatically.</p>`;
 }
 
         function wizardNext() {
@@ -10517,6 +10517,7 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                     return;
                 }
 
+                await loadSalaryAdvances();
                 wizardLines = preview.rows.map(row => {
                     const staffId = Number(row.staff_id);
                     const approvedOvertime = overtimeEntries.filter(entry => Number(entry.staffId) === staffId && entry.status === 'approved' && entry.period === period);
@@ -10525,7 +10526,8 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                     const hasUnpricedOvertime = approvedOvertime.some(entry => safeNum(entry.hours) > 0 && (entry.amount === null || entry.amount === undefined || !Number.isFinite(Number(entry.amount)) || Number(entry.amount) <= 0));
                     const basicPay = safeNum(row.calculated_basic_pay);
                     const person = staff.find(item => Number(item.id) === staffId) || {};
-                    return { staffId, employeeNumber: row.employee_number || '', fullName: row.employee_name || 'Unknown employee', role: person.role || '', locationId: person.locationId || null, salary: safeNum(row.monthly_salary), paidDays: safeNum(row.paid_days), basicPay, overtime: overtimeAmount, overtimeHours, hasUnpricedOvertime, allowance: 0, deduction: 0, amount: basicPay + overtimeAmount, include: basicPay + overtimeAmount > 0, hasSalary: safeNum(row.monthly_salary) > 0 };
+                    const advanceDeduction = salaryAdvanceRows.filter(a => Number(a.staff_id) === staffId && a.request_period === period && a.status === 'paid' && !a.payroll_item_id).reduce((sum, a) => sum + safeNum(a.approved_amount), 0);
+                    return { staffId, employeeNumber: row.employee_number || '', fullName: row.employee_name || 'Unknown employee', role: person.role || '', locationId: person.locationId || null, salary: safeNum(row.monthly_salary), paidDays: safeNum(row.paid_days), basicPay, overtime: overtimeAmount, overtimeHours, hasUnpricedOvertime, allowance: 0, deduction: 0, advanceDeduction, amount: basicPay + overtimeAmount, include: basicPay + overtimeAmount > 0, hasSalary: safeNum(row.monthly_salary) > 0 };
                 });
                 const unpricedOvertime = wizardLines.filter(line => line.hasUnpricedOvertime);
                 if (unpricedOvertime.length) {
@@ -10544,7 +10546,7 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                     err.style.display = 'block';
                     return;
                 }
-                const negativeNet = included.filter(l => safeNum(l.amount) + safeNum(l.allowance) - safeNum(l.deduction) < 0);
+                const negativeNet = included.filter(l => safeNum(l.amount) + safeNum(l.allowance) - safeNum(l.deduction) - safeNum(l.advanceDeduction) < 0);
                 if (negativeNet.length) { err.textContent = 'Deductions cannot exceed gross pay: ' + negativeNet.map(l => l.fullName).join(', '); err.style.display = 'block'; return; }
                 const zeroRows = included.filter(l => safeNum(l.amount) <= 0);
                 if (zeroRows.length) {
@@ -10569,7 +10571,7 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
             const notes = [userNotes, 'Draft calculated from approved paid days using the proposal payroll preview, plus separately approved overtime. Statutory deductions and additional adjustments are not included.'].filter(Boolean).join('\n');
             const included = wizardLines.filter(l => l.include);
             const totalGross = included.reduce((s, l) => s + safeNum(l.amount) + safeNum(l.allowance), 0);
-            const totalDeductions = included.reduce((s, l) => s + safeNum(l.deduction), 0);
+            const totalDeductions = included.reduce((s, l) => s + safeNum(l.deduction) + safeNum(l.advanceDeduction), 0);
             const totalNet = totalGross - totalDeductions;
             const { data: authResult, error: authError } = await supabaseClient.auth.getUser();
             const err = document.getElementById('pwError3');
@@ -10614,8 +10616,9 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
             const items = included.map(l => ({
                 run_id: runId, staff_id: l.staffId,
                 gross: safeNum(l.amount) + safeNum(l.allowance),
-                deductions: safeNum(l.deduction),
-                net: safeNum(l.amount) + safeNum(l.allowance) - safeNum(l.deduction),
+                deductions: safeNum(l.deduction) + safeNum(l.advanceDeduction),
+                advance_deduction: safeNum(l.advanceDeduction),
+                net: safeNum(l.amount) + safeNum(l.allowance) - safeNum(l.deduction) - safeNum(l.advanceDeduction),
                 salary_snapshot: safeNum(l.salary),
                 period_calendar_days: periodCalendarDays,
                 paid_days: safeNum(l.paidDays),
@@ -10624,7 +10627,7 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                 allowances: safeNum(l.allowance),
                 other_deductions: safeNum(l.deduction),
                 calculation_notes: 'Basic pay from approved attendance preview; approved overtime added. Statutory deductions are not calculated automatically.',
-                notes: 'Basic pay KSh ' + fmt(l.basicPay) + '; approved overtime KSh ' + fmt(l.overtime) + '; allowance KSh ' + fmt(l.allowance) + '; manual deduction KSh ' + fmt(l.deduction) + '. Statutory deductions not calculated.'
+                notes: 'Basic pay KSh ' + fmt(l.basicPay) + '; approved overtime KSh ' + fmt(l.overtime) + '; allowance KSh ' + fmt(l.allowance) + '; salary advance KSh ' + fmt(l.advanceDeduction) + '; other deduction KSh ' + fmt(l.deduction) + '. Statutory deductions not calculated.'
             }));
 
             const { error: itemsErr } = await supabaseClient
@@ -10664,6 +10667,15 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                 }
             }
 
+            // Link each granted advance to this payroll item so it cannot be deducted twice.
+            const advanceApply = await supabaseClient.functions.invoke('staff-management', { body: { action: 'apply_salary_advances', run_id: runId } });
+            if (advanceApply.error || advanceApply.data?.error || !advanceApply.data?.success) {
+                await supabaseClient.from('payroll_items').delete().eq('run_id', runId);
+                await supabaseClient.from('payroll_runs').delete().eq('id', runId);
+                err.textContent = 'Could not apply salary advances: ' + (advanceApply.data?.error || advanceApply.error?.message || 'Unknown error');
+                err.style.display = 'block'; nextBtn.disabled = false; nextBtn.innerHTML = '<i class="fas fa-check"></i> Save Draft'; return;
+            }
+
             // 2. NEW: Sync to Unified Payments table (Item 14)
             const unifiedPayments = included.map(l => {
                 const staffMember = staff.find(s => s.id === l.staffId);
@@ -10672,7 +10684,7 @@ document.getElementById('sumCapitalCount').textContent = capitalCount + ' transa
                     employee_id: String(l.staffId),
                     employee_name: l.fullName,
                     txn_date: runDate,
-                    gross_amount: safeNum(l.amount) + safeNum(l.allowance) - safeNum(l.deduction),
+                    gross_amount: safeNum(l.amount) + safeNum(l.allowance) - safeNum(l.deduction) - safeNum(l.advanceDeduction),
                     reference: 'PR-' + period + '-' + l.staffId, // Auto-generate a ref
                     status: 'pending', // Will be updated to paid/reconciled later
                     created_by: CURRENT_USER
