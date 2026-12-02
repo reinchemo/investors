@@ -10765,6 +10765,22 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
             // Use the audited payment transition RPC so ledger posting and payment
             // state change together. A pending payment must first be approved.
             const referenceValue = reference.trim() || null;
+            const { error: detailsError } = await supabaseClient
+                .from('payroll_payments')
+                .update({
+                    txn_date: paidDate,
+                    payment_method: method.trim(),
+                    reference: referenceValue,
+                    updated_at: new Date().toISOString(),
+                    updated_by: CURRENT_USER
+                })
+                .eq('id', paymentId)
+                .eq('status', 'pending');
+            if (detailsError) {
+                showToast('Payment details could not be saved: ' + detailsError.message, 'error');
+                return;
+            }
+
             const { data: approval, error: approvalError } = await supabaseClient.rpc('advance_payroll_payment', {
                 p_id: paymentId,
                 p_new_status: 'approved',
