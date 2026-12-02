@@ -94,7 +94,11 @@ Deno.serve(async (req: Request) => {
       // Queue each selected channel, create one portal alert, and schedule reminders per channel.
       const notificationTargetIds = newRows.map((row: any) => Number(row.staff_id));
       if (notificationTargetIds.length && taskDetails) {
-        const { data: recipients, error: recipientErr } = await admin.from("staff").select("id,full_name,email,phone").in("id", notificationTargetIds);
+        // Only currently active, non-deleted employees may receive task messages.
+        // Re-check at delivery time in case an employee was deactivated after assignment.
+        const { data: recipients, error: recipientErr } = await admin.from("staff")
+          .select("id,full_name,email,phone").in("id", notificationTargetIds)
+          .eq("status", "active").is("deleted_at", null);
         if (recipientErr) throw recipientErr;
         const { data: portalAccounts, error: accountErr } = await admin.from("personal_portal_accounts").select("staff_id,user_id").in("staff_id", notificationTargetIds).eq("account_status", "active");
         if (accountErr) throw accountErr;
