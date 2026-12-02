@@ -1587,7 +1587,7 @@
                 return;
             }
 
-            const target = page === "funding" ? "investments.html#short-term-funding" : page + ".html";
+            const target = page === "funding" ? "investments.html#short-term-funding" : page === "earnings" ? "earnings.html?v=ce63da2" : page + ".html";
 
             if (!frame.hidden && frame.getAttribute("src") === target) {
                 return;
