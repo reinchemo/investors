@@ -13203,7 +13203,7 @@ function setTaskNotificationChannels(channels) {
     const selected = new Set(Array.isArray(channels) && channels.length ? channels : ['whatsapp']);
     document.querySelectorAll('input[name="tskNotificationChannel"]').forEach(el => { el.checked = selected.has(el.value); });
 }
-function openTaskModal(taskId = null) {
+async function openTaskModal(taskId = null) {
             editingTaskId = taskId;
             const err = document.getElementById('taskError');
             if (err) err.style.display = 'none';
