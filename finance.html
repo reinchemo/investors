@@ -6700,7 +6700,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
             const d = new Date(start);
             while (d <= end) {
                 const dow = d.getDay();
-                if (dow !== 0 && dow !== 6) count++;
+                if (dow !== 0) count++;
                 d.setDate(d.getDate() + 1);
             }
             return count;
