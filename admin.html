@@ -1331,7 +1331,7 @@
 
                 // Add active short-term funder profiles to this same register.
                 // The amber label makes their account type unmistakable.
-                const activeFunders = portalFunderCache.filter(f => String(f.status || '').toLowerCase() === 'active');
+                const activeFunders = portalFunderCache.filter(f => String(f.status || '').toLowerCase() === 'active' || funderAccounts.get(Number(f.id))?.account?.account_status === 'active');
                 const funderRegisterRows = activeFunders.map(f => {
                     const link = funderAccounts.get(Number(f.id));
                     const portalStatus = link?.account?.account_status || 'Not created';
