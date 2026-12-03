@@ -455,7 +455,10 @@
               <div id="portalEmployeeMessage" class="hidden text-xs rounded-lg p-3 mb-3"></div><button id="portalEmployeeSaveBtn" onclick="savePortalEmployee()" class="w-full bg-gradient-to-r from-cyan-600 to-blue-600 rounded-lg py-3 font-bold text-white"><i class="fas fa-user-plus mr-2"></i> Save employee record</button>
             </div>
             <div class="order-1 bg-[#181c2e] border border-gray-800 rounded-xl overflow-hidden min-w-0">
-              <div class="px-4 py-3 border-b border-gray-800 flex justify-between items-center"><div><h3 class="font-semibold text-white">Employee register</h3><p class="text-xs text-gray-400 mt-1">Manage employee records and view active short-term funders with their portal status.</p></div><div class="flex items-center gap-3 flex-wrap"><button onclick="loadPortalAccess()" class="text-cyan-400 text-sm"><i class="fas fa-rotate mr-1"></i>Refresh</button></div></div>
+              <div class="px-4 py-3 border-b border-gray-800 flex justify-between items-center"><div><h3 class="font-semibold text-white">Employee register</h3><p class="text-xs text-gray-400 mt-1">Manage employee records and view active short-term funders with their portal status.</p></div><div class="flex items-center gap-3 flex-wrap">
+                  <button id="adminProvisionAllInvestorsBtn" onclick="provisionAllInvestorPortalsFromAdmin()" class="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold shadow-lg"><i class="fas fa-users-gear mr-1"></i>Provision all 4 investor logins</button>
+                  <button onclick="loadPortalAccess()" class="text-cyan-400 text-sm"><i class="fas fa-rotate mr-1"></i>Refresh</button>
+                </div></div>
               <div class="overflow-x-auto"><table class="w-full text-sm min-w-[760px]"><thead class="bg-[#22273c] text-gray-400 text-xs uppercase"><tr><th class="text-left px-4 py-3">Employee / Funder</th><th class="text-left px-4 py-3">Contact</th><th class="text-left px-4 py-3">Role</th><th class="text-left px-4 py-3">Employment</th><th class="text-left px-4 py-3">Portal</th><th class="text-left px-4 py-3">Username</th><th class="text-right px-4 py-3">Manage</th></tr></thead><tbody id="portalAccessRows"><tr><td colspan="7" class="p-6 text-center text-gray-500">Loading employees…</td></tr></tbody></table></div>
             </div>
           </div>
@@ -1297,6 +1300,69 @@
         // cannot fail on duplicate top-level lexical declarations.
         window.portalStaffCache = window.portalStaffCache || [];
         window.portalFunderCache = window.portalFunderCache || [];
+        async function provisionAllInvestorPortalsFromAdmin() {
+            const button = document.getElementById('adminProvisionAllInvestorsBtn');
+            const targetIds = [2, 3, 4, 5];
+            const confirmed = confirm(
+                'This will create or synchronize portal logins for Shaylor Naliaka, Elvis Echwa, Richard Isika and Sam Musembi using their investor records.\n\nBrian’s administrator login will not be changed. Elvis will remain inactive but will retain access to historical investor records.\n\nContinue?'
+            );
+            if (!confirmed) return;
+
+            const original = button.innerHTML;
+            const results = [];
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Processing...';
+
+            try {
+                for (let i = 0; i < targetIds.length; i++) {
+                    const investorId = targetIds[i];
+                    try {
+                        const { data, error } = await supabaseClient.functions.invoke('manage-personal-portal-account', {
+                            body: { action: 'provision_investor_login', investor_id: investorId }
+                        });
+                        if (error) {
+                            let message = error.message || 'Request failed';
+                            if (error.context) {
+                                try {
+                                    const body = await error.context.json();
+                                    if (body && body.error) message = body.error;
+                                } catch (_) {}
+                            }
+                            throw new Error(message);
+                        }
+                        if (!data || data.error) throw new Error((data && data.error) || 'Empty server response');
+                        const credentials = data.credentials || {};
+                        results.push({
+                            id: investorId,
+                            name: data.investor_name || (investorId === 2 ? 'Sam Musembi' : investorId === 3 ? 'Richard Isika' : investorId === 4 ? 'Shaylor Naliaka' : 'Elvis Echwa'),
+                            email: credentials.email || '',
+                            password: credentials.initial_password || '',
+                            success: true
+                        });
+                    } catch (error) {
+                        results.push({ id: investorId, name: investorId === 2 ? 'Sam Musembi' : investorId === 3 ? 'Richard Isika' : investorId === 4 ? 'Shaylor Naliaka' : 'Elvis Echwa', success: false, error: error.message || 'Provisioning failed' });
+                    }
+                    button.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>' + (i + 1) + ' of 4';
+                }
+
+                await loadPortalAccess();
+                const successful = results.filter(item => item.success).length;
+                let report = 'Investor portal provisioning: ' + successful + ' of 4 successful.\n\n';
+                results.forEach(item => {
+                    report += item.name + ': ' + (item.success ? 'SUCCESS' : 'FAILED') + '\n';
+                    if (item.success) report += 'Email: ' + item.email + '\nInitial password: ' + (item.password || 'Not returned') + '\n';
+                    else report += 'Reason: ' + item.error + '\n';
+                    report += '\n';
+                });
+                report += 'Share initial passwords securely and ask investors to change them after signing in.';
+                alert(report);
+            } finally {
+                button.disabled = false;
+                button.innerHTML = original;
+            }
+        }
+
+
         async function loadPortalAccess() {
             const rows = document.getElementById('portalAccessRows');
             const staffSelect = document.getElementById('portalStaffSelect');
