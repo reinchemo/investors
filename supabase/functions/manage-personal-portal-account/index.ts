@@ -574,6 +574,123 @@ Deno.serve(async (request: Request): Promise<Response> => {
       }, origin);
     }
 
+    if (action === "provision_investor_login") {
+      const investorId = Number(body.investor_id);
+      if (!validId(investorId)) return jsonResponse(400, { error: "A valid investor record is required." }, origin);
+
+      const { data: investor, error: investorError } = await supabaseAdmin
+        .from("investors")
+        .select("id,name,email,phone,status,deleted_at")
+        .eq("id", investorId)
+        .maybeSingle();
+      if (investorError) return jsonResponse(500, { error: "Unable to load investor details." }, origin);
+      if (!investor || investor.deleted_at) return jsonResponse(404, { error: "Investor record not found." }, origin);
+
+      // Inactive investors may still access their own historical investment and earnings records.
+      const email = String(investor.email || "").trim().toLowerCase();
+      const rawPhone = String(investor.phone || "").trim().replace(/[Oo]/g, "0");
+      let phone = rawPhone.replace(/\\D/g, "");
+      if (phone.startsWith("254") && phone.length === 12) phone = "0" + phone.slice(3);
+      if (!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return jsonResponse(400, { error: "Add a valid email address to the investor record first." }, origin);
+      if (!/^0[17]\\d{8}$/.test(phone)) return jsonResponse(400, { error: "The investor record must contain a valid Kenyan mobile number (07... or 01...). Correct the investor record first." }, origin);
+
+      const { data: existingLink, error: linkError } = await supabaseAdmin
+        .from("personal_portal_accounts")
+        .select("id,user_id,staff_id,investor_id,account_status")
+        .eq("investor_id", investorId)
+        .maybeSingle();
+      if (linkError) return jsonResponse(500, { error: "Unable to check existing investor portal access." }, origin);
+
+      const { data: authList, error: authListError } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+      if (authListError) return jsonResponse(500, { error: "Unable to check existing login email addresses." }, origin);
+      const matchingAuth = (authList.users || []).find((item: any) => String(item.email || "").toLowerCase() === email) || null;
+
+      let targetUserId: string;
+      let authUser: any;
+      if (existingLink) {
+        if (matchingAuth && matchingAuth.id !== existingLink.user_id) {
+          const { data: conflictingLink, error: conflictError } = await supabaseAdmin
+            .from("personal_portal_accounts")
+            .select("id")
+            .eq("user_id", matchingAuth.id)
+            .maybeSingle();
+          if (conflictError) return jsonResponse(500, { error: "Unable to verify the existing email account." }, origin);
+          if (conflictingLink) return jsonResponse(409, { error: "This investor email is already linked to another portal account. Resolve that account link before proceeding." }, origin);
+
+          const { error: moveError } = await supabaseAdmin.from("personal_portal_accounts")
+            .update({ user_id: matchingAuth.id, account_status: "active", updated_at: new Date().toISOString() })
+            .eq("id", existingLink.id);
+          if (moveError) return jsonResponse(409, { error: "Unable to move the investor portal link to the account using the investor-record email." }, origin);
+          await supabaseAdmin.from("notifications").update({ recipient_user_id: matchingAuth.id }).eq("recipient_user_id", existingLink.user_id);
+          targetUserId = matchingAuth.id;
+          const { data: refreshed, error: refreshError } = await supabaseAdmin.auth.admin.updateUserById(targetUserId, {
+            password: phone, email_confirm: true,
+            user_metadata: { ...(matchingAuth.user_metadata || {}), full_name: investor.name, portal_username: email, account_type: "investor", must_change_password: false }
+          });
+          if (refreshError || !refreshed.user) return jsonResponse(500, { error: "Portal link moved, but investor login details could not be synchronized. Contact the administrator." }, origin);
+          authUser = refreshed.user;
+        } else {
+          targetUserId = existingLink.user_id;
+          const { data: updated, error: updateError } = await supabaseAdmin.auth.admin.updateUserById(targetUserId, {
+            email, password: phone, email_confirm: true,
+            user_metadata: { ...(matchingAuth?.user_metadata || {}), full_name: investor.name, portal_username: email, account_type: "investor", must_change_password: false }
+          });
+          if (updateError || !updated.user) return jsonResponse(409, { error: updateError?.message || "Unable to update investor sign-in details." }, origin);
+          authUser = updated.user;
+          await supabaseAdmin.from("personal_portal_accounts").update({ account_status: "active" }).eq("id", existingLink.id);
+        }
+      } else if (matchingAuth) {
+        const { data: conflictingLink, error: conflictError } = await supabaseAdmin
+          .from("personal_portal_accounts").select("id").eq("user_id", matchingAuth.id).maybeSingle();
+        if (conflictError) return jsonResponse(500, { error: "Unable to verify the existing email account." }, origin);
+        if (conflictingLink) return jsonResponse(409, { error: "This email already belongs to another portal account." }, origin);
+        targetUserId = matchingAuth.id;
+        const { data: updated, error: updateError } = await supabaseAdmin.auth.admin.updateUserById(targetUserId, {
+          password: phone, email_confirm: true,
+          user_metadata: { ...(matchingAuth.user_metadata || {}), full_name: investor.name, portal_username: email, account_type: "investor", must_change_password: false }
+        });
+        if (updateError || !updated.user) return jsonResponse(409, { error: updateError?.message || "Unable to update investor sign-in details." }, origin);
+        authUser = updated.user;
+        const { error: accountError } = await supabaseAdmin.from("personal_portal_accounts").insert({
+          user_id: targetUserId, staff_id: null, investor_id: investor.id, funder_id: null, account_status: "active"
+        });
+        if (accountError) return jsonResponse(409, { error: "Login exists, but it could not be linked to this investor record." }, origin);
+      } else {
+        const { data: created, error: createError } = await supabaseAdmin.auth.admin.createUser({
+          email, password: phone, email_confirm: true,
+          user_metadata: { full_name: investor.name, portal_username: email, account_type: "investor", must_change_password: false }
+        });
+        if (createError || !created.user) return jsonResponse(409, { error: createError?.message || "Unable to create the investor login." }, origin);
+        authUser = created.user;
+        targetUserId = authUser.id;
+        const { error: accountError } = await supabaseAdmin.from("personal_portal_accounts").insert({
+          user_id: targetUserId, staff_id: null, investor_id: investor.id, funder_id: null, account_status: "active"
+        });
+        if (accountError) {
+          await supabaseAdmin.auth.admin.deleteUser(targetUserId);
+          return jsonResponse(409, { error: "The investor login could not be linked to the investor record." }, origin);
+        }
+      }
+
+      const { error: profileError } = await supabaseAdmin.from("profiles").upsert({
+        id: targetUserId, full_name: investor.name, email, phone, username: email
+      }, { onConflict: "id" });
+      if (profileError) return jsonResponse(500, { error: "Login was prepared, but the investor profile could not be synchronized." }, origin);
+
+      await writeAuditLog({
+        actor: user.id, action: "INVESTOR_EMAIL_PHONE_LOGIN_PROVISIONED",
+        entityId: String(investorId), before: existingLink ?? null,
+        after: { investor_id: investorId, user_id: targetUserId, email, investor_status: investor.status, initial_password_set_to_phone: true },
+        ipAddress: request.headers.get("x-forwarded-for"), deviceInfo: request.headers.get("user-agent")
+      });
+      return jsonResponse(200, {
+        success: true,
+        message: "Investor portal login is ready. Historical investor records remain available even if the investor record is inactive.",
+        credentials: { email, initial_password: phone, must_change_password: false },
+        investor_status: investor.status
+      }, origin);
+    }
+
     if (action === "create_employee_account") {
       const username = typeof body.username === "string" ? body.username.trim().toLowerCase() : "";
       const password = typeof body.password === "string" ? body.password : "";
