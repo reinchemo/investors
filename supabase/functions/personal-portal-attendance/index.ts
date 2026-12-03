@@ -95,6 +95,19 @@ Deno.serve(async (req) => {
     }
 
     const now = kenyaDateTime();
+
+    // Inactive former employees may still sign in and view historical records,
+    // but cannot create or change attendance after their employment end date.
+    if (["check_in", "check_out", "submit_correction", "submit_late_attendance"].includes(action)) {
+      const { data: employment, error: employmentError } = await admin
+        .from("staff").select("status,end_date").eq("id", staffId).is("deleted_at", null).maybeSingle();
+      if (employmentError) throw employmentError;
+      if (!employment || String(employment.status || "").toLowerCase() !== "active" ||
+          (employment.end_date && employment.end_date < now.date)) {
+        return response({ error: "Your employee account is inactive. You can view past attendance, but cannot submit new attendance or corrections." }, 403);
+      }
+    }
+
     const recentShiftStartDate = new Date(Date.parse(now.date + "T00:00:00+03:00") - 86400000).toISOString().slice(0, 10);
 
     // A user-scoped client preserves auth.uid() for permission checks.
