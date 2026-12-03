@@ -589,9 +589,9 @@ Deno.serve(async (request: Request): Promise<Response> => {
       // Inactive investors may still access their own historical investment and earnings records.
       const email = String(investor.email || "").trim().toLowerCase();
       const rawPhone = String(investor.phone || "").trim().replace(/[Oo]/g, "0");
-      let phone = rawPhone.replace(/\\D/g, "");
+      let phone = rawPhone.replace(/\D/g, "");
       if (phone.startsWith("254") && phone.length === 12) phone = "0" + phone.slice(3);
-      if (!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return jsonResponse(400, { error: "Add a valid email address to the investor record first." }, origin);
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return jsonResponse(400, { error: "Add a valid email address to the investor record first." }, origin);
       if (!/^0[17]\\d{8}$/.test(phone)) return jsonResponse(400, { error: "The investor record must contain a valid Kenyan mobile number (07... or 01...). Correct the investor record first." }, origin);
 
       const { data: existingLink, error: linkError } = await supabaseAdmin
