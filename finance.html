@@ -10477,6 +10477,24 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
 
         // Read-only proposal-aligned preview. It deliberately does not create
         // payroll_runs/payroll_items or invoke statutory deductions/posting.
+        function normalizePayrollEmployeeName(value) {
+            return String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+                .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
+                .split(/\s+/).filter(Boolean).sort().join(" ");
+        }
+
+        function findPaidPayrollPaymentForEmployee(staffId, employeeName, period) {
+            const nameKey = normalizePayrollEmployeeName(employeeName);
+            const sameNameStaff = staff.filter(person => normalizePayrollEmployeeName(person.fullName) === nameKey);
+            const nameMatchIsUnique = sameNameStaff.length === 1 && Number(sameNameStaff[0].id) === Number(staffId);
+            return payrollPayments.find(payment =>
+                String(payment.status || "").toLowerCase() === "paid" &&
+                String(payment.txn_date || "").slice(0, 7) === period &&
+                (String(payment.employee_id || "") === String(staffId) ||
+                    (nameMatchIsUnique && nameKey && normalizePayrollEmployeeName(payment.employee_name) === nameKey))
+            ) || null;
+        }
+
         async function loadDetailedPayrollPreview() {
             const period = (document.getElementById('pwPeriod')?.value || '').trim();
             const panel = document.getElementById('pwDetailedPreview');
@@ -10491,6 +10509,8 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
             window._starlinkPayrollPreview = null;
             button.disabled = true;
             try {
+                const refreshed = await loadPayrollFromCloud();
+                if (!refreshed) throw new Error('Could not refresh payroll runs and historical payment records. Retry before preparing payroll.');
                 const { data, error } = await supabaseClient.rpc('payroll_month_preview_v2', { p_period: period });
                 if (error) throw error;
                 const rows = Array.isArray(data) ? data : (data ? [data] : []);
@@ -10499,15 +10519,18 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                     panel.innerHTML = '<div style="padding:0.8rem;color:#e8b879;">No eligible employees were returned for this period.</div>';
                     return;
                 }
-                const blocked = rows.filter(r => r.calculation_status !== 'preview_only');
-                const total = rows.reduce((sum, r) => sum + (r.calculation_status === 'preview_only' ? safeNum(r.calculated_basic_pay) : 0), 0);
+                const alreadyPaid = rows.filter(r => findPaidPayrollPaymentForEmployee(r.staff_id, r.employee_name, period));
+                const blocked = rows.filter(r => r.calculation_status !== 'preview_only' && !findPaidPayrollPaymentForEmployee(r.staff_id, r.employee_name, period));
+                const total = rows.reduce((sum, r) => sum + (r.calculation_status === 'preview_only' && !findPaidPayrollPaymentForEmployee(r.staff_id, r.employee_name, period) ? safeNum(r.calculated_basic_pay) : 0), 0);
                 const body = rows.map(r => {
-                    const ready = r.calculation_status === 'preview_only';
+                    const paidRecord = findPaidPayrollPaymentForEmployee(r.staff_id, r.employee_name, period);
+                    const ready = r.calculation_status === 'preview_only' && !paidRecord;
+                    const rowStatus = paidRecord ? 'already_paid' : (r.calculation_status || 'unknown');
                     return `<tr>
                         <td>${escapeHTML(r.employee_name || 'Unknown')}<div style="font-size:0.68rem;color:#829bb5;">${escapeHTML(r.employee_number || '')}</div></td>
-                        <td style="text-align:right;">${ready ? fmt(r.paid_days) : '—'}</td>
-                        <td style="text-align:right;">${ready ? 'KSh ' + fmt(r.calculated_basic_pay) : '—'}</td>
-                        <td style="color:${ready ? '#7fded1' : '#e8b879'};">${escapeHTML(r.calculation_status || 'unknown')}</td>
+                        <td style="text-align:right;">${ready || paidRecord ? fmt(r.paid_days) : '—'}</td>
+                        <td style="text-align:right;">${ready ? 'KSh ' + fmt(r.calculated_basic_pay) : (paidRecord ? 'Already paid' : '—')}</td>
+                        <td style="color:${ready || paidRecord ? '#7fded1' : '#e8b879'};">${escapeHTML(rowStatus)}</td>
                     </tr>`;
                 }).join('');
                 panel.innerHTML = `
@@ -10517,8 +10540,9 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                             <strong style="color:#7fded1;">Ready basic pay: KSh ${fmt(total)}</strong>
                         </div>
                         <div style="font-size:0.72rem;color:#e8b879;margin-bottom:0.7rem;">
-                            ${blocked.length ? blocked.length + ' employee row(s) need correction before calculation.' : 'All returned rows passed preview checks.'}
-                            This is not a net-pay figure and cannot be used to pay employees.
+                            ${alreadyPaid.length ? alreadyPaid.length + ' employee(s) already have a paid record for this period and will be skipped. ' : ''}
+                            ${blocked.length ? blocked.length + ' employee row(s) are excluded until their salary or leave-policy issue is corrected.' : 'All unpaid eligible rows passed preview checks.'}
+                            This is a basic-pay preview, not proof of payment.
                         </div>
                         <div style="max-height:260px;overflow:auto;">
                             <table class="data-table" style="min-width:540px;">
@@ -10665,14 +10689,15 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                     err.style.display = 'block';
                     return;
                 }
-                const blocked = preview.rows.filter(row => row.calculation_status !== 'preview_only');
-                if (blocked.length) {
-                    err.textContent = `${blocked.length} employee calculation(s) need attention. Resolve the listed salary or leave-policy issues in the preview before creating payroll.`;
-                    err.style.display = 'block';
-                    return;
-                }
-                if (!preview.rows.length) {
-                    err.textContent = 'No eligible employees were returned for this period.';
+                const alreadyPaid = preview.rows.filter(row => findPaidPayrollPaymentForEmployee(row.staff_id, row.employee_name, period));
+                const eligibleRows = preview.rows.filter(row =>
+                    row.calculation_status === 'preview_only' &&
+                    !findPaidPayrollPaymentForEmployee(row.staff_id, row.employee_name, period)
+                );
+                if (!eligibleRows.length) {
+                    err.textContent = alreadyPaid.length
+                        ? 'Every otherwise eligible employee already has a paid payment record for this period. No duplicate payroll will be created.'
+                        : 'No employees are ready for payroll. Correct the salary or leave-policy issues shown in the preview first.';
                     err.style.display = 'block';
                     return;
                 }
@@ -10685,7 +10710,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                 }
                 salaryAdvanceRows = advanceData.advances || [];
                 renderSalaryAdvances();
-                wizardLines = preview.rows.map(row => {
+                wizardLines = eligibleRows.map(row => {
                     const staffId = Number(row.staff_id);
                     const approvedOvertime = overtimeEntries.filter(entry => Number(entry.staffId) === staffId && entry.status === 'approved' && entry.period === period);
                     const overtimeAmount = approvedOvertime.reduce((sum, entry) => sum + safeNum(entry.amount), 0);
