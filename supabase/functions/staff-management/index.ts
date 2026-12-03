@@ -122,12 +122,12 @@ Deno.serve(async (req: Request) => {
         type:"expense",category:"Salaries",description:`Salary deduction for ${employee.full_name} — ${reason}`,
         amount,net_amount:amount,fee:0,method:"mpesa",reference:mpesaReference,status:"posted",
         recon_status:"verified",staff_id:staffId,source:"salary_deduction_mpesa",raw_message:mpesaMessage,
-        notes:`M-PESA deduction ${mpesaReference}; payroll period ${effectivePeriod}`,created_by:authData.user.id,updated_by:authData.user.id
+        notes:`M-PESA deduction ${mpesaReference}; payroll period ${effectivePeriod}`,created_by:callerId,updated_by:callerId
       }).select("id,amount,category,date,reference,status").single();
       if(expenseError){if(expenseError.code==="23505")return reply({error:"This M-PESA reference already exists in Finance."},409);throw expenseError;}
       const {data,error}=await admin.from("staff_salary_deductions").insert({
         staff_id:staffId,amount,reason,deduction_type:deductionType,effective_period:effectivePeriod,status:"approved",
-        created_by:authData.user.id,mpesa_reference:mpesaReference,finance_transaction_id:expense.id
+        created_by:callerId,mpesa_reference:mpesaReference,finance_transaction_id:expense.id
       }).select("id,staff_id,amount,reason,deduction_type,effective_period,status,created_at,created_by,mpesa_reference,finance_transaction_id").single();
       if(error){await admin.from("transactions").delete().eq("id",expense.id);if(error.code==="23505")return reply({error:"This M-PESA reference has already been used."},409);throw error;}
       const {data:link,error:linkError}=await admin.from("personal_portal_accounts").select("user_id").eq("staff_id",staffId).eq("account_status","active").maybeSingle();
@@ -137,7 +137,7 @@ Deno.serve(async (req: Request) => {
         const {error:nErr}=await admin.from("notifications").insert({
           recipient_user_id:link.user_id,kind:"salary_deduction",severity:"warning",title:"Salary deduction recorded",
           body:`A deduction of KSh ${amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2})} was recorded for ${effectivePeriod}. Reason: ${reason}. M-PESA reference: ${mpesaReference}.`,
-          link_view:"earnings",link_ref:String(data.id),dedupe_key:"salary-deduction:"+data.id,created_by:authData.user.id,
+          link_view:"earnings",link_ref:String(data.id),dedupe_key:"salary-deduction:"+data.id,created_by:callerId,
           metadata:{staff_id:staffId,deduction_id:data.id,amount,effective_period:effectivePeriod,mpesa_reference:mpesaReference,finance_transaction_id:expense.id}
         });
         if(nErr)throw nErr;notified=true;
@@ -175,7 +175,7 @@ Deno.serve(async (req: Request) => {
       if (decision === "approved" && (!Number.isFinite(approvedAmount) || approvedAmount <= 0 || approvedAmount > Number(request.request_amount))) return reply({ error: "Approved amount must be greater than zero and cannot exceed the requested amount." }, 400);
       const { data, error } = await admin.from("staff_salary_advances").update({
         status: decision, approved_amount: decision === "approved" ? approvedAmount : null,
-        reviewed_by: authData.user.id, reviewed_at: new Date().toISOString(),
+        reviewed_by: callerId, reviewed_at: new Date().toISOString(),
         decision_reason: decisionReason || (decision === "approved" ? "Approved" : null), updated_at: new Date().toISOString()
       }).eq("id", id).eq("status", "requested").select("*").maybeSingle();
       if (error) throw error;
@@ -187,7 +187,7 @@ Deno.serve(async (req: Request) => {
       const id = Number(body.id);
       if (!Number.isSafeInteger(id) || id <= 0) return reply({ error: "Select a valid advance request." }, 400);
       const { data, error } = await admin.from("staff_salary_advances").update({
-        status: "paid", granted_by: authData.user.id, granted_at: new Date().toISOString(), updated_at: new Date().toISOString()
+        status: "paid", granted_by: callerId, granted_at: new Date().toISOString(), updated_at: new Date().toISOString()
       }).eq("id", id).eq("status", "approved").select("*").maybeSingle();
       if (error) throw error;
       if (!data) return reply({ error: "Only approved requests can be marked as granted." }, 409);
@@ -296,7 +296,7 @@ Deno.serve(async (req: Request) => {
         status, start_date: startDate,
         payment_method: body.payment_method ? String(body.payment_method) : null,
         address: body.address ? String(body.address).trim().slice(0, 250) : null,
-        updated_at: new Date().toISOString(), updated_by: authData.user.id,
+        updated_at: new Date().toISOString(), updated_by: callerId,
       };
       const salaryChanged = salaryProvided && Number(current.salary || 0) !== newSalary;
       if (salaryChanged && (!salaryReason || salaryReason.length > 250)) {
@@ -340,7 +340,7 @@ Deno.serve(async (req: Request) => {
           effective_from: salaryEffectiveFrom,
           effective_to: null,
           reason: salaryReason,
-          created_by: authData.user.id,
+          created_by: callerId,
         });
         if (historyError) {
           for (const prior of priorHistory || []) {
@@ -367,7 +367,7 @@ Deno.serve(async (req: Request) => {
 
       const deletedAt = new Date().toISOString();
       const { data: archived, error: archiveError } = await admin.from("staff")
-        .update({ deleted_at: deletedAt, status: "inactive", end_date: new Date().toISOString().slice(0, 10), updated_at: deletedAt, updated_by: authData.user.id })
+        .update({ deleted_at: deletedAt, status: "inactive", end_date: new Date().toISOString().slice(0, 10), updated_at: deletedAt, updated_by: callerId })
         .eq("id", staffId).is("deleted_at", null)
         .select("id,employee_number,full_name,status,deleted_at").single();
       if (archiveError) throw archiveError;
@@ -390,7 +390,7 @@ Deno.serve(async (req: Request) => {
 
       try {
         await admin.from("audit_log").insert({
-          actor: authData.user.id,
+          actor: callerId,
           action: "EMPLOYEE_SOFT_DELETED",
           module: "Staff Management",
           entity_id: String(staffId),
