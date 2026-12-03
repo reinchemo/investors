@@ -456,6 +456,7 @@
             </div>
             <div class="order-1 bg-[#181c2e] border border-gray-800 rounded-xl overflow-hidden min-w-0">
               <div class="px-4 py-3 border-b border-gray-800 flex justify-between items-center"><div><h3 class="font-semibold text-white">Employee register</h3><p class="text-xs text-gray-400 mt-1">Manage employee records and view active short-term funders with their portal status.</p></div><div class="flex items-center gap-3 flex-wrap">
+                  <button id="adminSyncEmployeeLoginsBtn" onclick="syncEmployeePortalLogins()" class="px-3 py-2 rounded-lg bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-semibold shadow-lg"><i class="fas fa-key mr-1"></i>Sync employee logins</button>
                   <button id="adminProvisionAllInvestorsBtn" onclick="provisionAllInvestorPortalsFromAdmin()" class="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold shadow-lg"><i class="fas fa-users-gear mr-1"></i>Provision all 4 investor logins</button>
                   <button onclick="loadPortalAccess()" class="text-cyan-400 text-sm"><i class="fas fa-rotate mr-1"></i>Refresh</button>
                 </div></div>
@@ -1300,6 +1301,37 @@
         // cannot fail on duplicate top-level lexical declarations.
         window.portalStaffCache = window.portalStaffCache || [];
         window.portalFunderCache = window.portalFunderCache || [];
+        async function syncEmployeePortalLogins() {
+            const button = document.getElementById('adminSyncEmployeeLoginsBtn');
+            if (!confirm('This will set each linked employee account password to the phone number currently stored in the Employee Register. Employees can sign in with their registered email address or phone number. Full Administrator accounts will be skipped and unchanged. Continue?')) return;
+            const original = button.innerHTML;
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Synchronizing…';
+            try {
+                const { data, error } = await supabaseClient.functions.invoke('manage-personal-portal-account', {
+                    body: { action: 'sync_employee_logins' }
+                });
+                if (error) {
+                    let message = error.message || 'Request failed';
+                    try { message = (await error.context.json()).error || message; } catch (_) {}
+                    throw new Error(message);
+                }
+                if (!data?.success) throw new Error(data?.error || 'Employee login synchronization failed.');
+                const results = data.results || [];
+                const successful = results.filter(x => x.success && !x.skipped).length;
+                const skipped = results.filter(x => x.skipped).length;
+                const failed = results.filter(x => !x.success).length;
+                const lines = results.map(x => (x.success ? '✓ ' : '✗ ') + (x.name || ('Employee #' + x.staff_id)) + (x.skipped ? ' — Full Administrator unchanged' : x.success ? ' — ready; username: ' + x.username : ' — ' + x.reason));
+                alert('Employee login synchronization complete.\nUpdated: ' + successful + '\nAdministrator accounts preserved: ' + skipped + '\nFailed: ' + failed + '\n\n' + lines.join('\n') + '\n\nInitial password is each employee’s registered phone number. Share it privately.');
+                await loadPortalAccess();
+            } catch (e) {
+                alert('Could not synchronize employee logins: ' + e.message);
+            } finally {
+                button.disabled = false;
+                button.innerHTML = original;
+            }
+        }
+
         async function provisionAllInvestorPortalsFromAdmin() {
             const button = document.getElementById('adminProvisionAllInvestorsBtn');
             const targetIds = [2, 3, 4, 5];
