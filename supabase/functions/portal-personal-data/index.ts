@@ -1011,7 +1011,10 @@ Deno.serve(async (req) => {
         const segments = description.split(/[.,]\s*/).map((part: string) => part.trim()).filter(Boolean);
         const tail = segments.length ? segments[segments.length - 1] : description;
         const targetText = tail.replace(/^paid to\s+/i, "").trim();
-        const first = targetText.split(/\s+/)[0]?.toLowerCase();
+        const rawFirst = targetText.split(/\s+/)[0]?.toLowerCase();
+        // "Keth" is a one-letter typo in a posted salary-advance description;
+        // accept it only in the explicit advance/salary context.
+        const first = rawFirst === "keth" && /advance|salary/i.test(targetText) ? "keith" : rawFirst;
         const matches = uniqueFirstNames.get(first) || [];
         return matches.length === 1 && Number(matches[0].id) === Number(account.staff_id) ? matches[0] : null;
       };
