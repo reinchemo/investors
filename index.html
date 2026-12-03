@@ -2633,7 +2633,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
             <div class="payments-modal-header">
                 <h3><i class="fas fa-money-check-alt"></i> Unified Payments & Payroll</h3>
                 <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-                    <button class="btn btn-ghost add-employee-btn" id="reconcileNovemberRichardBtn" onclick="reconcileNovemberRichardPayment()" title="Link Richard's verified KSh 60,000 M-Pesa payment to payroll"><i class="fas fa-link"></i> Reconcile Nov 2026</button>
+                    <button class="btn btn-ghost add-employee-btn" id="refreshNovemberPayrollBtn" onclick="refreshNovemberPayroll()" title="Reload November 2026 salary records in Unified Payments & Payroll"><i class="fas fa-sync-alt"></i> Refresh Nov 2026</button>
                     <button class="btn btn-ghost add-employee-btn" id="printAllEmployeesBtn"><i class="fas fa-print"></i> Print All</button>
                     <button class="btn btn-primary add-employee-btn" id="addEmployeeBtn"><i class="fas fa-user-plus"></i> Add Employee</button>
                 </div>
@@ -4954,28 +4954,24 @@ async function openSecurePdf(investorId) {
                 </tr>`).join('');
         }
 
-        async function reconcileNovemberRichardPayment() {
-            const button = document.getElementById('reconcileNovemberRichardBtn');
-            const confirmed = confirm("Reconcile Richard Isika's verified KSh 60,000 payment dated 1 November 2026 into Unified Payments & Payroll? This links the existing Finance transaction to Richard's employee record, marks it posted/paid, and makes it available in his personal payment history. It does not create a second Finance expense. Elijah is excluded from November payroll.");
-            if (!confirmed) return;
+            async function refreshNovemberPayroll() {
+            const button = document.getElementById('refreshNovemberPayrollBtn');
+            if (!button) return;
             const original = button.innerHTML;
             button.disabled = true;
-            button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Reconciling...';
+            button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Refreshing...';
             try {
-                const { data, error } = await supabaseClient.functions.invoke('staff-management', { body: { action: 'reconcile_november_richard_payment' } });
-                if (error) {
-                    let message = error.message || 'Request failed.';
-                    if (error.context) { try { const body = await error.context.json(); if (body && body.error) message = body.error; } catch (_) {} }
-                    throw new Error(message);
-                }
-                if (!data || !data.success) throw new Error((data && data.error) || 'The server did not confirm the reconciliation.');
-                await fetchSummary();
+                const refreshed = await fetchSummary();
+                if (refreshed === false) throw new Error('Could not reload payroll records from the database.');
+                // Keep the view scoped to November so the refreshed salary entries are immediately visible.
+                document.getElementById('empFilterFrom').value = '2026-11-01';
+                document.getElementById('empFilterTo').value = '2026-11-30';
+                document.getElementById('empFilterStatus').value = '';
+                document.getElementById('empFilterSearch').value = '';
                 renderEmployeePayments();
-                renderReconciliationBanner();
-                alert("Reconciliation successful. Richard's KSh 60,000 payment is now included in Unified Payments & Payroll and his personal payment history.\n\nReference: UL1RA4HW5T\nDate: 1 November 2026\nElijah Mutembei was not included.");
-                showToast('November payment reconciled to payroll.', 'success');
+                showToast('November 2026 payroll records refreshed.', 'success');
             } catch (error) {
-                showError('November payroll reconciliation failed: ' + (error.message || error));
+                showError('Could not refresh November payroll: ' + (error.message || error));
             } finally {
                 button.disabled = false;
                 button.innerHTML = original;
@@ -7741,9 +7737,13 @@ async function openSecurePdf(investorId) {
             totalEl.textContent = 'KSh ' + fmt(total);
         }
 
-        function openPaymentsModal() {
-            renderEmployeePayments();
+        async function openPaymentsModal() {
             document.getElementById('paymentsModal').classList.add('show');
+            const refreshed = await fetchSummary();
+            if (refreshed === false) {
+                showError('Could not refresh payroll records. Showing the last successfully loaded records.');
+            }
+            renderEmployeePayments();
         }
 
         function closePaymentsModal() {
