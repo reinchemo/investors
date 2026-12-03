@@ -13346,7 +13346,7 @@ async function openTaskModal(taskId = null) {
             if (ticketModeToggle) {
                 ticketModeToggle.checked = false;
                 ticketModeToggle.onchange = () => {
-                    if (ticketFieldsBox) ticketFieldsBox.style.display = ticketModeToggle.checked ? 'block' : 'none';
+                    if (ticketFieldsBox) ticketFieldsBox.style.display = 'block';
                     if (ticketModeToggle.checked) document.getElementById('tskCustomerName')?.focus();
                 };
             }
