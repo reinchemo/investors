@@ -7185,6 +7185,7 @@ async function openSecurePdf(investorId) {
                         pct: safeNum(r.ownership_pct),
                         lastChange: r.is_virtual ? 'snapshot' : 'ledger',
                         lastRef: r.is_virtual ? 'imported_history' : 'share_ledger',
+                        timePrecision: r.time_precision || (r.is_virtual ? 'snapshot' : 'date-only'),
                         date: dateVal,
                         isStarlink: !!r.is_virtual
                     };
@@ -7213,9 +7214,12 @@ async function openSecurePdf(investorId) {
                     body.innerHTML = rows.map(r => {
                         const pct = total > 0 ? ((r.equity / total) * 100).toFixed(2) : '0.00';
                         const rowClass = r.isStarlink ? 'recon-row-caution' : '';
+                        const precisionLabel = r.timePrecision === 'second' ? 'time recorded' :
+                            r.timePrecision === 'date-only' ? 'date only' :
+                            r.timePrecision === 'snapshot' ? 'snapshot' : 'time unavailable';
                         const changeLabel = r.isStarlink
-                            ? '<span class="status-pill pending" style="font-size:0.6rem;">snapshot</span>'
-                            : '<span class="status-pill active" style="font-size:0.6rem;">ledger</span>';
+                            ? `<span class="status-pill pending" style="font-size:0.6rem;">${precisionLabel}</span>`
+                            : `<span class="status-pill active" style="font-size:0.6rem;">ledger · ${precisionLabel}</span>`;
                         const safeName = escapeHTML(r.name);
                         return `<tr class="${rowClass}">
                             <td><a href="#" onclick="event.preventDefault(); if(this.dataset.virtual !== 'true') { const inv = investors.find(i => i.name === this.dataset.name); if(inv) { closeCapTable(); openInvestorDetail(inv.id); } }" data-virtual="${r.isStarlink}" data-name="${safeName}" style="color:inherit;text-decoration:none;font-weight:600;border-bottom:1px dotted #5fc7bc;">${safeName}</a>${r.isStarlink ? ' <span class="starlink-tag">snapshot</span>' : ''}</td>
