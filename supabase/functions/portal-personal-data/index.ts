@@ -1075,7 +1075,13 @@ Deno.serve(async (req) => {
             String(payment.date || "").slice(0, 7) === String(date || "").slice(0, 7) &&
             Math.abs(Number(payment.amount || 0) - amount) <= 1.01)
         );
-        if (duplicate) linkedLedgerDuplicates++;
+        if (duplicate) {
+          linkedLedgerDuplicates++;
+          // A Finance ledger mirror of a verified payroll payment is not a
+          // second personal payment. Keep the ledger untouched and omit this
+          // duplicate row from the employee portal entirely.
+          continue;
+        }
         financeRows.push({
           id: "finance-" + txn.id, date,
           description: String(txn.category || "").toLowerCase().includes("casual")
@@ -1085,11 +1091,10 @@ Deno.serve(async (req) => {
           amount, net: Number(txn.net_amount ?? txn.amount ?? 0),
           fee: Number(txn.fee || Math.max(0, amount - Number(txn.net_amount ?? amount))),
           method: txn.method || null, reference: txn.reference || txn.id,
-          status: duplicate ? "Linked payroll ledger entry" : (String(txn.status).toLowerCase() === "posted" ? "Posted Finance entry" : "Draft Finance entry"),
+          status: String(txn.status).toLowerCase() === "posted" ? "Posted Finance entry" : "Draft Finance entry",
           source: String(txn.category || "").toLowerCase().includes("casual") ? "finance_casual_payment" : "finance_salary_transaction",
           payment_status: String(txn.status || "").toLowerCase(),
-          counted_in_total: String(txn.status).toLowerCase() === "posted" && !duplicate,
-          related_payroll_record: duplicate
+          counted_in_total: String(txn.status).toLowerCase() === "posted"
         });
       }
 
@@ -1149,7 +1154,7 @@ Deno.serve(async (req) => {
           additional_finance_entries: financeRows.filter((item: any) => item.counted_in_total !== false).length,
           linked_ledger_duplicates: linkedLedgerDuplicates
         },
-        message: "Verified payroll payments and individually attributable posted salary entries from Finance are shown. Duplicate ledger mirrors are displayed but excluded from the lifetime total."
+        message: "Verified payroll payments and individually attributable posted salary entries from Finance are shown. Duplicate Finance ledger mirrors are omitted from the personal history and excluded from the lifetime total."
       });
     }
 
