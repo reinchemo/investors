@@ -118,15 +118,20 @@ Deno.serve(async (req) => {
 
     // EMPLOYEE: VIEW OWN ATTENDANCE
     if (action === "my_attendance") {
-      const { data, error } = await admin
-        .from("attendance")
+      const { data: employment, error: employmentError } = await admin
+        .from("staff").select("status,end_date").eq("id", staffId).is("deleted_at", null).maybeSingle();
+      if (employmentError) throw employmentError;
+      let attendanceQuery = admin.from("attendance")
         .select("id, date, check_in, check_out, status, notes, approval_notes, approved_at")
-        .eq("staff_id", staffId)
-        .order("date", { ascending: false })
-        .limit(90);
-
+        .eq("staff_id", staffId);
+      if (employment?.end_date) attendanceQuery = attendanceQuery.lte("date", employment.end_date);
+      const { data, error } = await attendanceQuery.order("date", { ascending: false }).limit(90);
       if (error) throw error;
-      return response({ success: true, attendance: data });
+      return response({
+        success: true,
+        attendance: data || [],
+        employment: { status: employment?.status || "inactive", end_date: employment?.end_date || null }
+      });
     }
 
     // EMPLOYEE: CHECK IN
