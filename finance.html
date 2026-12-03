@@ -2346,8 +2346,8 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
         <div class="modal-card wide" style="max-width: 800px;">
             <h3 id="taskModalTitle"><i class="fas fa-plus-circle"></i> New Task</h3>
 
-            <label style="display:flex;align-items:center;gap:10px;margin:8px 0 14px;"><input type="checkbox" id="tskIsCustomerTicket" style="width:17px;height:17px;accent-color:#5fc7bc;"> Create as customer service ticket</label>
-            <div id="tskCustomerTicketFields" style="display:none;border:1px solid rgba(95,199,188,.3);border-radius:12px;padding:14px;margin-bottom:14px;background:rgba(15,26,46,.45);">
+            <label style="display:flex;align-items:center;gap:10px;margin:8px 0 10px;"><input type="checkbox" id="tskIsCustomerTicket" style="width:17px;height:17px;accent-color:#5fc7bc;"> Create as customer service ticket (enable client notifications)</label>
+            <div id="tskCustomerTicketFields" style="display:block;border:1px solid rgba(95,199,188,.3);border-radius:12px;padding:14px;margin-bottom:14px;background:rgba(15,26,46,.45);">
                 <strong style="display:block;margin-bottom:6px;color:#7fded1;">CLIENT DETAILS & NOTIFICATIONS</strong>
                 <small style="display:block;color:#91a3bd;margin-bottom:10px;">Enter the client's name and phone number. STARLINK will send a ticket confirmation by WhatsApp or SMS, then send the assigned technician's name and contact details once assigned.</small>
                 <label>Customer name *</label><input id="tskCustomerName" maxlength="160" placeholder="Customer's full name">
@@ -13350,7 +13350,7 @@ async function openTaskModal(taskId = null) {
                     if (ticketModeToggle.checked) document.getElementById('tskCustomerName')?.focus();
                 };
             }
-            if (ticketFieldsBox) ticketFieldsBox.style.display = 'none';
+            if (ticketFieldsBox) ticketFieldsBox.style.display = 'block';
             ['tskCustomerName','tskCustomerPhone','tskCustomerAltPhone','tskCustomerAccount','tskCustomerLocation','tskCustomerComplaint'].forEach(id => { const node = document.getElementById(id); if (node) node.value = ''; });
             document.querySelectorAll('input[name="tskCustomerChannel"]').forEach(node => { node.checked = node.value === 'whatsapp'; });
             populateTaskDropdowns();
