@@ -11136,11 +11136,10 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
         async function approvePayrollRun(runId) {
             const r = payrollRuns.find(x => x.id === runId);
             if (!r) return;
-            if (!confirm(`Approve payroll for ${r.period}? The server will enforce the maker-checker rule and lock the run.`)) return;
+            if (!confirm(`Approve payroll for ${r.period}? Full Administrators may approve payroll they created; other roles still require a different approver. The run will be locked after approval.`)) return;
 
-            // Approval must go through the database RPC. A browser-side UPDATE
-            // bypasses the intended maker-checker workflow and can use a
-            // caller-supplied identity value.
+            // Approval is enforced by the database RPC. Full Administrators may
+            // approve their own payroll; other roles remain subject to maker-checker.
             const { error } = await supabaseClient.rpc('approve_payroll_run', {
                 p_run_id: runId
             });
