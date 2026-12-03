@@ -963,7 +963,7 @@ Deno.serve(async (req) => {
 
       const [employeeResult, paymentsResult, staffNamesResult, linkedTxnResult, unlinkedTxnResult] = await Promise.all([
         admin.from("staff").select("id,full_name").eq("id", account.staff_id).maybeSingle(),
-        admin.from("payroll_payments").select("id,payroll_run_id,employee_id,employee_name,txn_date,gross_amount,fee,payment_method,reference,status,status_updated_at").eq("status","paid").order("txn_date",{ascending:false}).limit(5000),
+        admin.from("payroll_payments").select("id,payroll_run_id,employee_id,employee_name,txn_date,gross_amount,fee,payment_method,reference,ledger_txn_id,status,status_updated_at").eq("status","paid").order("txn_date",{ascending:false}).limit(5000),
         admin.from("staff").select("id,full_name").not("full_name","is",null).is("deleted_at",null),
         admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id,payroll_run_id").eq("staff_id",account.staff_id).in("status",["posted","draft"]).is("deleted_at",null).or("category.ilike.%salar%,category.ilike.%casual%").order("date",{ascending:false}).limit(2000),
         admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id,payroll_run_id").is("staff_id",null).in("status",["posted","draft"]).is("deleted_at",null).or("category.ilike.%salar%,category.ilike.%casual%").order("date",{ascending:false}).limit(2000)
@@ -989,7 +989,7 @@ Deno.serve(async (req) => {
         (nameMatchIsUnique && employeeKey && nameKey(payment.employee_name) === employeeKey);
 
       const payrollRows = (paymentsResult.data || []).filter(matchesEmployee).map((item: any) => ({
-        id: item.id, date: item.txn_date,
+        id: item.id, ledger_txn_id: item.ledger_txn_id || null, date: item.txn_date,
         description: "Verified payroll payment" + (item.payroll_run_id ? " · Payroll run " + item.payroll_run_id : ""),
         amount: Number(item.gross_amount || 0), net: Number(item.gross_amount || 0),
         fee: Number(item.fee || 0), method: item.payment_method || null,
@@ -997,25 +997,30 @@ Deno.serve(async (req) => {
         payment_status: "paid", counted_in_total: true
       }));
 
-      // One-time, employee-scoped November 2026 payroll display correction.
-      // The original payment and ledger rows remain untouched; the portal
-      // presents the KSh 1,400 clarification as a separate payroll adjustment.
+      // Keith received one November salary payment of KSh 15,000.
+      // The payroll register stores its component transfers (KSh 4,000 + 1,500
+      // + 1,000 + 9,900); consolidate them for the employee-facing history
+      // and apply the verified KSh 1,400 clarification without exposing it as
+      // a separate payment. Source payroll and Finance ledger rows stay intact.
       if (Number(account.staff_id) === 7 && employeeKey === nameKey("KEITH KIPCOECH")) {
         const novemberRows = payrollRows.filter((item: any) => String(item.date || "").slice(0, 7) === "2026-11");
-        const novemberPaid = novemberRows.reduce((sum: number, item: any) => sum + Number(item.amount || 0), 0);
-        if (Math.abs(novemberPaid - 16400) < 0.01) {
+        const novemberGross = novemberRows.reduce((sum: number, item: any) => sum + Number(item.amount || 0), 0);
+        if (Math.abs(novemberGross - 16400) < 0.01) {
+          for (let i = payrollRows.length - 1; i >= 0; i--) {
+            if (String(payrollRows[i].date || "").slice(0, 7) === "2026-11") payrollRows.splice(i, 1);
+          }
           payrollRows.push({
-            id: "payroll-correction-keith-2026-11",
+            id: "keith-november-salary-consolidated",
             date: "2026-11-30",
-            description: "November payroll correction — KSh 1,400 confusion adjustment",
-            amount: -1400,
-            net: -1400,
+            description: "November salary payment (consolidated)",
+            amount: 15000,
+            net: 15000,
             fee: 0,
-            method: null,
-            reference: "PAYROLL-CORRECTION-2026-11",
-            status: "Payroll correction",
-            source: "payroll_correction",
-            payment_status: "adjustment",
+            method: "M-PESA",
+            reference: "November 2026 payroll",
+            status: "Paid",
+            source: "verified_payroll_payment",
+            payment_status: "paid",
             counted_in_total: true
           });
         }
@@ -1063,6 +1068,7 @@ Deno.serve(async (req) => {
         // This M-Pesa salary transaction is the KSh 13,000 payment to Brian Toly.
         // Its legacy Finance description also mentions Grace; never attribute it to her.
         if (String(txn.id) === "TXN-2026-473238" || String(txn.reference || "") === "UKIFM22LD1") continue;
+        if (/salary deduction|sim.?card|manual recharge|recharge alert|router|internet plan/i.test(String(txn.description || ""))) continue;
         const recipient = candidate.explicitlyLinked
           ? (Number(txn.staff_id) === Number(account.staff_id) ? employee : null)
           : recipientForTransaction(txn);
@@ -1071,6 +1077,7 @@ Deno.serve(async (req) => {
         const amount = Number(txn.amount || 0);
         const duplicate = payrollRows.some((payment: any) =>
           (payment.ledger_txn_id && String(payment.ledger_txn_id) === String(txn.id)) ||
+          (payment.reference && txn.reference && String(payment.reference).trim().toLowerCase() === String(txn.reference).trim().toLowerCase()) ||
           (Boolean(txn.payroll_run_id) &&
             String(payment.date || "").slice(0, 7) === String(date || "").slice(0, 7) &&
             Math.abs(Number(payment.amount || 0) - amount) <= 1.01)
