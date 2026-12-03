@@ -7720,22 +7720,92 @@ async function openSecurePdf(investorId) {
             if (to) list = list.filter(e => (e.date || '') <= to);
             if (status) list = list.filter(e => e.status === status);
             if (q) list = list.filter(e => (e.name + ' ' + (e.reference || '')).toLowerCase().includes(q));
-            list.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-            if (!list.length) {
+
+            // November 2026 alone is displayed as one summary row per employee.
+            // The underlying payroll_payments records remain unchanged.
+            const novemberRows = list.filter(e => String(e.date || '').slice(0, 7) === '2026-11');
+            const otherRows = list.filter(e => String(e.date || '').slice(0, 7) !== '2026-11');
+            const nameKey = value => String(value || '').normalize('NFKD')
+                .replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+            const novemberGroups = new Map();
+            novemberRows.forEach(emp => {
+                const key = nameKey(emp.name) || ('unknown-' + emp.id);
+                if (!novemberGroups.has(key)) novemberGroups.set(key, []);
+                novemberGroups.get(key).push(emp);
+            });
+            const novemberSummaries = Array.from(novemberGroups.entries()).map(([key, rows], index) => ({
+                isNovemberSummary: true,
+                groupKey: 'nov-' + index,
+                name: rows[0].name || 'Unknown employee',
+                amount: rows.reduce((sum, row) => sum + safeNum(row.amount), 0),
+                date: 'November 2026',
+                reference: rows.length + ' transactions',
+                status: Array.from(new Set(rows.map(row => String(row.status || 'paid').toLowerCase()))).length === 1
+                    ? (rows[0].status || 'paid') : 'mixed',
+                transactions: [...rows].sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+            }));
+            const displayRows = [
+                ...otherRows.map(emp => ({ ...emp, isNovemberSummary: false })),
+                ...novemberSummaries
+            ].sort((a, b) => {
+                const ad = a.isNovemberSummary ? '2026-11-30' : (a.date || '');
+                const bd = b.isNovemberSummary ? '2026-11-30' : (b.date || '');
+                return bd.localeCompare(ad);
+            });
+
+            if (!displayRows.length) {
                 body.innerHTML = `<tr><td colspan="6"><div class="empty-row"><i class="fas fa-receipt"></i>No employee payments match your filters.</div></td></tr>`;
                 totalEl.textContent = 'KSh 0';
                 return;
             }
-            body.innerHTML = list.map(emp => `<tr>
-                <td><strong>${escapeHTML(emp.name)}</strong></td>
-                <td>${escapeHTML(emp.date || '-')}</td>
-                <td style="font-family:'JetBrains Mono',monospace; font-size:0.78rem;">${escapeHTML(emp.reference || '-')}</td>
-                <td><span class="status-pill ${escapeHTML(emp.status || 'paid')}">${escapeHTML(emp.status || 'paid')}</span></td>
-                <td class="employee-amount" style="text-align:right;">KSh ${fmt(emp.amount)}</td>
-<td><div class="employee-actions"><button class="employee-edit-btn" onclick="openEmployeeModal('${emp.id}')" title="Edit"><i class="fas fa-edit"></i></button><button class="employee-delete-btn" onclick="deleteEmployee('${emp.id}')" title="Delete"><i class="fas fa-trash"></i></button><button class="print-employee-btn" onclick="printEmployeeReport('${emp.id}')" title="Print"><i class="fas fa-print"></i> Print</button></div></td>            </tr>`).join('');
-            const total = list.reduce((sum, emp) => sum + safeNum(emp.amount), 0);
+            body.innerHTML = displayRows.map(emp => {
+                if (emp.isNovemberSummary) {
+                    const summaryIndex = Number(emp.groupKey.replace('nov-', ''));
+                    return `<tr>
+                        <td><strong>${escapeHTML(emp.name)}</strong></td>
+                        <td>November 2026</td>
+                        <td style="font-family:'JetBrains Mono',monospace; font-size:0.78rem;">${emp.transactions.length} transactions</td>
+                        <td><span class="status-pill ${escapeHTML(emp.status || 'paid')}">${escapeHTML(emp.status || 'paid')}</span></td>
+                        <td class="employee-amount" style="text-align:right;">KSh ${fmt(emp.amount)}</td>
+                        <td><div class="employee-actions"><button class="print-employee-btn" onclick="printNovemberEmployeeSummary('${summaryIndex}')" title="Print November employee total"><i class="fas fa-print"></i> Print</button></div></td>
+                    </tr>`;
+                }
+                return `<tr>
+                    <td><strong>${escapeHTML(emp.name)}</strong></td>
+                    <td>${escapeHTML(emp.date || '-')}</td>
+                    <td style="font-family:'JetBrains Mono',monospace; font-size:0.78rem;">${escapeHTML(emp.reference || '-')}</td>
+                    <td><span class="status-pill ${escapeHTML(emp.status || 'paid')}">${escapeHTML(emp.status || 'paid')}</span></td>
+                    <td class="employee-amount" style="text-align:right;">KSh ${fmt(emp.amount)}</td>
+                    <td><div class="employee-actions"><button class="employee-edit-btn" onclick="openEmployeeModal('${emp.id}')" title="Edit"><i class="fas fa-edit"></i></button><button class="employee-delete-btn" onclick="deleteEmployee('${emp.id}')" title="Delete"><i class="fas fa-trash"></i></button><button class="print-employee-btn" onclick="printEmployeeReport('${emp.id}')" title="Print"><i class="fas fa-print"></i> Print</button></div></td>
+                </tr>`;
+            }).join('');
+            const total = displayRows.reduce((sum, emp) => sum + safeNum(emp.amount), 0);
             totalEl.textContent = 'KSh ' + fmt(total);
+
+            // Keep the November summary's source rows available only for its print action.
+            window._novemberPayrollDisplayGroups = novemberSummaries;
         }
+
+        function printNovemberEmployeeSummary(groupIndex) {
+            const group = (window._novemberPayrollDisplayGroups || [])[Number(groupIndex)];
+            if (!group) return showError('November employee summary not found. Refresh the payroll list and try again.');
+            const rows = group.transactions.map(item => `<tr>
+                <td>${escapeHTML(item.date || '—')}</td>
+                <td>${escapeHTML(item.reference || '—')}</td>
+                <td style="text-align:right;">KSh ${fmt(item.amount)}</td>
+                <td>${escapeHTML(item.status || 'paid')}</td>
+            </tr>`).join('');
+            const reportDate = new Date().toLocaleDateString();
+            doPrint(`<div class="employee-print-report">
+                ${printHeader('November 2026 Employee Payment Summary')}
+                <h3>${escapeHTML(group.name)}</h3>
+                <p>Total for November 2026: <strong>KSh ${fmt(group.amount)}</strong></p>
+                <table class="print-list"><thead><tr><th>Date</th><th>Reference</th><th style="text-align:right;">Amount (KSh)</th><th>Status</th></tr></thead>
+                <tbody>${rows}<tr style="font-weight:800;background:#f0f5fb;"><td colspan="2">TOTAL</td><td style="text-align:right;">KSh ${fmt(group.amount)}</td><td></td></tr></tbody></table>
+                <div class="print-footer"><span>Prepared by STARLINK LLC</span><span>${escapeHTML(reportDate)}</span></div>
+            </div>`);
+        }
+
 
         async function openPaymentsModal() {
             document.getElementById('paymentsModal').classList.add('show');
