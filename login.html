@@ -596,19 +596,18 @@
                 let employmentStatus = null;
 
                 if (destination === "portal") {
-                    // Investors and funders sign in directly with their registered email.
-                    // The phone/email lookup function is for employee identifiers only.
-                    if (loginIdentifier.includes("@")) {
-                        authEmail = loginIdentifier.toLowerCase();
-                    } else {
-                        const lookup = await supabaseClient.functions.invoke("portal-login-lookup", {
-                            body: { identifier: loginIdentifier }
-                        });
-                        if (lookup.error || !lookup.data?.email) {
-                            throw new Error(lookup.data?.error || lookup.error?.message || "Your registered employee phone or email could not be matched.");
-                        }
+                    // Resolve employee usernames/emails to their internal Auth email.
+                    // Investor/funder emails fall back to direct email authentication.
+                    const lookup = await supabaseClient.functions.invoke("portal-login-lookup", {
+                        body: { identifier: loginIdentifier }
+                    });
+                    if (!lookup.error && lookup.data?.email) {
                         authEmail = lookup.data.email;
                         employmentStatus = lookup.data.employment_status || null;
+                    } else if (loginIdentifier.includes("@")) {
+                        authEmail = loginIdentifier.toLowerCase();
+                    } else {
+                        throw new Error(lookup.data?.error || lookup.error?.message || "Your registered employee phone or email could not be matched.");
                     }
                 }
 
