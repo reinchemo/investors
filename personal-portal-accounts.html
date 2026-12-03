@@ -257,7 +257,7 @@
             <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
                 <div>
                     <h3 class="font-bold">Investor Portal Access</h3>
-                    <p class="text-xs text-slate-400 mt-1">Create logins directly from investor records. Investor email and phone are always the source of truth. Inactive investors can still view their own historical records.</p>
+                    <p class="text-xs text-slate-400 mt-1">Create or synchronize logins directly from investor records. Investor email and phone are always the source of truth. Brian’s admin login is preserved. Inactive investors can still view their own historical records.</p>
                 </div>
                 <span class="text-xs text-slate-500">Full Administrator only</span>
             </div>
@@ -937,25 +937,27 @@
                 if (account && account.investor_id) linkedIds[Number(account.investor_id)] = true;
             }
 
-            var missing = investorRecords.filter(function(investor) {
-                return !linkedIds[Number(investor.id)];
-            });
-
             tbody.innerHTML = "";
-            if (!missing.length) {
-                tbody.innerHTML = '<tr><td colspan="4" class="text-sm text-emerald-300 p-4">All listed investor records already have portal access.</td></tr>';
+            if (!investorRecords.length) {
+                tbody.innerHTML = '<tr><td colspan="4" class="text-sm text-slate-400 p-4">No investor records were returned.</td></tr>';
                 return;
             }
 
-            missing.forEach(function(investor) {
+            investorRecords.forEach(function(investor) {
                 var row = document.createElement("tr");
                 var status = String(investor.status || "unknown");
+                var isBrianAdmin = Number(investor.id) === 1;
+                var isLinked = !!linkedIds[Number(investor.id)];
+                var accessLabel = isBrianAdmin ? "Admin login preserved" : (isLinked ? "Linked" : "Not linked");
+                var action = isBrianAdmin
+                    ? '<span class="text-xs text-slate-500">No changes</span>'
+                    : '<button class="btn btn-blue" data-provision-investor="' + Number(investor.id) + '"><i class="fas fa-' + (isLinked ? 'arrows-rotate' : 'user-plus') + ' mr-1"></i> ' + (isLinked ? 'Apply investor details' : 'Create login') + '</button>';
                 row.innerHTML =
                     '<td><div class="font-semibold text-white">' + escapeHtml(investor.name || "Investor") + '</div>' +
                     '<div class="text-xs text-slate-500">' + escapeHtml(investor.investor_number || ("Investor #" + investor.id)) + '</div></td>' +
                     '<td><span class="badge ' + (status.toLowerCase() === "active" ? "badge-active" : "badge-suspended") + '">' + escapeHtml(status) + '</span></td>' +
-                    '<td class="text-xs text-amber-300">Not linked</td>' +
-                    '<td><button class="btn btn-blue" data-provision-investor="' + Number(investor.id) + '"><i class="fas fa-user-plus mr-1"></i> Create login</button></td>';
+                    '<td class="text-xs ' + (isLinked || isBrianAdmin ? 'text-emerald-300' : 'text-amber-300') + '">' + accessLabel + '</td>' +
+                    '<td>' + action + '</td>';
                 tbody.appendChild(row);
             });
 
@@ -965,6 +967,7 @@
                 });
             });
         }
+
 
         async function provisionInvestorLogin(investorId, button) {
             if (!Number.isInteger(investorId) || investorId <= 0) return;
