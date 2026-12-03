@@ -13036,7 +13036,11 @@ function openTxnModal(txn = null) {
                     investorId: r.investor_id, transactionId: r.transaction_id, assetId: r.asset_id,
                     instructions: r.instructions, expectedResult: r.expected_result,
                     notes: r.notes, createdAt: r.created_at, updatedAt: r.updated_at,
-                    updatedBy: r.updated_by
+                    updatedBy: r.updated_by, ticketReference: r.ticket_reference,
+                    customerName: r.customer_name, customerPhone: r.customer_phone,
+                    customerAlternativePhone: r.customer_alternative_phone,
+                    customerAccountId: r.customer_account_id, customerLocation: r.customer_location,
+                    customerComplaint: r.customer_complaint, serviceStatus: r.service_status
                 }));
                 if (tasks.length) {
                     const { data: assignmentData, error: assignmentError } = await supabaseClient.functions.invoke('task-assignment-workflows', {
