@@ -14275,10 +14275,7 @@ async function openTaskModal(taskId = null) {
                     </div>
                     <p class="muted">Requested check-in: <strong>${attendanceTime(r.requested_check_in)}</strong> · Requested check-out: <strong>${attendanceTime(r.requested_check_out)}</strong></p>
                     <p>Reason: ${escapeHTML(r.reason || "—")}</p>
-                    <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
-                        <button class="btn btn-primary" style="padding:.4rem .65rem;font-size:.72rem;min-height:30px;" data-att-correction="approved" data-id="${r.id}"><i class="fas fa-check"></i> Approve correction</button>
-                        <button class="btn btn-ghost" style="padding:.4rem .65rem;font-size:.72rem;min-height:30px;color:#ff9eaa;" data-att-correction="rejected" data-id="${r.id}"><i class="fas fa-times"></i> Reject correction</button>
-                    </div>
+                    <p class="muted">Review this correction in the Finance Approval Centre.</p>
                 </article>`;
             }).join("");
         }
