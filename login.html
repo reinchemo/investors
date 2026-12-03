@@ -550,10 +550,9 @@
             clearMessages();
 
             const loginIdentifier = emailInput.value.trim();
-            const email = loginIdentifier.includes("@") ? loginIdentifier : loginIdentifier.toLowerCase() + "@portal.starlink.invalid";
             const password = passwordInput.value;
 
-            if (!email || !password) {
+            if (!loginIdentifier || !password) {
                 showError("Please enter your username and password.");
                 return;
             }
@@ -593,8 +592,22 @@
                     return null;
                 }
 
+                let authEmail = loginIdentifier.toLowerCase();
+                let employmentStatus = null;
+
+                if (destination === "portal") {
+                    const lookup = await supabaseClient.functions.invoke("portal-login-lookup", {
+                        body: { identifier: loginIdentifier }
+                    });
+                    if (lookup.error || !lookup.data?.email) {
+                        throw new Error(lookup.data?.error || lookup.error?.message || "Your registered email or phone could not be matched.");
+                    }
+                    authEmail = lookup.data.email;
+                    employmentStatus = lookup.data.employment_status || null;
+                }
+
                 let loginResult = await supabaseClient.auth.signInWithPassword({
-                    email: email,
+                    email: authEmail,
                     password: password
                 });
 
@@ -604,7 +617,7 @@
                     const alternativePassword = getKenyanPhonePasswordAlternative(password);
                     if (alternativePassword && alternativePassword !== password) {
                         loginResult = await supabaseClient.auth.signInWithPassword({
-                            email: email,
+                            email: authEmail,
                             password: alternativePassword
                         });
                     }
@@ -644,8 +657,15 @@
                 if (destination === "portal") {
 
                     await checkPersonalPortalAccess(user.id);
+                    if (employmentStatus) {
+                        sessionStorage.setItem("starlink_employment_status", employmentStatus);
+                    } else {
+                        sessionStorage.removeItem("starlink_employment_status");
+                    }
 
-                    showSuccess("Personal portal access verified. Opening your portal...");
+                    showSuccess(employmentStatus === "inactive"
+                        ? "Historical read-only access verified. Opening your records..."
+                        : "Personal portal access verified. Opening your portal...");
 
                     window.location.replace("portal/dashboard.html");
 
