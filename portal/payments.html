@@ -575,12 +575,12 @@
             const content = document.getElementById("paymentContent");
 
             const totalNet = payments.reduce(
-                (sum, item) => sum + Number(item.amount || 0),
+                (sum, item) => sum + (item.counted_in_total === false ? 0 : Number(item.amount || 0)),
                 0
             );
 
             const latestNet = payments.length ?
-                Number(payments[0].net || 0) :
+                Number(payments.find(item => item.counted_in_total !== false)?.net || payments[0].net || 0) :
                 0;
 
             document.getElementById("totalNet").textContent = money(totalNet);
@@ -593,8 +593,7 @@
             <div class="empty-icon">💼</div>
             <h3>No Recorded Payments Yet</h3>
             <p>
-              Your salary payment history will appear here after
-              payroll records have been posted.
+              Your payroll and individually matched Finance salary/advance records will appear here when available.
             </p>
           </div>
         `;
@@ -641,7 +640,7 @@
         </div>
 
         <p style="color:var(--muted);font-size:12px;margin-top:15px">
-          Showing ${payments.length} personal payment record(s).
+          Showing ${payments.length} personal payment record(s). Duplicate ledger mirrors are displayed for reference but excluded from the total.
         </p>
       `;
     }
