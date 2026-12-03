@@ -2346,6 +2346,20 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
         <div class="modal-card wide" style="max-width: 800px;">
             <h3 id="taskModalTitle"><i class="fas fa-plus-circle"></i> New Task</h3>
 
+            <label style="display:flex;align-items:center;gap:10px;margin:8px 0 14px;"><input type="checkbox" id="tskIsCustomerTicket" style="width:17px;height:17px;accent-color:#5fc7bc;"> Create as customer service ticket</label>
+            <div id="tskCustomerTicketFields" style="display:none;border:1px solid rgba(95,199,188,.3);border-radius:12px;padding:14px;margin-bottom:14px;background:rgba(15,26,46,.45);">
+                <strong style="display:block;margin-bottom:10px;color:#7fded1;">CUSTOMER DETAILS</strong>
+                <label>Customer name *</label><input id="tskCustomerName" maxlength="160" placeholder="Customer's full name">
+                <div class="modal-row"><div><label>Primary contact *</label><input id="tskCustomerPhone" maxlength="40" placeholder="07xx xxx xxx"></div><div><label>Alternative contact</label><input id="tskCustomerAltPhone" maxlength="40" placeholder="Optional"></div></div>
+                <div class="modal-row"><div><label>Account ID</label><input id="tskCustomerAccount" maxlength="100" placeholder="Customer account ID"></div><div><label>Service location *</label><input id="tskCustomerLocation" maxlength="250" placeholder="Estate, building, landmark"></div></div>
+                <label>Complaint details *</label><textarea id="tskCustomerComplaint" maxlength="6000" placeholder="Describe the customer's complaint..."></textarea>
+                <label>Customer update channels *</label>
+                <div style="display:flex;gap:18px;flex-wrap:wrap;padding:8px 0;">
+                    <label><input type="checkbox" name="tskCustomerChannel" value="whatsapp" checked> WhatsApp</label>
+                    <label><input type="checkbox" name="tskCustomerChannel" value="sms"> SMS</label>
+                </div>
+                <small style="color:#91a3bd;">Customers receive ticket confirmation and updates when a technician is assigned, dispatched, or changes the job status.</small>
+            </div>
             <label>Title <span style="color:#e8837a;">*</span></label>
             <input type="text" id="tskTitle" placeholder="e.g. Install router at Kimbo site" maxlength="200">
 
@@ -13443,6 +13457,40 @@ async function openTaskModal(taskId = null) {
                 return;
             }
             const wasEditing = !!editingTaskId;
+            if (!wasEditing && document.getElementById('tskIsCustomerTicket')?.checked) {
+                const customerName = document.getElementById('tskCustomerName').value.trim();
+                const customerPhone = document.getElementById('tskCustomerPhone').value.trim();
+                const customerAlternativePhone = document.getElementById('tskCustomerAltPhone').value.trim();
+                const customerAccountId = document.getElementById('tskCustomerAccount').value.trim();
+                const customerLocation = document.getElementById('tskCustomerLocation').value.trim();
+                const complaint = document.getElementById('tskCustomerComplaint').value.trim() || description;
+                const customerChannels = Array.from(document.querySelectorAll('input[name="tskCustomerChannel"]:checked')).map(x => x.value);
+                if (!customerName || !customerPhone || !customerLocation || !complaint || !customerChannels.length) {
+                    err.textContent = '⚠️ Enter customer name, primary contact, location, complaint and at least one customer notification channel.';
+                    err.style.display = 'block'; return;
+                }
+                const { data: ticketResult, error: ticketError } = await supabaseClient.functions.invoke('task-assignment-workflows', {
+                    body: { action: 'create_ticket', title, customer_name: customerName, customer_phone: customerPhone,
+                        customer_alternative_phone: customerAlternativePhone, customer_account_id: customerAccountId,
+                        customer_location: customerLocation, complaint, priority, customer_notification_channels: customerChannels }
+                });
+                if (ticketError || !ticketResult?.success) {
+                    err.textContent = '⚠️ Ticket creation failed: ' + (ticketResult?.error || ticketError?.message || 'Unknown error');
+                    err.style.display = 'block'; return;
+                }
+                if (assigneeStaffIds.length) {
+                    const { data: assignResult, error: assignError } = await supabaseClient.functions.invoke('task-assignment-workflows', {
+                        body: { action: 'assign_task', task_id: ticketResult.task_id, staff_ids: assigneeStaffIds,
+                            assignment_mode: assignmentMode, notification_channel: notificationChannel, notification_channels: notificationChannels }
+                    });
+                    if (assignError || !assignResult?.success) {
+                        err.textContent = 'Ticket ' + ticketResult.ticket_reference + ' created, but technician assignment failed: ' + (assignResult?.error || assignError?.message || 'Unknown error');
+                        err.style.display = 'block'; return;
+                    }
+                }
+                showToast('Customer ticket created: ' + ticketResult.ticket_reference, 'success');
+                await fetchTasksFromCloud(); closeTaskModal(); renderTasks(); return;
+            }
 
             if (wasEditing) {
                 const t = tasks.find(x => x.id === editingTaskId);
