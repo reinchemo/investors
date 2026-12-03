@@ -962,7 +962,7 @@ Deno.serve(async (req) => {
       if (!account.staff_id) return jsonResponse({ success: true, payments: [], lifetime_paid_total: 0, first_paid_date: null });
 
       const [employeeResult, paymentsResult, staffNamesResult, linkedTxnResult, unlinkedTxnResult] = await Promise.all([
-        admin.from("staff").select("id,full_name").eq("id", account.staff_id).maybeSingle(),
+        admin.from("staff").select("id,full_name,status,end_date").eq("id", account.staff_id).maybeSingle(),
         admin.from("payroll_payments").select("id,payroll_run_id,employee_id,employee_name,txn_date,gross_amount,fee,payment_method,reference,ledger_txn_id,status,status_updated_at").eq("status","paid").order("txn_date",{ascending:false}).limit(5000),
         admin.from("staff").select("id,full_name").not("full_name","is",null).is("deleted_at",null),
         admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id,payroll_run_id").eq("staff_id",account.staff_id).in("status",["posted","draft"]).is("deleted_at",null).or("category.ilike.%salar%,category.ilike.%casual%").order("date",{ascending:false}).limit(2000),
@@ -988,7 +988,10 @@ Deno.serve(async (req) => {
         String(payment.employee_id || "") === String(account.staff_id) ||
         (nameMatchIsUnique && employeeKey && nameKey(payment.employee_name) === employeeKey);
 
-      const payrollRows = (paymentsResult.data || []).filter(matchesEmployee).map((item: any) => ({
+      const employmentEndDate = employee.end_date ? String(employee.end_date) : null;
+      const payrollRows = (paymentsResult.data || []).filter(matchesEmployee).filter((item: any) =>
+        !employmentEndDate || String(item.txn_date || "") <= employmentEndDate
+      ).map((item: any) => ({
         id: item.id, ledger_txn_id: item.ledger_txn_id || null, date: item.txn_date,
         description: "Verified payroll payment" + (item.payroll_run_id ? " · Payroll run " + item.payroll_run_id : ""),
         amount: Number(item.gross_amount || 0), net: Number(item.gross_amount || 0),
