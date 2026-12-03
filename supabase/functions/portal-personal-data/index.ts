@@ -1005,9 +1005,9 @@ Deno.serve(async (req) => {
       const recipientForTransaction = (txn: any) => {
         const description = String(txn.description || "").trim();
         if (/sim.?card|manual recharge|recharge alert|router|internet plan/i.test(description)) return null;
-        const normalizedDescription = nameKey(description);
-        const normalizedEmployee = nameKey(employee.full_name);
-        if (normalizedEmployee && normalizedDescription.startsWith(normalizedEmployee + " ")) return employee;
+        const normalizedDescription = description.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+        const normalizedEmployee = String(employee.full_name || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+        if (normalizedEmployee && normalizedDescription.startsWith(normalizedEmployee)) return employee;
         const segments = description.split(/[.,]\s*/).map((part: string) => part.trim()).filter(Boolean);
         const tail = segments.length ? segments[segments.length - 1] : description;
         const targetText = tail.replace(/^paid to\s+/i, "").trim();
