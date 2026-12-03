@@ -539,66 +539,107 @@ Deno.serve(async (req) => {
 
     if (action === "payslips") {
       if (!account.staff_id) {
-        return jsonResponse({
-          success: true,
-          payslips: [],
-          message: "This account has no employee classification.",
-        });
+        return jsonResponse({ success: true, payslips: [], message: "This account has no employee classification." });
       }
 
-      // Only payroll runs that have actually been posted are visible.
-      const { data: runs, error: runsError } = await admin
-        .from("payroll_runs")
-        .select("id, period, run_date, status, posted_at")
-        .not("posted_at", "is", null)
-        .is("cancelled_at", null)
-        .order("run_date", { ascending: false });
+      const [employeeResult, runsResult, paymentsResult, staffNamesResult] = await Promise.all([
+        admin.from("staff").select("id,full_name,employee_number").eq("id", account.staff_id).maybeSingle(),
+        admin.from("payroll_runs").select("id,period,run_date,status,posted_at").not("posted_at","is",null).is("cancelled_at",null).order("run_date",{ascending:false}),
+        admin.from("payroll_payments").select("id,payroll_run_id,employee_id,employee_name,txn_date,gross_amount,fee,payment_method,reference,status,status_updated_at").order("txn_date",{ascending:false}).limit(1000),
+        admin.from("staff").select("id,full_name").not("full_name","is",null)
+      ]);
 
-      if (runsError) {
-        console.error("Payroll runs:", runsError);
-        return jsonResponse({ error: "Unable to load payslips." }, 500);
+      if (employeeResult.error || runsResult.error || paymentsResult.error || staffNamesResult.error) {
+        console.error("Personal payslip source records:", employeeResult.error, runsResult.error, paymentsResult.error, staffNamesResult.error);
+        return jsonResponse({ error: "Unable to load your payroll and payment history." }, 500);
       }
 
-      const { data: employee, error: employeeError } = await admin
-        .from("staff")
-        .select("full_name, employee_number")
-        .eq("id", account.staff_id)
-        .maybeSingle();
+      const employee = employeeResult.data;
+      if (!employee) return jsonResponse({ success: true, payslips: [] });
 
-      if (employeeError) {
-        console.error("Payslip employee lookup:", employeeError);
-        return jsonResponse({ error: "Unable to load employee details for your payslips." }, 500);
+      const nameKey = (value: unknown) => String(value || "")
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .sort()
+        .join(" ");
+      const employeeKey = nameKey(employee.full_name);
+      const sameNameStaff = (staffNamesResult.data || []).filter((row: any) => nameKey(row.full_name) === employeeKey);
+      const nameMatchIsUnique = sameNameStaff.length === 1 && Number(sameNameStaff[0].id) === Number(account.staff_id);
+      const matchesEmployee = (payment: any) =>
+        String(payment.employee_id || "") === String(account.staff_id) ||
+        (nameMatchIsUnique && employeeKey && nameKey(payment.employee_name) === employeeKey);
+
+      const runs = runsResult.data || [];
+      const runIds = runs.map((run: any) => run.id);
+      const runMap = new Map(runs.map((run: any) => [String(run.id), run]));
+      let items: any[] = [];
+
+      if (runIds.length) {
+        const { data, error } = await admin.from("payroll_items")
+          .select("id,run_id,gross,deductions,net,notes,created_at,basic_pay,overtime_pay,allowances,other_deductions,employee_nssf,employee_shif,employee_housing_levy,paye,paid_days,salary_snapshot")
+          .eq("staff_id", account.staff_id)
+          .in("run_id", runIds)
+          .order("created_at", { ascending: false });
+        if (error) {
+          console.error("Posted payroll items:", error);
+          return jsonResponse({ error: "Unable to load your posted payroll items." }, 500);
+        }
+        items = data || [];
       }
 
-      const runIds = (runs || []).map((run) => run.id);
-
-      if (runIds.length === 0) {
-        return jsonResponse({ success: true, payslips: [] });
-      }
-
-      const { data: items, error: itemsError } = await admin
-        .from("payroll_items")
-        .select("id, run_id, gross, deductions, net, notes, created_at, basic_pay, overtime_pay, allowances, other_deductions, employee_nssf, employee_shif, employee_housing_levy, paye, paid_days, salary_snapshot")
-        .eq("staff_id", account.staff_id)
-        .in("run_id", runIds)
-        .order("created_at", { ascending: false });
-
-      if (itemsError) {
-        console.error("Payroll items:", itemsError);
-        return jsonResponse({ error: "Unable to load payslips." }, 500);
-      }
-
-      const runMap = new Map(
-        (runs || []).map((run) => [String(run.id), run])
+      const personalPayments = (paymentsResult.data || []).filter((payment: any) =>
+        matchesEmployee(payment) &&
+        (String(payment.status).toLowerCase() === "paid" || runMap.has(String(payment.payroll_run_id)))
       );
 
-      const payslips = (items || []).map((item) => {
-        const run = runMap.get(String(item.run_id));
-
+      const payslips: any[] = personalPayments.map((payment: any) => {
+        const run: any = runMap.get(String(payment.payroll_run_id));
+        const amount = Number(payment.gross_amount || 0);
         return {
+          id: payment.id,
+          employee_name: employee.full_name,
+          employee_number: employee.employee_number,
+          period: run?.period || (payment.txn_date ? String(payment.txn_date).slice(0, 7) : "Historical payment"),
+          run_date: payment.txn_date || run?.run_date || null,
+          posted_at: payment.status_updated_at || run?.posted_at || null,
+          gross: amount,
+          deductions: 0,
+          net: amount,
+          basic_pay: amount,
+          overtime_pay: 0,
+          allowances: 0,
+          other_deductions: 0,
+          employee_nssf: 0,
+          employee_shif: 0,
+          employee_housing_levy: 0,
+          paye: 0,
+          paid_days: null,
+          salary_snapshot: null,
+          notes: payment.reference ? "Payment reference: " + payment.reference : null,
+          payment_reference: payment.reference || null,
+          payment_method: payment.payment_method || null,
+          payment_status: String(payment.status).toLowerCase() === "paid" ? "PAID" : "AWAITING PAYMENT",
+          status: String(payment.status).toLowerCase(),
+          source: "payroll_payments"
+        };
+      });
+
+      for (const item of items) {
+        const run: any = runMap.get(String(item.run_id));
+        const linkedPayment = personalPayments.find((payment: any) =>
+          String(payment.payroll_run_id || "") === String(item.run_id) &&
+          String(payment.employee_id || "") === String(account.staff_id)
+        );
+        if (linkedPayment) continue;
+        payslips.push({
           id: item.id,
-          employee_name: employee?.full_name || null,
-          employee_number: employee?.employee_number || null,
+          employee_name: employee.full_name,
+          employee_number: employee.employee_number,
           period: run?.period || "Payroll period",
           run_date: run?.run_date || null,
           posted_at: run?.posted_at || null,
@@ -616,9 +657,13 @@ Deno.serve(async (req) => {
           paid_days: item.paid_days,
           salary_snapshot: item.salary_snapshot,
           notes: item.notes || null,
-        };
-      });
+          payment_status: "AWAITING PAYMENT",
+          status: "posted",
+          source: "payroll_items"
+        });
+      }
 
+      payslips.sort((a, b) => String(b.run_date || b.period || "").localeCompare(String(a.run_date || a.period || "")));
       return jsonResponse({ success: true, payslips });
     }
 
@@ -915,35 +960,58 @@ Deno.serve(async (req) => {
       if (!account.staff_id) {
         return jsonResponse({ success: true, payments: [], legacy_history_not_linked: false, message: "This account has no employee classification." });
       }
-      const { data, error } = await admin
-        .from("transactions")
-        .select("id, date, description, amount, fee, method, reference, status, payroll_run_id, reversal_of, reversed_at")
-        .eq("staff_id", account.staff_id)
-        .is("deleted_at", null)
-        .in("status", ["approved", "posted"])
-        .is("reversed_at", null)
-        .is("reversal_of", null)
-        .order("date", { ascending: false });
-      if (error) {
-        console.error("Personal payment history:", error);
-        return jsonResponse({ error: "Unable to load your payment history." }, 500);
+
+      const [employeeResult, paymentsResult, staffNamesResult] = await Promise.all([
+        admin.from("staff").select("id,full_name").eq("id", account.staff_id).maybeSingle(),
+        admin.from("payroll_payments").select("id,payroll_run_id,employee_id,employee_name,txn_date,gross_amount,fee,payment_method,reference,status,status_updated_at").eq("status","paid").order("txn_date",{ascending:false}).limit(1000),
+        admin.from("staff").select("id,full_name").not("full_name","is",null)
+      ]);
+
+      if (employeeResult.error || paymentsResult.error || staffNamesResult.error) {
+        console.error("Personal payment history:", employeeResult.error, paymentsResult.error, staffNamesResult.error);
+        return jsonResponse({ error: "Unable to load your verified salary payment history." }, 500);
       }
-      const payments = (data || []).map((item) => ({
+
+      const employee = employeeResult.data;
+      if (!employee) return jsonResponse({ success: true, payments: [] });
+
+      const nameKey = (value: unknown) => String(value || "")
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .sort()
+        .join(" ");
+      const employeeKey = nameKey(employee.full_name);
+      const sameNameStaff = (staffNamesResult.data || []).filter((row: any) => nameKey(row.full_name) === employeeKey);
+      const nameMatchIsUnique = sameNameStaff.length === 1 && Number(sameNameStaff[0].id) === Number(account.staff_id);
+      const personalRows = (paymentsResult.data || []).filter((payment: any) =>
+        String(payment.employee_id || "") === String(account.staff_id) ||
+        (nameMatchIsUnique && employeeKey && nameKey(payment.employee_name) === employeeKey)
+      );
+
+      const payments = personalRows.map((item: any) => ({
         id: item.id,
-        date: item.date,
-        description: item.description || "Payroll payment",
-        amount: Number(item.amount || 0),
+        date: item.txn_date,
+        description: "Salary payment" + (item.payroll_run_id ? " · Payroll run " + item.payroll_run_id : ""),
+        amount: Number(item.gross_amount || 0),
+        net: Number(item.gross_amount || 0),
         fee: Number(item.fee || 0),
-        method: item.method || null,
+        method: item.payment_method || null,
         reference: item.reference || null,
-        status: item.status,
-        source: "staff_linked_finance_ledger"
+        status: "Paid",
+        source: "verified_payroll_payment",
+        payment_status: "paid"
       }));
+
       return jsonResponse({
         success: true,
         payments,
-        legacy_history_not_linked: true,
-        message: "Only payments linked directly to your employee record are shown. Older name-only records are not displayed because they cannot be safely matched to an employee."
+        legacy_history_not_linked: false,
+        message: "Historical and current salary payments marked paid in the payroll register are shown here."
       });
     }
 
