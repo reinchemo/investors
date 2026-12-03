@@ -997,6 +997,30 @@ Deno.serve(async (req) => {
         payment_status: "paid", counted_in_total: true
       }));
 
+      // One-time, employee-scoped November 2026 payroll display correction.
+      // The original payment and ledger rows remain untouched; the portal
+      // presents the KSh 1,400 clarification as a separate payroll adjustment.
+      if (Number(account.staff_id) === 7 && employeeKey === nameKey("KEITH KIPCOECH")) {
+        const novemberRows = payrollRows.filter((item: any) => String(item.date || "").slice(0, 7) === "2026-11");
+        const novemberPaid = novemberRows.reduce((sum: number, item: any) => sum + Number(item.amount || 0), 0);
+        if (Math.abs(novemberPaid - 16400) < 0.01) {
+          payrollRows.push({
+            id: "payroll-correction-keith-2026-11",
+            date: "2026-11-30",
+            description: "November payroll correction — KSh 1,400 confusion adjustment",
+            amount: -1400,
+            net: -1400,
+            fee: 0,
+            method: null,
+            reference: "PAYROLL-CORRECTION-2026-11",
+            status: "Payroll correction",
+            source: "payroll_correction",
+            payment_status: "adjustment",
+            counted_in_total: true
+          });
+        }
+      }
+
       // Match legacy Finance descriptions only when the recipient is explicit:
       // the final sentence/segment begins with a unique staff first name, or
       // the description begins with the employee's full name.
