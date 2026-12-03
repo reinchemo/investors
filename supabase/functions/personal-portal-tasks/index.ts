@@ -89,7 +89,7 @@ Deno.serve(async (req) => {
     if (action === "list_tasks") {
       const { data: tasks, error: tasksError } = await admin
         .from("tasks")
-        .select("id, title, description, priority, status, progress_pct, start_date, deadline, instructions, expected_result, notes, created_at, updated_at")
+        .select("id, title, description, priority, status, progress_pct, start_date, deadline, instructions, expected_result, notes, created_at, updated_at, ticket_reference, customer_name, customer_phone, customer_alternative_phone, customer_account_id, customer_location, customer_complaint, service_status")
         .eq("assignee_staff_id", staffId)
         .is("deleted_at", null)
         .order("created_at", { ascending: false })
