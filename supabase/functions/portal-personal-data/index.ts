@@ -1147,7 +1147,9 @@ Deno.serve(async (req) => {
           counted_in_total: false
         }];
       });
-      const payments = [...payrollRows, ...financeRows].sort((a: any, b: any) => String(b.date || "").localeCompare(String(a.date || "")));
+      // Employee salary history shows verified paid payroll records only.
+      // Finance ledger entries are deliberately excluded from this personal payment list.
+      const payments = payrollRows.sort((a: any, b: any) => String(b.date || "").localeCompare(String(a.date || "")));
       const lifetimePaidTotal = payments.reduce((sum: number, item: any) =>
         sum + (item.counted_in_total === false ? 0 : Number(item.amount || 0)), 0);
       const paidDates = payments.filter((item: any) => item.counted_in_total !== false && item.date).map((item: any) => String(item.date)).sort();
@@ -1157,11 +1159,11 @@ Deno.serve(async (req) => {
         lifetime_paid_total: Math.round(lifetimePaidTotal * 100) / 100,
         first_paid_date: paidDates[0] || null,
         reconciliation: {
-          payroll_records: payrollRows.length, finance_entries: financeRows.length,
-          additional_finance_entries: financeRows.filter((item: any) => item.counted_in_total !== false).length,
+          payroll_records: payrollRows.length, finance_entries: 0,
+          additional_finance_entries: 0,
           linked_ledger_duplicates: linkedLedgerDuplicates
         },
-        message: "Verified payroll payments and individually attributable posted salary entries from Finance are shown. Duplicate Finance ledger mirrors are omitted from the personal history and excluded from the lifetime total."
+        message: "Only verified paid payroll records are shown. Finance ledger entries are excluded from personal salary payment history."
       });
     }
 
