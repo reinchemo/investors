@@ -620,7 +620,7 @@
                   <td>
                     <strong>${escapeHtml(item.description || "Employee payment")}</strong>
                     <div style="color:var(--muted);font-size:12px;margin-top:5px">
-                      Reference: ${escapeHtml(item.reference || item.id || "—")}
+                      ${item.detail ? "Details: " + escapeHtml(item.detail) + "<br>" : ""}Reference: ${escapeHtml(item.reference || item.id || "—")}
                     </div>
                   </td>
 
