@@ -384,6 +384,79 @@ Deno.serve(async (req: Request) => {
       return reply({ success: true, task: data });
     }
 
+
+    if (action === "ticket_lifecycle") {
+      if (!(await managementPermission("edit"))) return reply({ error: "Tasks edit permission required." }, 403);
+      if (!taskId) return reply({ error: "Ticket reference required." }, 400);
+      const lifecycle = String(body.lifecycle || "");
+      if (!["escalated", "resolved", "closed"].includes(lifecycle)) return reply({ error: "Invalid ticket lifecycle action." }, 400);
+      const { data: ticket, error: ticketError } = await admin.from("tasks")
+        .select("id,ticket_reference,customer_name,customer_phone,customer_location,customer_notification_channels,ticket_resolved_at,ticket_closed_at")
+        .eq("id", taskId).is("deleted_at", null).maybeSingle();
+      if (ticketError || !ticket || !ticket.ticket_reference) return reply({ error: "Customer ticket not found." }, 404);
+      if (lifecycle === "closed" && !ticket.ticket_resolved_at) return reply({ error: "Resolve the ticket before closing it." }, 409);
+      if (lifecycle === "resolved" && ticket.ticket_closed_at) return reply({ error: "A closed ticket cannot be resolved again." }, 409);
+      const now = new Date().toISOString();
+      const patch: Record<string, unknown> = { updated_at: now, updated_by: user.email || user.id };
+      if (lifecycle === "escalated") patch.ticket_escalated_at = now;
+      if (lifecycle === "resolved") { patch.ticket_resolved_at = now; patch.service_status = "finished"; }
+      if (lifecycle === "closed") patch.ticket_closed_at = now;
+      const { data: updated, error: updateError } = await admin.from("tasks").update(patch)
+        .eq("id", taskId).is("deleted_at", null).select("id,ticket_reference,ticket_resolved_at,ticket_closed_at,ticket_escalated_at,service_status").single();
+      if (updateError) throw updateError;
+      const labels: Record<string,string> = {
+        escalated: "Your ticket has been escalated to STARLINK management for priority attention.",
+        resolved: "Our team has marked your service issue as resolved. Please contact STARLINK if the issue persists.",
+        closed: "Your STARLINK service ticket has been closed. Thank you for choosing us."
+      };
+      const message = `STARLINK ticket ${ticket.ticket_reference}: ${labels[lifecycle]}`;
+      await queueCustomerUpdate(ticket, `ticket_${lifecycle}`, message, { lifecycle, ticket_reference: ticket.ticket_reference });
+      await admin.from("task_comments").insert({
+        task_id: taskId, author: user.email || "Management",
+        body: `Customer ticket ${lifecycle}.`, kind: `ticket_${lifecycle}`
+      });
+      return reply({ success: true, ticket: updated });
+    }
+
+    if (action === "record_ticket_feedback") {
+      if (!(await managementPermission("edit"))) return reply({ error: "Tasks edit permission required." }, 403);
+      if (!taskId) return reply({ error: "Ticket reference required." }, 400);
+      const rating = Number(body.rating);
+      const comments = String(body.comments || "").trim();
+      if (!Number.isInteger(rating) || rating < 1 || rating > 5) return reply({ error: "Customer rating must be from 1 to 5." }, 400);
+      if (comments.length > 3000) return reply({ error: "Feedback comments are too long." }, 400);
+      const { data: ticket, error: ticketError } = await admin.from("tasks")
+        .select("id,ticket_reference,customer_name,ticket_closed_at")
+        .eq("id", taskId).is("deleted_at", null).maybeSingle();
+      if (ticketError || !ticket || !ticket.ticket_reference) return reply({ error: "Customer ticket not found." }, 404);
+      const { data: feedback, error } = await admin.from("ticket_feedback").upsert({
+        task_id: taskId, customer_name: ticket.customer_name,
+        rating, comments: comments || null, submitted_at: new Date().toISOString()
+      }, { onConflict: "task_id" }).select("*").single();
+      if (error) throw error;
+      await admin.from("ticket_communication_history").insert({
+        task_id: taskId, event_type: "feedback_recorded",
+        message: `Customer feedback recorded: ${rating}/5.${comments ? " " + comments : ""}`,
+        actor_user_id: user.id, metadata: { rating }
+      });
+      return reply({ success: true, feedback });
+    }
+
+    if (action === "get_ticket_history") {
+      if (!(await managementPermission("view"))) return reply({ error: "Tasks view permission required." }, 403);
+      if (!taskId) return reply({ error: "Ticket reference required." }, 400);
+      const { data: ticket, error: ticketError } = await admin.from("tasks")
+        .select("id,ticket_reference").eq("id", taskId).is("deleted_at", null).maybeSingle();
+      if (ticketError || !ticket || !ticket.ticket_reference) return reply({ error: "Customer ticket not found." }, 404);
+      const [{ data: history, error: historyError }, { data: feedback, error: feedbackError }] = await Promise.all([
+        admin.from("ticket_communication_history").select("id,event_type,message,recipient_contact,channel,metadata,created_at").eq("task_id", taskId).order("created_at", { ascending: false }).limit(100),
+        admin.from("ticket_feedback").select("rating,comments,submitted_at").eq("task_id", taskId).maybeSingle()
+      ]);
+      if (historyError) throw historyError;
+      if (feedbackError) throw feedbackError;
+      return reply({ success: true, history: history || [], feedback: feedback || null });
+    }
+
     return reply({ error: "Unsupported action." }, 400);
   } catch (error) {
     console.error("Task assignment workflow error", error);
