@@ -10509,8 +10509,8 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
             window._starlinkPayrollPreview = null;
             button.disabled = true;
             try {
-                const refreshed = await loadPayrollFromCloud();
-                if (!refreshed) throw new Error('Could not refresh payroll runs and historical payment records. Retry before preparing payroll.');
+                const [staffRefreshed, payrollRefreshed] = await Promise.all([loadStaffFromCloud(), loadPayrollFromCloud()]);
+                if (!staffRefreshed || !payrollRefreshed) throw new Error('Could not refresh employee records and historical payment records. Retry before preparing payroll.');
                 const { data, error } = await supabaseClient.rpc('payroll_month_preview_v2', { p_period: period });
                 if (error) throw error;
                 const rows = Array.isArray(data) ? data : (data ? [data] : []);
@@ -10529,7 +10529,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                     return `<tr>
                         <td>${escapeHTML(r.employee_name || 'Unknown')}<div style="font-size:0.68rem;color:#829bb5;">${escapeHTML(r.employee_number || '')}</div></td>
                         <td style="text-align:right;">${ready || paidRecord ? fmt(r.paid_days) : '—'}</td>
-                        <td style="text-align:right;">${ready ? 'KSh ' + fmt(r.calculated_basic_pay) : (paidRecord ? 'Already paid' : '—')}</td>
+                        <td style="text-align:right;">${ready ? 'KSh ' + fmt(r.calculated_basic_pay) : (paidRecord ? 'KSh ' + fmt(paidRecord.gross_amount) + ' paid' : '—')}</td>
                         <td style="color:${ready || paidRecord ? '#7fded1' : '#e8b879'};">${escapeHTML(rowStatus)}</td>
                     </tr>`;
                 }).join('');
