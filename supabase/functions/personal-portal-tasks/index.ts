@@ -87,17 +87,29 @@ Deno.serve(async (req) => {
 
     // EMPLOYEE: LIST ONLY THE SIGNED-IN EMPLOYEE'S TASKS
     if (action === "list_tasks") {
-      const { data: tasks, error: tasksError } = await admin
+      const { data: assignmentRows, error: assignmentError } = await admin
+        .from("task_assignments").select("task_id").eq("staff_id", staffId);
+      if (assignmentError) throw assignmentError;
+      const taskIds = [...new Set((assignmentRows || []).map((row: any) => String(row.task_id)))];
+      const { data: primaryTasks, error: tasksError } = await admin
         .from("tasks")
         .select("id, title, description, priority, status, progress_pct, start_date, deadline, instructions, expected_result, notes, created_at, updated_at, ticket_reference, customer_name, customer_phone, customer_alternative_phone, customer_account_id, customer_location, customer_complaint, service_status")
-        .eq("assignee_staff_id", staffId)
-        .is("deleted_at", null)
-        .order("created_at", { ascending: false })
-        .limit(300);
-
+        .eq("assignee_staff_id", staffId).is("deleted_at", null)
+        .order("created_at", { ascending: false }).limit(300);
       if (tasksError) throw tasksError;
-
-      return response({ success: true, tasks: tasks || [] });
+      let assignedTasks = primaryTasks || [];
+      if (taskIds.length) {
+        const { data: additionalTasks, error: additionalError } = await admin
+          .from("tasks")
+          .select("id, title, description, priority, status, progress_pct, start_date, deadline, instructions, expected_result, notes, created_at, updated_at, ticket_reference, customer_name, customer_phone, customer_alternative_phone, customer_account_id, customer_location, customer_complaint, service_status")
+          .in("id", taskIds).is("deleted_at", null)
+          .order("created_at", { ascending: false }).limit(300);
+        if (additionalError) throw additionalError;
+        const byId = new Map<string, any>();
+        for (const task of [...assignedTasks, ...(additionalTasks || [])]) byId.set(String(task.id), task);
+        assignedTasks = [...byId.values()].sort((a: any, b: any) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+      }
+      return response({ success: true, tasks: assignedTasks });
     }
 
     // All task actions require a task ID and ownership verification.
