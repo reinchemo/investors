@@ -411,36 +411,7 @@
                 </div>
             </section>
 
-            <section class="card">
-                <h2>Change Password</h2>
-                <p class="card-description">
-                    Choose a strong password that you do not use on other websites.
-                </p>
 
-                <form id="passwordForm">
-
-                    <div class="form-group">
-                        <label for="newPassword">New Password</label>
-                        <input type="password" id="newPassword" minlength="10" autocomplete="new-password" placeholder="Enter your new password" required>
-                        <div class="password-hint">
-                            Use at least 10 characters, including uppercase, lowercase, a number and a special character.
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="confirmPassword">Confirm New Password</label>
-                        <input type="password" id="confirmPassword" minlength="10" autocomplete="new-password" placeholder="Re-enter your new password" required>
-                    </div>
-
-                    <button type="submit" class="btn btn-primary" id="changePasswordBtn">
-            Update Password
-          </button>
-                </form>
-
-                <div class="security-note">
-                    <strong>Security reminder:</strong> Never share your password, verification codes or login credentials with another person.
-                </div>
-            </section>
 
         </div>
 
@@ -600,83 +571,6 @@
         `;
             }
         }
-
-        function validPassword(password) {
-            const hasUppercase = /[A-Z]/.test(password);
-            const hasLowercase = /[a-z]/.test(password);
-            const hasNumber = /[0-9]/.test(password);
-            const hasSpecial = /[^A-Za-z0-9]/.test(password);
-
-            return (
-                password.length >= 10 &&
-                hasUppercase &&
-                hasLowercase &&
-                hasNumber &&
-                hasSpecial
-            );
-        }
-
-        document.getElementById("passwordForm").addEventListener(
-            "submit",
-            async event => {
-                event.preventDefault();
-                clearMessage();
-
-                const newPassword = document.getElementById("newPassword").value;
-                const confirmPassword = document.getElementById("confirmPassword").value;
-                const button = document.getElementById("changePasswordBtn");
-
-                if (!validPassword(newPassword)) {
-                    showMessage(
-                        "Use at least 10 characters, including uppercase, lowercase, a number and a special character.",
-                        "error"
-                    );
-                    return;
-                }
-
-                if (newPassword !== confirmPassword) {
-                    showMessage("The passwords do not match.", "error");
-                    return;
-                }
-
-                if (!currentSession) {
-                    currentSession = await requireSession();
-                    if (!currentSession) return;
-                }
-
-                button.disabled = true;
-                button.textContent = "Updating Password...";
-
-                try {
-                    const {
-                        error
-                    } = await supabaseClient.auth.updateUser({
-                        password: newPassword
-                    });
-
-                    if (error) throw error;
-
-                    document.getElementById("passwordForm").reset();
-
-                    showMessage(
-                        "Your password has been updated successfully.",
-                        "success"
-                    );
-
-                } catch (error) {
-                    console.error("Password update error:", error);
-
-                    showMessage(
-                        error.message || "Unable to update your password. Please try again.",
-                        "error"
-                    );
-
-                } finally {
-                    button.disabled = false;
-                    button.textContent = "Update Password";
-                }
-            }
-        );
 
         document.getElementById("refreshBtn").addEventListener(
             "click",
