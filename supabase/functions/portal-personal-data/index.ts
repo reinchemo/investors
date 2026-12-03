@@ -164,17 +164,17 @@ Deno.serve(async (req) => {
           .select("id, date, check_in, check_out, notes")
           .eq("staff_id", account.staff_id)
           .order("date", { ascending: false })
-          .limit(10),
+          .limit(500),
         admin.from("task_assignments")
           .select("id,assignment_state,progress_pct,assigned_at,tasks(id,title,priority,status,progress_pct,deadline,assignment_mode,service_status)")
           .eq("staff_id", account.staff_id)
           .order("assigned_at", { ascending: false })
-          .limit(20),
+          .limit(500),
         admin.from("leave_requests")
           .select("id, leave_type, start_date, end_date, days, status")
           .eq("staff_id", account.staff_id)
           .order("created_at", { ascending: false })
-          .limit(15),
+          .limit(500),
       ]);
 
       if (staffResult.error || attendanceResult.error || tasksResult.error || leaveResult.error) {
