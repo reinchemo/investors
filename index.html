@@ -7726,7 +7726,7 @@ async function openSecurePdf(investorId) {
             const novemberRows = list.filter(e => String(e.date || '').slice(0, 7) === '2026-11');
             const otherRows = list.filter(e => String(e.date || '').slice(0, 7) !== '2026-11');
             const nameKey = value => String(value || '').normalize('NFKD')
-                .replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+                .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
             const novemberGroups = new Map();
             novemberRows.forEach(emp => {
                 const key = nameKey(emp.name) || ('unknown-' + emp.id);
