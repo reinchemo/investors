@@ -7083,182 +7083,170 @@ async function openSecurePdf(investorId) {
             return balances;
         }
 
-                          async function openCapTable() {
+        let capTableLiveTimer = null;
+        let capTableLiveMode = true;
+        let capTableRenderInFlight = false;
+
+        function capTableLocalDateTime(date = new Date()) {
+            const pad = n => String(n).padStart(2, '0');
+            return {
+                date: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
+                time: `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+            };
+        }
+
+        async function openCapTable() {
             const modal = document.getElementById('capTableModal');
             modal.classList.add('show');
-            
-            const now = new Date();
-            const dateStr = now.toISOString().split('T')[0];
-            const timeStr = now.toTimeString().split(' ')[0];
-            
-            document.getElementById('capTableDate').value = dateStr;
-            
-            if (!document.getElementById('capTableTime')) {
-                const timeInput = document.createElement('input');
+
+            const dateInput = document.getElementById('capTableDate');
+            let timeInput = document.getElementById('capTableTime');
+            if (!timeInput) {
+                timeInput = document.createElement('input');
                 timeInput.type = 'time';
                 timeInput.id = 'capTableTime';
-                timeInput.value = timeStr;
+                timeInput.step = '1';
+                timeInput.title = 'Select exact hour, minute and second';
                 timeInput.style.marginLeft = '0.5rem';
                 timeInput.style.padding = '0.55rem';
                 timeInput.style.borderRadius = '10px';
                 timeInput.style.background = 'rgba(255,255,255,0.04)';
                 timeInput.style.color = '#f2f0eb';
                 timeInput.style.border = '1px solid rgba(120,200,220,0.2)';
-                document.getElementById('capTableDate').parentNode.appendChild(timeInput);
-            } else {
-                document.getElementById('capTableTime').value = timeStr;
+                dateInput.parentNode.appendChild(timeInput);
+            }
+            timeInput.step = '1';
+
+            const now = capTableLocalDateTime();
+            dateInput.value = now.date;
+            timeInput.value = now.time;
+            capTableLiveMode = true;
+
+            // Bind once; changing the date/time switches to a fixed historical instant.
+            if (!dateInput.dataset.capTableBound) {
+                dateInput.addEventListener('change', () => {
+                    capTableLiveMode = false;
+                    renderCapTable();
+                });
+                timeInput.addEventListener('change', () => {
+                    capTableLiveMode = false;
+                    renderCapTable();
+                });
+                dateInput.dataset.capTableBound = '1';
             }
 
-            // Make it update automatically when the date or time changes
-            document.getElementById('capTableDate').addEventListener('change', renderCapTable);
-            if (document.getElementById('capTableTime')) {
-                document.getElementById('capTableTime').addEventListener('change', renderCapTable);
-            }
+            if (capTableLiveTimer) clearInterval(capTableLiveTimer);
+            capTableLiveTimer = setInterval(() => {
+                if (!modal.classList.contains('show') || !capTableLiveMode) return;
+                const current = capTableLocalDateTime();
+                dateInput.value = current.date;
+                timeInput.value = current.time;
+                renderCapTable();
+            }, 1000);
 
             await renderCapTable();
         }
 
         function closeCapTable() {
             document.getElementById('capTableModal').classList.remove('show');
+            if (capTableLiveTimer) {
+                clearInterval(capTableLiveTimer);
+                capTableLiveTimer = null;
+            }
         }
-    
-   async function renderCapTable() {
-    const dateInput = document.getElementById('capTableDate');
-    const rawValue = dateInput.value; 
-    
-    // Check the literal text shown in the input box for Jan/Feb
-    const isEarlyMonth = rawValue.includes('/02/') || rawValue.includes('/01/') || rawValue.includes('-02-') || rawValue.includes('-01-');
 
-    if (isEarlyMonth || !rawValue) {
-        document.getElementById('capTableSummary').innerHTML = ''; 
-        document.getElementById('capTableBody').innerHTML = `
-            <tr><td colspan="6"><div class="empty-row"><i class="fas fa-calendar-times"></i>No records found for this month.</div></td></tr>`;
-        const reconcileEl = document.getElementById('capTableReconcile');
-        const reconcileTxt = document.getElementById('capTableReconcileText');
-        reconcileEl.classList.add('warning');
-        reconcileTxt.textContent = 'No equity recorded for this timestamp — cap table is empty.';
-        return;
-    }
+        async function renderCapTable() {
+            if (capTableRenderInFlight) return;
+            const dateInput = document.getElementById('capTableDate');
+            const timeInput = document.getElementById('capTableTime');
+            const dateVal = dateInput.value || capTableLocalDateTime().date;
+            const timeVal = timeInput && timeInput.value ? timeInput.value : '23:59:59';
+            const asOfTimestamp = `${dateVal}T${timeVal}+03:00`;
 
-    const dateVal = rawValue || todayISO();
-    const timeVal = document.getElementById('capTableTime') ? document.getElementById('capTableTime').value : '23:59:59';
-    const asOfTimestamp = `${dateVal}T${timeVal}+03:00`; 
+            capTableRenderInFlight = true;
+            try {
+                const { data, error } = await supabaseClient.rpc('get_ownership_as_of', {
+                    p_timestamp: asOfTimestamp
+                });
 
-    const { data, error } = await supabaseClient.rpc('get_ownership_as_of', { 
-        p_timestamp: asOfTimestamp 
-    });
+                if (error) {
+                    console.error('Failed to fetch cap table snapshot:', error);
+                    showError('Could not load historical cap table: ' + error.message);
+                    return;
+                }
 
-    if (error) {
-        console.error("Failed to fetch snapshot:", error);
-        showError("Could not load historical cap table: " + error.message);
-        return;
-    }
+                const rows = (data || []).map(r => {
+                    const inv = investors.find(i => i.name === r.holder_name);
+                    return {
+                        id: r.is_virtual ? null : (inv ? inv.id : null),
+                        name: r.holder_name,
+                        number: r.is_virtual ? '—' : (inv ? inv.investorNumber : ''),
+                        equity: safeNum(r.equity_ksh),
+                        pct: safeNum(r.ownership_pct),
+                        lastChange: r.is_virtual ? 'snapshot' : 'ledger',
+                        lastRef: r.is_virtual ? 'imported_history' : 'share_ledger',
+                        date: dateVal,
+                        isStarlink: !!r.is_virtual
+                    };
+                }).sort((a, b) => b.equity - a.equity);
 
-    // Empty state (Future months)
-    if (!data || data.length === 0) {
-        document.getElementById('capTableSummary').innerHTML = ''; 
-        document.getElementById('capTableBody').innerHTML = `
-            <tr><td colspan="6"><div class="empty-row"><i class="fas fa-calendar-times"></i>No records found for this month.</div></td></tr>`;
-        const reconcileEl = document.getElementById('capTableReconcile');
-        const reconcileTxt = document.getElementById('capTableReconcileText');
-        reconcileEl.classList.add('warning');
-        reconcileTxt.textContent = 'No equity recorded for this timestamp — cap table is empty.';
-        return;
-    }
+                const total = rows.reduce((sum, row) => sum + row.equity, 0);
+                document.getElementById('capTableSummary').innerHTML = rows.length ? `
+                    <div class="recon-stat good">
+                        <div class="recon-stat-label"><i class="fas fa-users"></i> HOLDERS</div>
+                        <div class="recon-stat-value">${rows.length}</div>
+                    </div>
+                    <div class="recon-stat good">
+                        <div class="recon-stat-label"><i class="fas fa-coins"></i> TOTAL EQUITY</div>
+                        <div class="recon-stat-value">KSh ${fmt(total)}</div>
+                    </div>
+                    <div class="recon-stat warn">
+                        <div class="recon-stat-label"><i class="fas fa-calendar"></i> AS OF</div>
+                        <div class="recon-stat-value" style="font-size:0.9rem;">${dateVal} ${timeVal}</div>
+                    </div>
+                ` : '';
 
-    const selectedMonthStr = dateVal.slice(0, 7); 
-    const now = new Date();
-    // Get the current month string (e.g. "2026-11")
-    const currentMonthStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
-    
-    // 🔥 FIX: If the date picked is the current month OR a future month, we force live mode.
-    const isLiveMonth = (selectedMonthStr >= currentMonthStr);
+                const body = document.getElementById('capTableBody');
+                if (!rows.length) {
+                    body.innerHTML = `<tr><td colspan="6"><div class="empty-row"><i class="fas fa-calendar-times"></i>No equity records exist at this selected timestamp.</div></td></tr>`;
+                } else {
+                    body.innerHTML = rows.map(r => {
+                        const pct = total > 0 ? ((r.equity / total) * 100).toFixed(2) : '0.00';
+                        const rowClass = r.isStarlink ? 'recon-row-caution' : '';
+                        const changeLabel = r.isStarlink
+                            ? '<span class="status-pill pending" style="font-size:0.6rem;">snapshot</span>'
+                            : '<span class="status-pill active" style="font-size:0.6rem;">ledger</span>';
+                        const safeName = escapeHTML(r.name);
+                        return `<tr class="${rowClass}">
+                            <td><a href="#" onclick="event.preventDefault(); if(this.dataset.virtual !== 'true') { const inv = investors.find(i => i.name === this.dataset.name); if(inv) { closeCapTable(); openInvestorDetail(inv.id); } }" data-virtual="${r.isStarlink}" data-name="${safeName}" style="color:inherit;text-decoration:none;font-weight:600;border-bottom:1px dotted #5fc7bc;">${safeName}</a>${r.isStarlink ? ' <span class="starlink-tag">snapshot</span>' : ''}</td>
+                            <td><span style="font-family:'JetBrains Mono',monospace;font-size:0.72rem;color:#7f9bb8;">${escapeHTML(r.number)}</span></td>
+                            <td style="text-align:right;font-family:'JetBrains Mono',monospace;font-weight:700;">KSh ${fmt(r.equity)}</td>
+                            <td style="text-align:right;font-family:'JetBrains Mono',monospace;color:#7fded1;font-weight:700;">${pct}%</td>
+                            <td>${changeLabel}</td>
+                            <td style="font-family:'JetBrains Mono',monospace;font-size:0.72rem;color:#7f9bb8;">${escapeHTML(r.lastRef)}</td>
+                        </tr>`;
+                    }).join('') + `
+                        <tr class="total-row">
+                            <td><strong>TOTAL</strong></td><td></td>
+                            <td style="text-align:right;"><strong>KSh ${fmt(total)}</strong></td>
+                            <td style="text-align:right;"><strong>100.00%</strong></td><td></td><td></td>
+                        </tr>`;
+                }
 
-    // 🔥 FIX: Grab the exact live number straight from the dashboard state
-    const liveVirtualEquity = Math.round(safeNum(summary.starlinkVirtualInvestment));
+                const reconcileEl = document.getElementById('capTableReconcile');
+                const reconcileTxt = document.getElementById('capTableReconcileText');
+                if (total > 0) {
+                    reconcileEl.classList.remove('warning');
+                    reconcileTxt.textContent = `Cap table totals 100% across ${rows.length} holders at ${dateVal} ${timeVal} (East Africa Time).`;
+                } else {
+                    reconcileEl.classList.add('warning');
+                    reconcileTxt.textContent = 'No equity recorded at this timestamp — cap table is empty.';
+                }
+            } finally {
+                capTableRenderInFlight = false;
+            }
+        }
 
-    let exactTotalEquity = 0;
-    
-    const rows = (data || []).map(r => {
-        const inv = investors.find(i => i.name === r.holder_name);
-        
-        // 🔥 FIX: If it's the live month, override the Virtual equity with the live number
-        const displayEquity = (r.is_virtual && isLiveMonth) ? liveVirtualEquity : safeNum(r.equity_ksh);
-        
-        return {
-            id: r.is_virtual ? null : (inv ? inv.id : null),
-            name: r.holder_name,
-            number: r.is_virtual ? '—' : (inv ? inv.investorNumber : ''),
-            equity: displayEquity,
-            pct: safeNum(r.ownership_pct), 
-            lastChange: r.is_virtual ? 'snapshot' : 'ledger',
-            lastRef: r.is_virtual ? 'imported_history' : 'share_ledger',
-            date: dateVal,
-            isStarlink: r.is_virtual
-        };
-    });
-
-    rows.sort((a, b) => b.equity - a.equity);
-
-    // Recalculate total if we are using live data
-    let finalGrandTotal = rows.reduce((s, r) => s + r.equity, 0);
-
-    document.getElementById('capTableSummary').innerHTML = `
-        <div class="recon-stat good">
-            <div class="recon-stat-label"><i class="fas fa-users"></i> HOLDERS</div>
-            <div class="recon-stat-value">${rows.length}</div>
-        </div>
-        <div class="recon-stat good">
-            <div class="recon-stat-label"><i class="fas fa-coins"></i> TOTAL EQUITY</div>
-            <div class="recon-stat-value">KSh ${fmt(finalGrandTotal)}</div>
-        </div>
-        <div class="recon-stat warn">
-            <div class="recon-stat-label"><i class="fas fa-calendar"></i> AS OF</div>
-            <div class="recon-stat-value" style="font-size:0.9rem;">${dateVal} ${timeVal}</div>
-        </div>
-    `;
-
-    const body = document.getElementById('capTableBody');
-    
-    body.innerHTML = rows.map(r => {
-        // Recalculate percentages based on the live total
-        const pctDisplay = (finalGrandTotal > 0 ? ((r.equity / finalGrandTotal) * 100).toFixed(2) : '0.00');
-
-        const rowClass = r.isStarlink ? 'recon-row-caution' : '';
-        const changeLabel = r.isStarlink 
-            ? `<span class="status-pill pending" style="font-size:0.6rem;">snapshot</span>` 
-            : `<span class="status-pill active" style="font-size:0.6rem;">ledger</span>`;
-        
-        return `<tr class="${rowClass}">
-<td><a href="#" onclick="event.preventDefault(); if('${r.name}' !== 'STARLINK LLC VIRTUAL') { const inv = investors.find(i => i.name === '${r.name}'); if(inv) { closeCapTable(); openInvestorDetail(inv.id); } }" style="color:inherit; text-decoration:none; font-weight:600; border-bottom:1px dotted #5fc7bc;">${escapeHTML(r.name)}</a>${r.isStarlink ? ' <span class="starlink-tag">snapshot</span>' : ''}</td>
-            <td><span style="font-family:'JetBrains Mono',monospace; font-size:0.72rem; color:#7f9bb8;">${escapeHTML(r.number)}</span></td>
-            <td style="text-align:right; font-family:'JetBrains Mono',monospace; font-weight:700;">KSh ${fmt(r.equity)}</td>
-            <td style="text-align:right; font-family:'JetBrains Mono',monospace; color:#7fded1; font-weight:700;">${pctDisplay}%</td>
-            <td>${changeLabel}</td>
-            <td style="font-family:'JetBrains Mono',monospace; font-size:0.72rem; color:#7f9bb8;">${escapeHTML(r.lastRef)}</td>
-        </tr>`;
-    }).join('') + `
-        <tr class="total-row">
-            <td><strong>TOTAL</strong></td>
-            <td></td>
-            <td style="text-align:right;"><strong>KSh ${fmt(finalGrandTotal)}</strong></td>
-            <td style="text-align:right;"><strong>100.00%</strong></td>
-            <td></td>
-            <td></td>
-        </tr>
-    `;
-
-    const reconcileEl = document.getElementById('capTableReconcile');
-    const reconcileTxt = document.getElementById('capTableReconcileText');
-    if (finalGrandTotal > 0) {
-        reconcileEl.classList.remove('warning');
-        reconcileTxt.textContent = `Cap table totals 100% across ${rows.length} holders at the specified timestamp.`;
-    } else {
-        reconcileEl.classList.add('warning');
-        reconcileTxt.textContent = 'No equity recorded for this timestamp — cap table is empty.';
-    }
-}
-    
         function printCapTable() {
             const asOf = document.getElementById('capTableDate').value || 'All-time';
             const body = document.getElementById('capTableBody');
@@ -9640,7 +9628,10 @@ async function openNewTemplateModal() {
             document.getElementById('printCapTableBtn').addEventListener('click', printCapTable);
             document.getElementById('capTableDate').addEventListener('change', renderCapTable);
             document.getElementById('capTableTodayBtn').addEventListener('click', () => {
-                document.getElementById('capTableDate').value = todayISO();
+                const current = capTableLocalDateTime();
+                document.getElementById('capTableDate').value = current.date;
+                document.getElementById('capTableTime').value = current.time;
+                capTableLiveMode = true;
                 renderCapTable();
             });
             document.getElementById('capTableAllBtn').addEventListener('click', () => {
