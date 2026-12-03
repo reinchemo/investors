@@ -1444,7 +1444,8 @@
                     const safeName = escapePortalText(f.legal_name || 'Unnamed funder');
                     const safeId = escapePortalText(f.id);
                     const funderManage = link
-                        ? '<button onclick="openPortalPasswordReset(\'' + link.user.id + '\',\'' + safeName.replace(/'/g, '&#39;') + '\')" class="text-xs px-3 py-2 rounded border border-gray-700 text-cyan-300">Reset password</button> <button onclick="setPortalAccountStatus(\'' + link.user.id + '\',\'' + (portalStatus === 'active' ? 'suspend' : 'activate') + '\')" class="text-xs px-3 py-2 rounded border border-gray-700 text-amber-300">' + (portalStatus === 'active' ? 'Suspend login' : 'Activate login') + '</button>'
+                        ? '<button onclick="resetFunderEmailPhoneLogin(' + Number(f.id) + ',\\'' + safeName.replace(/'/g, '&#39;') + '\\')" class="text-xs px-3 py-2 rounded border border-gray-700 text-cyan-300">Set email + phone password</button> <button onclick="setPortalAccountStatus(\\'' + link.user.id + '\\',\\'' + (portalStatus === 'active' ? 'suspend' : 'activate') + '\\')" class="text-xs px-3 py-2 rounded border border-gray-700 text-amber-300">' + (portalStatus === 'active' ? 'Suspend login' : 'Activate login') + '</button>'
+                        : '<span class="text-xs text-gray-500">No login</span>';') + '\')" class="text-xs px-3 py-2 rounded border border-gray-700 text-cyan-300">Reset password</button> <button onclick="setPortalAccountStatus(\'' + link.user.id + '\',\'' + (portalStatus === 'active' ? 'suspend' : 'activate') + '\')" class="text-xs px-3 py-2 rounded border border-gray-700 text-amber-300">' + (portalStatus === 'active' ? 'Suspend login' : 'Activate login') + '</button>'
                         : '<span class="text-xs text-gray-500">No login</span>';
                     return '<tr class="border-t border-gray-800 bg-amber-500/[0.035]"><td class="px-4 py-3 text-white">' + safeName + '<div class="text-xs text-gray-500">Funder #' + safeId + '</div></td><td class="px-4 py-3 text-gray-300">' + escapePortalText(f.email || '—') + '<div class="text-xs text-gray-500">' + escapePortalText(f.phone || '') + '</div></td><td class="px-4 py-3"><span class="inline-flex items-center rounded-full border border-amber-600/40 bg-amber-500/10 px-2 py-1 text-xs font-semibold text-amber-300"><i class="fas fa-hand-holding-usd mr-1"></i>Short-term Funder</span></td><td class="px-4 py-3 text-emerald-400">Active</td><td class="px-4 py-3 ' + portalStatusClass + '">' + escapePortalText(portalStatus) + '</td><td class="px-4 py-3 text-cyan-200 font-mono text-xs">' + (link ? escapePortalText(link.user.username || 'Username unavailable') : '<span class="text-gray-500">No login</span>') + '</td><td class="px-4 py-3 text-right">' + funderManage + '</td></tr>';
                 });
@@ -1671,6 +1672,19 @@
                 alert(data.message || 'Employee archived.');
                 await loadPortalAccess();
             } catch (e) { alert('Employee could not be archived: ' + e.message); }
+        }
+
+        async function resetFunderEmailPhoneLogin(funderId, funderName) {
+            if (!confirm('Reset ' + funderName + "'s portal login? The registered email becomes the login email and the registered phone number becomes the initial password.")) return;
+            try {
+                const { data, error } = await supabaseClient.functions.invoke('manage-personal-portal-account', {
+                    body: { action: 'reset_funder_email_phone_login', funder_id: Number(funderId) }
+                });
+                if (error) { let message = error.message; try { message = (await error.context.json()).error || message; } catch (_) {} throw new Error(message); }
+                if (!data?.success) throw new Error(data?.error || 'Unable to reset funder login.');
+                alert('Login reset successfully.\\nEmail: ' + data.email + '\\nInitial password: ' + data.phone + '\\n\\nShare these credentials privately and ask the funder to change the password after signing in.');
+                await loadPortalAccess();
+            } catch (e) { alert('Funder login reset failed: ' + e.message); }
         }
 
         async function setPortalAccountStatus(userId, action) {
