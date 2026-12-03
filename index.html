@@ -2500,9 +2500,17 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
 
 <style id="equity-dashboard-card-fullscreen">
 /* Equity dashboard summary-card detail views: expand the existing real data views to the full workspace. */
+body.equity-detail-open > .dashboard { display: none !important; }
+body.equity-detail-open { overflow: hidden !important; }
 .modal-overlay.equity-dashboard-fullscreen {
     position: fixed !important;
-    inset: 0 !important;
+    top: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
     z-index: 2500 !important;
     display: none;
     align-items: stretch !important;
@@ -2512,8 +2520,10 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
 }
 .modal-overlay.equity-dashboard-fullscreen.show { display: flex !important; }
 .modal-overlay.equity-dashboard-fullscreen > .modal-card {
-    width: 100% !important;
+    flex: 1 1 auto !important;
+    width: 100vw !important;
     max-width: none !important;
+    min-width: 100vw !important;
     height: 100dvh !important;
     max-height: none !important;
     margin: 0 !important;
@@ -5776,6 +5786,11 @@ async function openSecurePdf(investorId) {
             populateProposalInvestorDropdowns();
             renderProposals();
             const modal = document.getElementById('proposalsModal');
+            if (fullScreen) {
+                // Detach from dashboard layout so the panel can occupy the entire viewport.
+                if (modal.parentElement !== document.body) document.body.appendChild(modal);
+                document.body.classList.add('equity-detail-open');
+            }
             modal.classList.toggle('equity-dashboard-fullscreen', !!fullScreen);
             modal.classList.add('show');
         }
@@ -5783,6 +5798,7 @@ async function openSecurePdf(investorId) {
         function closeProposalsModal() {
             const modal = document.getElementById('proposalsModal');
             modal.classList.remove('show', 'equity-dashboard-fullscreen');
+            document.body.classList.remove('equity-detail-open');
         }
 
         function renderProposals() {
@@ -9641,9 +9657,10 @@ async function openNewTemplateModal() {
             });
             document.getElementById('investorTxnClose').addEventListener('click', () => {
                 document.getElementById('investorTxnModal').classList.remove('show', 'equity-dashboard-fullscreen');
+                document.body.classList.remove('equity-detail-open');
             });
             document.getElementById('investorTxnModal').addEventListener('click', function(e) {
-                if (e.target === this) this.classList.remove('show', 'equity-dashboard-fullscreen');
+                if (e.target === this) { this.classList.remove('show', 'equity-dashboard-fullscreen'); document.body.classList.remove('equity-detail-open'); }
             });
             document.getElementById('txnShowDeletedBtn').addEventListener('click', () => {
                 showingDeletedTxns = !showingDeletedTxns;
@@ -9928,6 +9945,9 @@ async function openNewTemplateModal() {
             document.getElementById('invTxnFilterLocation').value = '';
 
             const modal = document.getElementById('investorTxnModal');
+            // Detach the detail view from any dashboard layout/width constraints.
+            if (modal.parentElement !== document.body) document.body.appendChild(modal);
+            document.body.classList.add('equity-detail-open');
             const heading = modal.querySelector('.payments-modal-header h3');
             const labels = { income: 'Income', expense: 'Expenditure', all: 'Net Position — All Transactions' };
             if (heading) heading.innerHTML = '<i class="fas fa-receipt" style="color:#5fc7bc;"></i> ' + (labels[type] || 'Transactions');
