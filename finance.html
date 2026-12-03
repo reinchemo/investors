@@ -13602,9 +13602,11 @@ async function openTaskModal(taskId = null) {
                 return;
             }
             const rows = data.history || [];
+            const delivery = data.delivery || [];
             const feedback = data.feedback;
             target.innerHTML = '<strong style="color:#7fded1;">CUSTOMER COMMUNICATION HISTORY</strong>' +
                 (feedback ? '<p style="color:#c7d5e6;font-size:.78rem;">Latest feedback: ' + escapeHTML(feedback.rating) + '/5 · ' + escapeHTML(feedback.comments || 'No comment') + '</p>' : '') +
+                (delivery.length ? '<div style="margin:8px 0;padding:10px;border-radius:9px;background:rgba(15,26,46,.5);"><strong style="font-size:.75rem;color:#c7d5e6;">MESSAGE DELIVERY</strong>' + delivery.map(item => '<div style="display:flex;justify-content:space-between;gap:8px;font-size:.72rem;padding:5px 0;color:#91a3bd;"><span>' + escapeHTML(item.channel) + ' · ' + escapeHTML(String(item.event_type || '').replaceAll('_',' ')) + '</span><strong style="color:' + (item.status === 'completed' ? '#7fded1' : item.status === 'failed' ? '#e89b92' : '#e8c27d') + ';">' + escapeHTML(item.status) + '</strong></div>').join('') + '</div>' : '') +
                 (rows.length ? rows.map(row => '<div style="padding:8px 0;border-bottom:1px solid rgba(120,200,220,.12);"><div style="display:flex;justify-content:space-between;gap:8px;color:#91a3bd;font-size:.7rem;"><strong>' + escapeHTML(String(row.event_type || '').replaceAll('_',' ')) + ' · ' + escapeHTML(row.channel || 'internal') + '</strong><span>' + escapeHTML(formatTimestamp(row.created_at)) + '</span></div><div style="color:#c7d5e6;font-size:.78rem;margin-top:4px;">' + escapeHTML(row.message || '') + '</div></div>').join('') : '<p style="color:#91a3bd;font-size:.78rem;">No communication history recorded yet.</p>');
         }
 
