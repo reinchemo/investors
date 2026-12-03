@@ -6900,35 +6900,22 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
         }
 
         function viewMonthlyRecords(type) {
-            // 1. Switch to the Ledger tab
-            const ledgerTab = document.querySelector('.tab[data-view="ledger"]');
-            if (ledgerTab) ledgerTab.click();
+            // Summary cards should behave exactly like the full left-sidebar views.
+            // Income and expenditure open their dedicated workspace views.
+            const targetView = type === 'income' ? 'income' : type === 'expense' ? 'expenditure' : 'ledger';
+            const targetTab = document.querySelector(`.tab[data-view="${targetView}"]`);
+            if (targetTab) targetTab.click();
 
-            // 2. Set the date filters to the current month (Manual String Format)
+            // Capital and net position are ledger-based views, filtered to this month.
+            if (type === 'income' || type === 'expense') return;
+
             const now = new Date();
             const year = now.getFullYear();
-            const month = String(now.getMonth() + 1).padStart(2, '0'); // e.g. "10"
-
-            // Get the last day of the month
-            const lastDayObj = new Date(year, now.getMonth() + 1, 0);
-            const lastDay = String(lastDayObj.getDate()).padStart(2, '0'); // e.g. "31"
-
-            // Build the exact strings (YYYY-MM-DD)
-            const firstDayStr = `${year}-${month}-01`;
-            const lastDayStr = `${year}-${month}-${lastDay}`;
-
-            // 3. Set the date filters in the Ledger
-            document.getElementById('ldgFilterFrom').value = firstDayStr;
-            document.getElementById('ldgFilterTo').value = lastDayStr;
-
-            // 4. Set the type filter
-            if (type === 'all') {
-                document.getElementById('ldgFilterType').value = '';
-            } else {
-                document.getElementById('ldgFilterType').value = type;
-            }
-
-            // 5. Clear search and render
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const lastDay = String(new Date(year, now.getMonth() + 1, 0).getDate()).padStart(2, '0');
+            document.getElementById('ldgFilterFrom').value = `${year}-${month}-01`;
+            document.getElementById('ldgFilterTo').value = `${year}-${month}-${lastDay}`;
+            document.getElementById('ldgFilterType').value = type === 'capital' ? 'capital' : '';
             document.getElementById('ldgFilterSearch').value = '';
             renderLedger();
         }
