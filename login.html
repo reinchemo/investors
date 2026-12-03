@@ -579,15 +579,15 @@
                 // (+2547... / +2541...) format.
                 function getKenyanPhonePasswordAlternative(value) {
                     const raw = String(value || '').trim();
-                    const digits = raw.replace(/[\\s()-]/g, '');
+                    const digits = raw.replace(/[\s()-]/g, '').replace(/^O(?=7|1)/i, '0');
 
-                    if (/^0[17]\\d{8}$/.test(digits)) {
+                    if (/^0[17]\d{8}$/.test(digits)) {
                         return '+254' + digits.slice(1);
                     }
-                    if (/^\\+254[17]\\d{8}$/.test(digits)) {
+                    if (/^\+254[17]\d{8}$/.test(digits)) {
                         return '0' + digits.slice(4);
                     }
-                    if (/^254[17]\\d{8}$/.test(digits)) {
+                    if (/^254[17]\d{8}$/.test(digits)) {
                         return '0' + digits.slice(3);
                     }
                     return null;
