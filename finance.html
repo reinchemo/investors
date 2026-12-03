@@ -3091,7 +3091,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
         <!-- APPROVALS VIEW -->
         <div class="view" data-view="approvals">
             <div class="headline">
-                <div><h1><i class="fas fa-check-double" style="color:#b8a0ff;"></i> Approval Centre</h1><p class="subtitle">Review requests submitted across STARLINK. Decisions update the employee portal and Finance records.</p></div>
+                <div><h1><i class="fas fa-check-double" style="color:#b8a0ff;"></i> Approval Centre</h1><p class="subtitle">Review attendance, corrections, leave, overtime, salary advances and Finance transactions submitted across STARLINK.</p></div>
                 <button class="btn btn-ghost" id="refreshApprovalsBtn"><i class="fas fa-rotate"></i> Refresh</button>
             </div>
             <div class="summary-row" style="margin-bottom:16px">
@@ -3099,7 +3099,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                 <div class="summary-card"><div class="summary-label">LEAVE REQUESTS</div><div class="summary-value" id="approvalLeaveCount">0</div><div class="summary-sub">Awaiting review</div></div>
                 <div class="summary-card"><div class="summary-label">STAFF REQUESTS</div><div class="summary-value" id="approvalStaffCount">0</div><div class="summary-sub">Advances and overtime</div></div>
             </div>
-            <div class="info-banner"><i class="fas fa-circle-info"></i><div><strong>One approval centre.</strong> Leave, salary advances, overtime and financial transactions appear here. Detailed records remain available in their respective Finance sections.</div></div>
+            <div class="info-banner"><i class="fas fa-circle-info"></i><div><strong>One approval centre.</strong> Attendance and correction requests, leave, salary advances, overtime and financial transactions are reviewed here. Attendance monitoring and manual check-in/out remain in Attendance Management.</div></div>
             <div class="table-section"><div class="table-wrap"><table class="data-table" style="min-width:900px">
                 <thead><tr><th>Request</th><th>Submitted</th><th>Type</th><th>Employee / Category</th><th>Details</th><th style="text-align:right">Amount / Days</th><th style="text-align:right">Actions</th></tr></thead>
                 <tbody id="approvalsBody"><tr><td colspan="7" class="empty-row">Loading requests…</td></tr></tbody>
@@ -3933,7 +3933,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
             </div>
             <div class="info-banner" style="margin-bottom:1rem;">
                 <i class="fas fa-shield-alt"></i>
-                <div><strong>Approval workspace</strong><br><span>Attendance is submitted by each employee through their own portal account. Review and approve or reject submissions here. Pending records are not included in approved paid attendance.</span></div>
+                <div><strong>Approval workspace</strong><br><span>Employees submit attendance through their own portal. Use this area to monitor records and make an administrator check-in/out; approve or reject all attendance and correction requests in the Finance Approval Centre. Pending records are excluded from paid attendance.</span></div>
             </div>
             <div class="summary-row" style="margin-bottom:1rem;">
                 <div class="summary-card"><div class="summary-label">RECORDS FOR DATE</div><div class="summary-value" id="attTotalRecords">0</div></div>
