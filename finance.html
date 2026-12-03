@@ -15510,7 +15510,6 @@ async function submitSalaryDeduction(event) {
     document.getElementById('parseDeductionMpesaBtn').addEventListener('click', parseSalaryDeductionMpesa);
     document.getElementById('deductionMpesaMessage').addEventListener('input', parseSalaryDeductionMpesa);
     document.getElementById('deductionMpesaMessage').addEventListener('paste', () => setTimeout(parseSalaryDeductionMpesa, 0));
-    document.getElementById('deductionMpesaMessage').addEventListener('input', () => { document.getElementById('deductionAmount').value=''; document.getElementById('deductionMpesaReference').value=''; document.getElementById('deductionMpesaPreview').style.display='none'; updateDeductionPreview(); });
     form.addEventListener('submit', submitSalaryDeduction);
     document.getElementById('refreshSalaryDeductionsBtn').addEventListener('click', loadSalaryDeductions);
     document.getElementById('refreshSalaryAdvancesBtn').addEventListener('click', loadSalaryAdvances);
