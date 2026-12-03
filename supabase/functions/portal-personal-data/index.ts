@@ -965,8 +965,8 @@ Deno.serve(async (req) => {
         admin.from("staff").select("id,full_name").eq("id", account.staff_id).maybeSingle(),
         admin.from("payroll_payments").select("id,payroll_run_id,employee_id,employee_name,txn_date,gross_amount,fee,payment_method,reference,status,status_updated_at").eq("status","paid").order("txn_date",{ascending:false}).limit(5000),
         admin.from("staff").select("id,full_name").not("full_name","is",null).is("deleted_at",null),
-        admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id,payroll_run_id").eq("staff_id",account.staff_id).eq("status","posted").is("deleted_at",null).or("category.ilike.%salar%,category.ilike.%casual%").order("date",{ascending:false}).limit(2000),
-        admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id,payroll_run_id").is("staff_id",null).eq("status","posted").is("deleted_at",null).or("category.ilike.%salar%,category.ilike.%casual%").order("date",{ascending:false}).limit(2000)
+        admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id,payroll_run_id").eq("staff_id",account.staff_id).in("status",["posted","draft"]).is("deleted_at",null).or("category.ilike.%salar%,category.ilike.%casual%").order("date",{ascending:false}).limit(2000),
+        admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id,payroll_run_id").is("staff_id",null).in("status",["posted","draft"]).is("deleted_at",null).or("category.ilike.%salar%,category.ilike.%casual%").order("date",{ascending:false}).limit(2000)
       ]);
 
       if (employeeResult.error || paymentsResult.error || staffNamesResult.error || linkedTxnResult.error || unlinkedTxnResult.error) {
@@ -1056,9 +1056,11 @@ Deno.serve(async (req) => {
           amount, net: Number(txn.net_amount ?? txn.amount ?? 0),
           fee: Number(txn.fee || Math.max(0, amount - Number(txn.net_amount ?? amount))),
           method: txn.method || null, reference: txn.reference || txn.id,
-          status: duplicate ? "Linked payroll ledger entry" : "Posted Finance entry",
-          source: "finance_salary_transaction", payment_status: "posted",
-          counted_in_total: !duplicate, related_payroll_record: duplicate
+          status: duplicate ? "Linked payroll ledger entry" : (String(txn.status).toLowerCase() === "posted" ? "Posted Finance entry" : "Draft Finance entry"),
+          source: String(txn.category || "").toLowerCase().includes("casual") ? "finance_casual_payment" : "finance_salary_transaction",
+          payment_status: String(txn.status || "").toLowerCase(),
+          counted_in_total: String(txn.status).toLowerCase() === "posted" && !duplicate,
+          related_payroll_record: duplicate
         });
       }
 
@@ -1067,11 +1069,11 @@ Deno.serve(async (req) => {
       // They are never counted as salary/earnings.
       const [otherTxnResult, linkedOtherTxnResult] = await Promise.all([
         admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id")
-          .is("staff_id", null).eq("status", "posted").is("deleted_at", null)
+          .is("staff_id", null).in("status", ["posted","draft"]).is("deleted_at", null)
           .not("category", "ilike", "%salar%").not("category", "ilike", "%casual%")
           .order("date", { ascending: false }).limit(5000),
         admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id")
-          .eq("staff_id", account.staff_id).eq("status", "posted").is("deleted_at", null)
+          .eq("staff_id", account.staff_id).in("status", ["posted","draft"]).is("deleted_at", null)
           .not("category", "ilike", "%salar%").not("category", "ilike", "%casual%")
           .order("date", { ascending: false }).limit(2000)
       ]);
@@ -1099,7 +1101,7 @@ Deno.serve(async (req) => {
           fee: Number(txn.fee || 0),
           method: txn.method || null,
           reference: txn.reference || txn.id,
-          status: "Finance record (not payroll)",
+          status: String(txn.status).toLowerCase() === "posted" ? "Finance record (not payroll)" : "Draft Finance record (not payroll)",
           source: "finance_other_transaction",
           counted_in_total: false
         }];
