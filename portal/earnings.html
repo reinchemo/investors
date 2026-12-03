@@ -109,28 +109,78 @@ async function loadEmployee(profile, selectedAsOf){
  $("employeeSection").classList.remove("hidden");
  const period=monthNow(),[year,month]=period.split("-").map(Number),days=new Date(year,month,0).getDate();
  const asOf=selectedAsOf||$("earningsAsOf")?.value||new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});
- const [earnings,payments]=await Promise.all([invoke("employee_earnings",{period,as_of:asOf}),invoke("payments")]);
- const staff=earnings.staff||profile.staff;if(!staff){$("employeeSection").classList.add("hidden");return}
- const attendance=(earnings.attendance||[]),approved=attendance.filter(x=>x.status==="approved"),approvedDays=new Set(approved.map(x=>x.date)).size;
- const overtime=(earnings.overtime||[]).filter(x=>x.status==="approved"),otTotal=overtime.reduce((sum,x)=>sum+Number(x.amount||0),0);
- const paid=[...(payments.payments||[]),...(payments.other_finance_records||[])],paidTotal=Number(payments.lifetime_paid_total ?? (payments.payments||[]).reduce((sum,x)=>sum+(x.counted_in_total===false?0:Number(x.amount||0)),0));
- const daily=Number(staff.salary||0)/days,summary=earnings.earnings_summary||{},attendanceEstimate=Number(summary.earnings_to_date||0);
- if($("earningsAsOf")){$("earningsAsOf").value=summary.as_of||asOf;$("earningsAsOf").max=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});}
+ const profileStaff=profile?.staff||null;
+ const [earningsResult,paymentsResult]=await Promise.allSettled([
+  invoke("employee_earnings",{period,as_of:asOf}),
+  invoke("payments")
+ ]);
+ const earnings=earningsResult.status==="fulfilled"?earningsResult.value:null;
+ const payments=paymentsResult.status==="fulfilled"?paymentsResult.value:null;
+ const staff=earnings?.staff||profileStaff;
+ if(!staff){
+  $("employeeSection").classList.add("hidden");
+  throw new Error("Your login is not linked to an employee record. Ask the administrator to check Employee Portal Access.");
+ }
+ const paymentRows=[...(payments?.payments||[]),...(payments?.other_finance_records||[])];
+ const paidTotal=Number(payments?.lifetime_paid_total ?? (payments?.payments||[]).reduce((sum,x)=>sum+(x.counted_in_total===false?0:Number(x.amount||0)),0));
  $("salary").textContent=staff.salary==null?"Not configured":money(staff.salary);
- $("paidPayroll").textContent=money(paidTotal);$("attendanceEarned").textContent=staff.salary==null?"Not configured":money(attendanceEstimate);$("overtimeEarned").textContent=money(otTotal);
+ $("paidPayroll").textContent=payments?money(paidTotal):"Unavailable";
+ $("paymentRows").innerHTML=payments
+  ?(paymentRows.length?paymentRows.map(x=>'<div class="row"><span>'+dateText(x.date)+' · '+safe((x.description||"Payroll payment")+(x.detail?" · "+x.detail:""))+'<br>'+statusTag(x.status)+'</span><strong>'+money(x.amount)+'</strong></div>').join(""):'<div class="empty">No posted or approved payroll payments are recorded for your account.</div>')
+  :'<div class="empty error">Payment history could not be loaded. Use Refresh to try again.</div>';
+ if(payments){
+  const first=$("employeeBreakdown");
+  if(first) first.innerHTML=[
+   ["Employee",staff.full_name||"My profile"],["Employee number",staff.employee_number||"—"],
+   ["First recorded payment",payments.first_paid_date?dateText(payments.first_paid_date):"No verified payment recorded"],
+   ["Total paid to you",money(paidTotal)],["Current pay period",period]
+  ].map(([k,v])=>'<div class="row"><span>'+safe(k)+'</span><strong>'+safe(v)+'</strong></div>').join("");
+ }
+ if(!earnings){
+  $("attendanceEarned").textContent="Unavailable";
+  $("overtimeEarned").textContent="Unavailable";
+  $("earningsToDate").textContent="Unavailable";
+  $("projectedMonthlyEarnings").textContent="Unavailable";
+  $("dailyEarningsRows").innerHTML='<tr><td colspan="6" class="empty error">Monthly attendance and accrual details could not be loaded. Your payment history above is shown independently. Use Refresh to retry.</td></tr>';
+  $("employeeDeductions").innerHTML='<tr><td colspan="5" class="empty error">Deduction records could not be loaded.</td></tr>';
+  $("employeeAdvances").innerHTML='<tr><td colspan="5" class="empty error">Salary advance records could not be loaded.</td></tr>';
+  $("advanceEligibility").textContent="Eligibility details are temporarily unavailable.";
+  $("submitAdvanceRequest").disabled=true;
+  if(payments){
+   $("employeeBreakdown").innerHTML += '<div class="row"><span>Monthly earnings details</span><strong class="error">Temporarily unavailable</strong></div>';
+  }
+  throw new Error("Some monthly earnings details could not be loaded. Your available payment history remains visible.");
+ }
+ const attendance=earnings.attendance||[],approved=attendance.filter(x=>x.status==="approved"),approvedDays=new Set(approved.map(x=>x.date)).size;
+ const overtime=(earnings.overtime||[]).filter(x=>x.status==="approved"),otTotal=overtime.reduce((sum,x)=>sum+Number(x.amount||0),0);
+ const summary=earnings.earnings_summary||{},attendanceEstimate=Number(summary.earnings_to_date||0);
+ if($("earningsAsOf")){$("earningsAsOf").value=summary.as_of||asOf;$("earningsAsOf").max=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});}
+ $("attendanceEarned").textContent=staff.salary==null?"Not configured":money(attendanceEstimate);
+ $("overtimeEarned").textContent=money(otTotal);
  $("employeeBreakdown").innerHTML=[
- ["Employee",staff.full_name||"My profile"],["Employee number",staff.employee_number||"—"],["First recorded payment",payments.first_paid_date?dateText(payments.first_paid_date):"No verified payment recorded"],["Total paid to you",money(paidTotal)],["Current pay period",period],["Approved attendance days",Number(summary.approved_attendance_days||approvedDays)+" days"],["Paid Sundays",Number(summary.paid_sundays||0)],["Paid public holidays",Number(summary.paid_public_holidays||0)],["Approved paid leave days",Number(summary.paid_leave_days||0)],["Unpaid absences",Number(summary.unpaid_absences||0)],["Pending attendance (excluded)",Number(summary.pending_attendance||attendance.filter(x=>["pending","late_pending_approval"].includes(x.status)).length)],["Earnings to selected date",staff.salary==null?"Not configured":money(attendanceEstimate)]
+ ["Employee",staff.full_name||"My profile"],["Employee number",staff.employee_number||"—"],
+ ["First recorded payment",payments?.first_paid_date?dateText(payments.first_paid_date):"No verified payment recorded"],
+ ["Total paid to you",payments?money(paidTotal):"Payment history unavailable"],
+ ["Current pay period",period],["Approved attendance days",Number(summary.approved_attendance_days||approvedDays)+" days"],
+ ["Paid Sundays",Number(summary.paid_sundays||0)],["Paid public holidays",Number(summary.paid_public_holidays||0)],
+ ["Approved paid leave days",Number(summary.paid_leave_days||0)],["Unpaid absences",Number(summary.unpaid_absences||0)],
+ ["Pending attendance (excluded)",Number(summary.pending_attendance||attendance.filter(x=>["pending","late_pending_approval"].includes(x.status)).length)],
+ ["Earnings to selected date",staff.salary==null?"Not configured":money(attendanceEstimate)]
  ].map(([k,v])=>'<div class="row"><span>'+safe(k)+'</span><strong>'+safe(v)+'</strong></div>').join("");
- $("earningsToDate").textContent=money(summary.earnings_to_date||0);$("projectedMonthlyEarnings").textContent=money(summary.projected_monthly_earnings||0);$("projectionNote").textContent=summary.projection_note||"Estimate, not final payroll";
- const ledger=earnings.daily_ledger||[];$("dailyEarningsRows").innerHTML=ledger.length?ledger.map(x=>'<tr><td>'+dateText(x.date)+'</td><td>'+safe(String(x.category||"").replaceAll("_"," "))+'<br><span class="muted">'+safe(x.reason||"")+'</span></td><td>'+safe(x.attendance_status||"—")+'</td><td>'+money(x.daily_rate)+'</td><td>'+money(x.amount)+'</td><td>'+money(x.cumulative)+'</td></tr>').join(""):'<tr><td colspan="6" class="empty">No eligible employment dates in this period.</td></tr>';
- const deductions=(earnings.deductions||[]); $("employeeDeductions").innerHTML=deductions.length?deductions.map(d=>"<tr><td>"+safe(d.reason)+"</td><td>"+safe(d.effective_period)+"</td><td>"+safe(String(d.deduction_type||"one_time").replace("_"," "))+"</td><td>"+money(d.amount)+"</td><td>"+statusTag(d.status)+"</td></tr>").join(""):"<tr><td colspan=\"5\" class=\"empty\">No salary deductions have been recorded.</td></tr>";
+ $("earningsToDate").textContent=money(summary.earnings_to_date||0);
+ $("projectedMonthlyEarnings").textContent=money(summary.projected_monthly_earnings||0);
+ $("projectionNote").textContent=summary.projection_note||"Estimate, not final payroll";
+ const ledger=earnings.daily_ledger||[];
+ $("dailyEarningsRows").innerHTML=ledger.length?ledger.map(x=>'<tr><td>'+dateText(x.date)+'</td><td>'+safe(String(x.category||"").replaceAll("_"," "))+'<br><span class="muted">'+safe(x.reason||"")+'</span></td><td>'+safe(x.attendance_status||"—")+'</td><td>'+money(x.daily_rate)+'</td><td>'+money(x.amount)+'</td><td>'+money(x.cumulative)+'</td></tr>').join(""):'<tr><td colspan="6" class="empty">No eligible employment dates in this period.</td></tr>';
+ const deductions=earnings.deductions||[];
+ $("employeeDeductions").innerHTML=deductions.length?deductions.map(d=>"<tr><td>"+safe(d.reason)+"</td><td>"+safe(d.effective_period)+"</td><td>"+safe(String(d.deduction_type||"one_time").replace("_"," "))+"</td><td>"+money(d.amount)+"</td><td>"+statusTag(d.status)+"</td></tr>").join(""):"<tr><td colspan=\"5\" class=\"empty\">No salary deductions have been recorded.</td></tr>";
  const eligibility=earnings.advance_eligibility||{eligible:false,approved_work_days:approvedDays,required_work_days:15};
  $("advanceEligibility").textContent=eligibility.eligible?"Eligible: "+eligibility.approved_work_days+" approved working days recorded this month. You may submit one request.":eligibility.existing_request_status?"You already have a request this month ("+eligibility.existing_request_status.replaceAll("_"," ")+").":"Not yet eligible: "+eligibility.approved_work_days+" of 15 approved working days recorded this month.";
  $("submitAdvanceRequest").disabled=!eligibility.eligible;
  $("advanceRequestAmount").max=staff.salary?String(staff.salary):"";
  const advances=earnings.advances||[];
  $("employeeAdvances").innerHTML=advances.length?advances.map(a=>"<tr><td>"+dateText(a.requested_at?.slice(0,10))+"</td><td>"+safe(a.reason)+"</td><td>"+money(a.request_amount)+"</td><td>"+(a.approved_amount==null?"—":money(a.approved_amount))+"</td><td>"+statusTag(a.status)+"</td></tr>").join(""):"<tr><td colspan=\"5\" class=\"empty\">No salary advance requests yet.</td></tr>";
- $("paymentRows").innerHTML=paid.length?paid.map(x=>'<div class="row"><span>'+dateText(x.date)+' · '+safe((x.description||"Payroll payment")+(x.detail?" · "+x.detail:""))+'<br>'+statusTag(x.status)+'</span><strong>'+money(x.amount)+'</strong></div>').join(""):'<div class="empty">No posted or approved payroll payments are recorded yet.</div>';
+ if(paymentsResult.status==="rejected") throw new Error("Monthly earnings loaded, but payment history could not be loaded.");
 }
 function renderDividendChart(rows){
  const sorted=[...rows].sort((a,b)=>String(a.period||"").localeCompare(String(b.period||""))).slice(-7),max=Math.max(1,...sorted.map(x=>Number(x.amount||0)));
