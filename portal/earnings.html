@@ -113,7 +113,7 @@ async function loadEmployee(profile, selectedAsOf){
  const staff=earnings.staff||profile.staff;if(!staff){$("employeeSection").classList.add("hidden");return}
  const attendance=(earnings.attendance||[]),approved=attendance.filter(x=>x.status==="approved"),approvedDays=new Set(approved.map(x=>x.date)).size;
  const overtime=(earnings.overtime||[]).filter(x=>x.status==="approved"),otTotal=overtime.reduce((sum,x)=>sum+Number(x.amount||0),0);
- const paid=(payments.payments||[]),paidTotal=Number(payments.lifetime_paid_total ?? paid.reduce((sum,x)=>sum+(x.counted_in_total===false?0:Number(x.amount||0)),0));
+ const paid=[...(payments.payments||[]),...(payments.other_finance_records||[])],paidTotal=Number(payments.lifetime_paid_total ?? (payments.payments||[]).reduce((sum,x)=>sum+(x.counted_in_total===false?0:Number(x.amount||0)),0));
  const daily=Number(staff.salary||0)/days,summary=earnings.earnings_summary||{},attendanceEstimate=Number(summary.earnings_to_date||0);
  if($("earningsAsOf")){$("earningsAsOf").value=summary.as_of||asOf;$("earningsAsOf").max=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nairobi"});}
  $("salary").textContent=staff.salary==null?"Not configured":money(staff.salary);
