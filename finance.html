@@ -3250,8 +3250,11 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                             <option value="">Loading employees…</option>
                         </select>
                         <div id="deductionSalaryPreview" style="font-size:.72rem;color:#8fa9c4;margin-top:7px;">Select an employee to view their current basic salary.</div>
-                        <label style="display:block;font-size:.72rem;color:#9bb4ce;margin:12px 0 6px;">Deduction amount (KSh)</label>
-                        <input id="deductionAmount" type="number" min="0.01" step="0.01" required placeholder="e.g. 1000" style="width:100%;padding:11px;border-radius:9px;background:#101e31;color:#e8eef7;border:1px solid rgba(120,200,220,.22);">
+                        <label style="display:block;font-size:.72rem;color:#9bb4ce;margin:10px 0 6px;">Paste M-PESA message</label>
+                        <textarea id="deductionMpesaMessage" rows="4" required placeholder="Paste the complete M-PESA confirmation message here…" style="width:100%;padding:11px;border-radius:9px;background:#101e31;color:#e8eef7;border:1px solid rgba(120,200,220,.22);resize:vertical;"></textarea>
+                        <button type="button" id="parseDeductionMpesaBtn" class="btn btn-ghost" style="width:100%;margin-top:8px;justify-content:center;"><i class="fas fa-wand-magic-sparkles"></i> Extract amount & transaction details</button>
+                        <div id="deductionMpesaPreview" style="display:none;margin-top:9px;padding:10px;border:1px solid rgba(95,199,188,.25);border-radius:9px;background:rgba(95,199,188,.07);font-size:.72rem;color:#c8d9e9;"></div>
+                        <input id="deductionAmount" type="hidden" required><input id="deductionMpesaReference" type="hidden">
                         <label style="display:block;font-size:.72rem;color:#9bb4ce;margin:12px 0 6px;">Reason</label>
                         <textarea id="deductionReason" rows="3" maxlength="500" required placeholder="Explain why this deduction is being recorded…" style="width:100%;padding:11px;border-radius:9px;background:#101e31;color:#e8eef7;border:1px solid rgba(120,200,220,.22);resize:vertical;"></textarea>
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
@@ -15448,17 +15451,28 @@ async function loadSalaryDeductions() {
         if (message) message.textContent = 'Check that the salary-deduction migration and staff-management function have been deployed.';
     }
 }
+function parseSalaryDeductionMpesa() {
+ const raw=document.getElementById('deductionMpesaMessage').value.trim(), preview=document.getElementById('deductionMpesaPreview');
+ const ref=raw.match(/^([A-Z0-9]{8,12})\s+Confirmed/i)||raw.match(/(?:transaction|receipt|code|ref(?:erence)?)\s*(?:number|no\.?|:)?\s*([A-Z0-9]{8,12})/i);
+ const am=raw.match(/(?:Ksh|KES)\.?\s*([\d,]+(?:\.\d{1,2})?)/i), dm=raw.match(/(?:on\s+)(\d{1,2})\/(\d{1,2})\/(\d{2,4})/i);
+ const amount=am?Number(am[1].replace(/,/g,'')):NaN;
+ if(!ref||!am||!Number.isFinite(amount)||amount<=0){document.getElementById('deductionAmount').value='';document.getElementById('deductionMpesaReference').value='';preview.style.display='block';preview.textContent='Could not confidently read the amount and transaction code. Paste the complete M-PESA confirmation.';updateDeductionPreview();return;}
+ document.getElementById('deductionAmount').value=amount.toFixed(2);document.getElementById('deductionMpesaReference').value=ref[1].toUpperCase();
+ preview.style.display='block';preview.innerHTML='<strong>Extracted successfully</strong><br>Amount: '+escapeHTML(deductionMoney(amount))+'<br>Transaction code: '+escapeHTML(ref[1].toUpperCase())+'<br>Date: '+escapeHTML(dm?dm[0]+'/'+dm[1]+'/'+dm[2]:'Not found — today will be used')+'<br><span style="color:#7fded1">Review details before recording.</span>';updateDeductionPreview();
+}
 async function submitSalaryDeduction(event) {
     event.preventDefault();
     const employee = selectedDeductionStaff();
     const amount = Number(document.getElementById('deductionAmount').value);
+    const mpesaMessage = document.getElementById('deductionMpesaMessage').value.trim();
+    const mpesaReference = document.getElementById('deductionMpesaReference').value.trim();
     const reason = document.getElementById('deductionReason').value.trim();
     const deductionType = document.getElementById('deductionType').value;
     const effectivePeriod = document.getElementById('deductionPeriod').value;
     const button = document.getElementById('saveSalaryDeductionBtn');
     const message = document.getElementById('salaryDeductionsMessage');
     if (!employee) return showToast('Select an employee first.', 'error');
-    if (!Number.isFinite(amount) || amount <= 0) return showToast('Enter a valid deduction amount.', 'error');
+    if (!mpesaMessage || !mpesaReference || !Number.isFinite(amount) || amount <= 0) return showToast('Paste a valid M-PESA confirmation and extract its details first.', 'error');
     if (reason.length < 3 || reason.length > 500) return showToast('Enter a clear reason for the deduction.', 'error');
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(effectivePeriod)) return showToast('Choose the effective payroll month.', 'error');
     if (!confirm('Record ' + deductionMoney(amount) + ' for ' + employee.fullName + '? Their basic salary will remain ' + deductionMoney(employee.salary) + '.')) return;
@@ -15466,11 +15480,14 @@ async function submitSalaryDeduction(event) {
     button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving…';
     try {
         const { data, error } = await supabaseClient.functions.invoke('staff-management', {
-            body: { action: 'create_salary_deduction', staff_id: employee.id, amount, reason, deduction_type: deductionType, effective_period: effectivePeriod }
+            body: { action: 'create_salary_deduction', staff_id: employee.id, amount, reason, deduction_type: deductionType, effective_period: effectivePeriod, mpesa_message: mpesaMessage, mpesa_reference: mpesaReference }
         });
         if (error || data?.error || !data?.success) throw new Error(data?.error || error?.message || 'Unable to record deduction.');
         await loadSalaryDeductions();
         document.getElementById('deductionAmount').value = '';
+        document.getElementById('deductionMpesaMessage').value = '';
+        document.getElementById('deductionMpesaReference').value = '';
+        document.getElementById('deductionMpesaPreview').style.display = 'none';
         document.getElementById('deductionReason').value = '';
         updateDeductionPreview();
         if (message) message.textContent = data.message + ' Employee: ' + employee.fullName + '.';
@@ -15490,6 +15507,8 @@ async function submitSalaryDeduction(event) {
     document.getElementById('deductionPeriod').value = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
     document.getElementById('deductionStaffId').addEventListener('change', updateDeductionPreview);
     document.getElementById('deductionAmount').addEventListener('input', updateDeductionPreview);
+    document.getElementById('parseDeductionMpesaBtn').addEventListener('click', parseSalaryDeductionMpesa);
+    document.getElementById('deductionMpesaMessage').addEventListener('input', () => { document.getElementById('deductionAmount').value=''; document.getElementById('deductionMpesaReference').value=''; document.getElementById('deductionMpesaPreview').style.display='none'; updateDeductionPreview(); });
     form.addEventListener('submit', submitSalaryDeduction);
     document.getElementById('refreshSalaryDeductionsBtn').addEventListener('click', loadSalaryDeductions);
     document.getElementById('refreshSalaryAdvancesBtn').addEventListener('click', loadSalaryAdvances);
