@@ -157,7 +157,7 @@ Deno.serve(async (req) => {
 
       const [staffResult, attendanceResult, tasksResult, leaveResult] = await Promise.all([
         admin.from("staff")
-          .select("id, employee_number, full_name, role, phone, email, status, start_date, annual_leave_days")
+          .select("id, employee_number, full_name, role, phone, email, status, start_date, end_date, annual_leave_days")
           .eq("id", account.staff_id)
           .maybeSingle(),
         admin.from("attendance")
