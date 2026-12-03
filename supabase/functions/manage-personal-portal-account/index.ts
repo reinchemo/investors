@@ -192,18 +192,13 @@ Deno.serve(async (request: Request): Promise<Response> => {
     }
 
     // Verify the actual caller using Supabase Auth.
-    const {
-      data: { user },
-      error: userError,
-    } = await supabaseAdmin.auth.getUser(token);
-
-    if (userError || !user) {
-      return jsonResponse(
-        401,
-        { error: "Invalid or expired login session." },
-        origin,
-      );
+    const { data: claimsData, error: claimsError } = await supabaseAdmin.auth.getClaims(token);
+    const callerId = claimsData?.claims?.sub;
+    if (claimsError || typeof callerId !== "string") {
+      console.error("Portal account token verification failed:", claimsError?.message);
+      return jsonResponse(401, { error: "Your login session could not be verified. Please sign in again." }, origin);
     }
+    const user = { id: callerId };
 
     // Only a Full Administrator may manage portal accounts.
     const { data: roleRows, error: roleError } = await supabaseAdmin
