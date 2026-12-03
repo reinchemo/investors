@@ -520,6 +520,9 @@
                 maximumFractionDigits: 2
             }).format(Number(value || 0));
         }
+        function moneyOrDash(value) {
+            return value === null || value === undefined ? "Not recorded" : money(value);
+        }
 
         function safe(value) {
             if (value === undefined || value === null) {
@@ -689,8 +692,8 @@
                     '</div>' +
                     '</div>' +
                     '<div class="slip-right">' +
-                    '<div class="net-label">NET PAY</div>' +
-                    '<div class="net-value">' + money(record.net) + '</div>' +
+                    '<div class="net-label">' + (record.breakdown_available ? "NET PAY" : "RECORDED PAID AMOUNT") + '</div>' +
+                    '<div class="net-value">' + money(record.breakdown_available ? record.net : (record.payment_amount ?? record.net)) + '</div>' +
                     '</div>' +
                     '</article>';
             }
@@ -743,7 +746,7 @@
 
             html += '<div class="header">';
             html += "<h1>STARLINK ULTRANET LLC</h1>";
-            html += '<p class="muted">EMPLOYEE PAYSLIP</p>';
+            html += '<p class="muted">' + (record.breakdown_available ? "EMPLOYEE PAYSLIP" : "EMPLOYEE PAYMENT RECORD") + '</p>';
             html += "</div>";
 
             html += '<div class="box">';
@@ -771,21 +774,21 @@
             html += '<div class="box">';
 
             html += '<div class="row"><span>Gross pay</span><strong>';
-            html += money(record.gross);
+            html += moneyOrDash(record.gross);
             html += "</strong></div>";
 
-            html += '<div class="row"><span>Basic pay</span><strong>' + money(record.basic_pay) + "</strong></div>";
-            html += '<div class="row"><span>Overtime</span><strong>' + money(record.overtime_pay) + "</strong></div>";
-            html += '<div class="row"><span>Allowances</span><strong>' + money(record.allowances) + "</strong></div>";
-            html += '<div class="row"><span>PAYE</span><strong>' + money(record.paye) + "</strong></div>";
-            html += '<div class="row"><span>NSSF</span><strong>' + money(record.employee_nssf) + "</strong></div>";
-            html += '<div class="row"><span>SHIF</span><strong>' + money(record.employee_shif) + "</strong></div>";
-            html += '<div class="row"><span>Housing levy</span><strong>' + money(record.employee_housing_levy) + "</strong></div>";
-            html += '<div class="row"><span>Other deductions</span><strong>' + money(record.other_deductions) + "</strong></div>";
-            html += '<div class="row"><span>Total deductions</span><strong>' + money(record.deductions) + "</strong></div>";
+            html += '<div class="row"><span>Basic pay</span><strong>' + moneyOrDash(record.basic_pay) + "</strong></div>";
+            html += '<div class="row"><span>Overtime</span><strong>' + moneyOrDash(record.overtime_pay) + "</strong></div>";
+            html += '<div class="row"><span>Allowances</span><strong>' + moneyOrDash(record.allowances) + "</strong></div>";
+            html += '<div class="row"><span>PAYE</span><strong>' + moneyOrDash(record.paye) + "</strong></div>";
+            html += '<div class="row"><span>NSSF</span><strong>' + moneyOrDash(record.employee_nssf) + "</strong></div>";
+            html += '<div class="row"><span>SHIF</span><strong>' + moneyOrDash(record.employee_shif) + "</strong></div>";
+            html += '<div class="row"><span>Housing levy</span><strong>' + moneyOrDash(record.employee_housing_levy) + "</strong></div>";
+            html += '<div class="row"><span>Other deductions</span><strong>' + moneyOrDash(record.other_deductions) + "</strong></div>";
+            html += '<div class="row"><span>Total deductions</span><strong>' + moneyOrDash(record.deductions) + "</strong></div>";
 
-            html += '<div class="row total"><span>Net pay</span><strong>';
-            html += money(record.net);
+            html += '<div class="row total"><span>' + (record.breakdown_available ? "Net pay" : "Recorded payment amount") + '</span><strong>';
+            html += money(record.breakdown_available ? record.net : (record.payment_amount ?? record.net));
             html += "</strong></div>";
 
             html += "</div>";
