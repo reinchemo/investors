@@ -145,7 +145,7 @@ Deno.serve(async (req: Request) => {
       const { data: customerTicket } = await admin.from("tasks")
         .select("id,ticket_reference,customer_name,customer_phone,customer_location,customer_notification_channels")
         .eq("id", taskId).maybeSingle();
-      if (customerTicket?.customer_phone && ids.length) {
+      if (customerTicket?.customer_phone && ids.length && newRows.length) {
         const { data: assignedStaff } = await admin.from("staff").select("id,full_name,phone")
           .eq("id", ids[0]).eq("status", "active").is("deleted_at", null).maybeSingle();
         if (assignedStaff) {
