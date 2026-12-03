@@ -599,6 +599,7 @@ Deno.serve(async (req) => {
 
       const payslips: any[] = personalPayments.map((payment: any) => {
         const run: any = runMap.get(String(payment.payroll_run_id));
+        const linkedItem: any = items.find((item: any) => String(item.run_id) === String(payment.payroll_run_id || ""));
         const amount = Number(payment.gross_amount || 0);
         return {
           id: payment.id,
@@ -607,20 +608,22 @@ Deno.serve(async (req) => {
           period: run?.period || (payment.txn_date ? String(payment.txn_date).slice(0, 7) : "Historical payment"),
           run_date: payment.txn_date || run?.run_date || null,
           posted_at: payment.status_updated_at || run?.posted_at || null,
-          gross: amount,
-          deductions: 0,
-          net: amount,
-          basic_pay: amount,
-          overtime_pay: 0,
-          allowances: 0,
-          other_deductions: 0,
-          employee_nssf: 0,
-          employee_shif: 0,
-          employee_housing_levy: 0,
-          paye: 0,
-          paid_days: null,
-          salary_snapshot: null,
-          notes: payment.reference ? "Payment reference: " + payment.reference : null,
+          gross: linkedItem ? Number(linkedItem.gross || 0) : null,
+          deductions: linkedItem ? Number(linkedItem.deductions || 0) : null,
+          net: linkedItem ? Number(linkedItem.net || 0) : amount,
+          payment_amount: amount,
+          basic_pay: linkedItem ? Number(linkedItem.basic_pay || 0) : null,
+          overtime_pay: linkedItem ? Number(linkedItem.overtime_pay || 0) : null,
+          allowances: linkedItem ? Number(linkedItem.allowances || 0) : null,
+          other_deductions: linkedItem ? Number(linkedItem.other_deductions || 0) : null,
+          employee_nssf: linkedItem ? Number(linkedItem.employee_nssf || 0) : null,
+          employee_shif: linkedItem ? Number(linkedItem.employee_shif || 0) : null,
+          employee_housing_levy: linkedItem ? Number(linkedItem.employee_housing_levy || 0) : null,
+          paye: linkedItem ? Number(linkedItem.paye || 0) : null,
+          paid_days: linkedItem?.paid_days ?? null,
+          salary_snapshot: linkedItem?.salary_snapshot ?? null,
+          breakdown_available: Boolean(linkedItem),
+          notes: payment.reference ? "Payment reference: " + payment.reference : (linkedItem?.notes || null),
           payment_reference: payment.reference || null,
           payment_method: payment.payment_method || null,
           payment_status: String(payment.status).toLowerCase() === "paid" ? "PAID" : "AWAITING PAYMENT",
@@ -632,8 +635,7 @@ Deno.serve(async (req) => {
       for (const item of items) {
         const run: any = runMap.get(String(item.run_id));
         const linkedPayment = personalPayments.find((payment: any) =>
-          String(payment.payroll_run_id || "") === String(item.run_id) &&
-          String(payment.employee_id || "") === String(account.staff_id)
+          String(payment.payroll_run_id || "") === String(item.run_id)
         );
         if (linkedPayment) continue;
         payslips.push({
@@ -659,6 +661,7 @@ Deno.serve(async (req) => {
           notes: item.notes || null,
           payment_status: "AWAITING PAYMENT",
           status: "posted",
+          breakdown_available: true,
           source: "payroll_items"
         });
       }
