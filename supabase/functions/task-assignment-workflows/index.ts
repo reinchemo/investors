@@ -36,7 +36,7 @@ Deno.serve(async (req: Request) => {
     const employeeAccount = async () => {
       const { data, error } = await admin.from("personal_portal_accounts").select("staff_id,account_status").eq("user_id", user.id).maybeSingle();
       if (error || !data || data.account_status !== "active" || !data.staff_id) return null;
-      const { data: staff } = await admin.from("staff").select("id,full_name,status,deleted_at").eq("id", data.staff_id).maybeSingle();
+      const { data: staff } = await admin.from("staff").select("id,full_name,phone,status,deleted_at").eq("id", data.staff_id).maybeSingle();
       if (!staff || staff.status !== "active" || staff.deleted_at) return null;
       return staff;
     };
