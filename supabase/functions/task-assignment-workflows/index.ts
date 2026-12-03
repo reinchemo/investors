@@ -87,7 +87,7 @@ Deno.serve(async (req: Request) => {
       }).select("*").single();
       if (error) throw error;
       await queueCustomerUpdate(ticket, "ticket_created",
-        `STARLINK: Your complaint has been registered. Ticket ${reference}. Complaint: ${complaint.slice(0,240)}. Location: ${ticket.customer_location || "Not provided"}. We will update you when a technician is assigned.`,
+        `STARLINK: Hello ${customerName}, your service ticket ${reference} has been created successfully. Kindly liaise with STARLINK through this number while we assign a technician. We will send you the assigned technician's name and contact number as soon as the assignment is confirmed. Complaint: ${complaint.slice(0,180)}. Location: ${ticket.customer_location || "Not provided"}.`,
         { ticket_reference: reference });
       return reply({ success: true, task_id: id, ticket_reference: reference, ticket });
     }
@@ -150,7 +150,7 @@ Deno.serve(async (req: Request) => {
           .eq("id", ids[0]).eq("status", "active").is("deleted_at", null).maybeSingle();
         if (assignedStaff) {
           const firstName = String(assignedStaff.full_name || "Technician").trim().split(/\\s+/)[0];
-          const customerMessage = `STARLINK update for ticket ${customerTicket.ticket_reference || taskId}: ${firstName} has been assigned and is working on your complaint. Official contact: ${assignedStaff.phone || "Contact STARLINK support"}.`;
+          const customerMessage = `STARLINK: Hello ${customerTicket.customer_name || "Customer"}, your ticket ${customerTicket.ticket_reference || taskId} has been assigned to ${assignedStaff.full_name || firstName}. Kindly liaise directly with ${firstName} on ${assignedStaff.phone || "STARLINK support"} for assistance with your complaint.`;
           await queueCustomerUpdate(customerTicket, "technician_assigned", customerMessage, {
             technician_first_name: firstName, technician_contact: assignedStaff.phone || null,
             staff_id: assignedStaff.id
