@@ -451,15 +451,15 @@ Deno.serve(async (req: Request) => {
       const [{ data: history, error: historyError }, { data: feedback, error: feedbackError }, { data: queued, error: queueError }] = await Promise.all([
         admin.from("ticket_communication_history").select("id,event_type,message,recipient_contact,channel,metadata,created_at").eq("task_id", taskId).order("created_at", { ascending: false }).limit(100),
         admin.from("ticket_feedback").select("rating,comments,submitted_at").eq("task_id", taskId).maybeSingle(),
-        admin.from("notification_queue").select("id,event_type,channel,recipient_contact,status,attempts,error_message,payload,created_at,updated_at").contains("payload", { task_id: taskId }).order("created_at", { ascending: false }).limit(100)
+        admin.from("notification_queue").select("id,event_type,channel,recipient_contact,status,attempts,payload,scheduled_for,created_at").contains("payload", { task_id: taskId }).order("created_at", { ascending: false }).limit(100)
       ]);
       if (historyError) throw historyError;
       if (feedbackError) throw feedbackError;
       if (queueError) throw queueError;
       const delivery = (queued || []).map((item: any) => ({
         id: item.id, event_type: item.event_type, channel: item.channel, recipient_contact: item.recipient_contact,
-        status: item.status, attempts: item.attempts, error_message: item.error_message,
-        message: item.payload?.message || "", created_at: item.created_at, updated_at: item.updated_at
+        status: item.status, attempts: item.attempts,
+        message: item.payload?.message || "", scheduled_for: item.scheduled_for, created_at: item.created_at
       }));
       return reply({ success: true, history: history || [], delivery, feedback: feedback || null });
     }
