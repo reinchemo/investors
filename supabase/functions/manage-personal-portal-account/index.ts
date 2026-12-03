@@ -852,13 +852,31 @@ Deno.serve(async (request: Request): Promise<Response> => {
       if (targetUserId === user.id) {
         return jsonResponse(400, { error: "Use your own account security settings to change your password." }, origin);
       }
-      const { error: passwordError } = await supabaseAdmin.auth.admin.updateUserById(
-        targetUserId,
-        { password: newPassword },
-      );
+      const requestedUsername = typeof body.username === "string" ? body.username.trim() : "";
+      const isFunderAccount = existing.funder_id !== null && existing.funder_id !== undefined;
+      if (isFunderAccount && (!requestedUsername || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(requestedUsername))) {
+        return jsonResponse(400, { error: "Enter a valid email address for this short-term funder." }, origin);
+      }
+      const authUpdate: Record<string, unknown> = { password: newPassword };
+      if (isFunderAccount) {
+        authUpdate.email = requestedUsername.toLowerCase();
+        authUpdate.email_confirm = true;
+      }
+      const { error: passwordError } = await supabaseAdmin.auth.admin.updateUserById(targetUserId, authUpdate);
       if (passwordError) {
         console.error("Portal password reset failed:", passwordError.message);
-        return jsonResponse(500, { error: "Unable to reset this portal password." }, origin);
+        return jsonResponse(500, { error: passwordError.message || "Unable to reset this portal password." }, origin);
+      }
+      if (isFunderAccount) {
+        const { error: profileError } = await supabaseAdmin.from("profiles")
+          .update({ email: requestedUsername.toLowerCase(), username: requestedUsername.toLowerCase() })
+          .eq("id", targetUserId);
+        if (profileError) return jsonResponse(500, { error: "Password/email updated, but the portal profile email could not be synchronized." }, origin);
+      } else if (requestedUsername) {
+        const { error: profileError } = await supabaseAdmin.from("profiles")
+          .update({ username: requestedUsername })
+          .eq("id", targetUserId);
+        if (profileError) return jsonResponse(500, { error: "Password updated, but the portal username could not be synchronized." }, origin);
       }
       const { error: auditError } = await supabaseAdmin.from("audit_log").insert({
         actor: user.id,
@@ -867,7 +885,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
         entity_id: existing.id,
         record_before: { user_id: targetUserId, password_changed: false },
         record_after: { user_id: targetUserId, password_changed: true, reset_at: new Date().toISOString() },
-        changed_fields: ["password"],
+        changed_fields: isFunderAccount ? ["email", "password"] : ["username", "password"],
         reason: "Administrator-initiated portal password reset",
         ip_address: request.headers.get("x-forwarded-for"),
         device_info: request.headers.get("user-agent"),
