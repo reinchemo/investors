@@ -287,13 +287,13 @@ Deno.serve(async (req) => {
     if (action === "employee_earnings") {
       if (!account.staff_id) return jsonResponse({ success: true, staff: null, attendance: [], leave_requests: [], overtime: [], daily_ledger: [] });
       const period = String(body?.period || "");
-      if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(period)) return jsonResponse({ error: "A valid YYYY-MM payroll period is required." }, 400);
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) return jsonResponse({ error: "A valid YYYY-MM payroll period is required." }, 400);
       const [year, month] = period.split("-").map(Number);
       const startDate = `${period}-01`;
       const endDate = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
       const todayKenya = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
       const requestedAsOf = String(body?.as_of || todayKenya);
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(requestedAsOf) || requestedAsOf < startDate || requestedAsOf > endDate) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(requestedAsOf) || requestedAsOf < startDate || requestedAsOf > endDate) {
         return jsonResponse({ error: "Choose an as-at date within the selected payroll month." }, 400);
       }
       const asOf = requestedAsOf > todayKenya ? todayKenya : requestedAsOf;
