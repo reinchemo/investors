@@ -312,6 +312,25 @@ Deno.serve(async (req: Request) => {
         body: `Assignment status changed to ${next}; progress ${progress}%.`,
         kind: "assignment_update",
       });
+      const customerStateMessages: Record<string,string> = {
+        accepted: "Your assigned technician has accepted the job.",
+        in_progress: "Your work is now being worked on by the assigned technician.",
+        awaiting_review: "The technician has completed the work and submitted it for review.",
+        completed: "Your service ticket has been marked as completed."
+      };
+      if (customerStateMessages[next]) {
+        const { data: customerTicket } = await admin.from("tasks")
+          .select("id,ticket_reference,customer_name,customer_phone,customer_location,customer_notification_channels")
+          .eq("id", taskId).maybeSingle();
+        if (customerTicket?.customer_phone) {
+          const firstName = String(employee.full_name || "Technician").trim().split(/\\s+/)[0];
+          const message = `STARLINK ticket ${customerTicket.ticket_reference || taskId}: ${customerStateMessages[next]} Technician: ${firstName}. Official contact: ${employee.phone || "Contact STARLINK support"}.`;
+          await queueCustomerUpdate(customerTicket, "ticket_${next}", message, {
+            technician_first_name: firstName, technician_contact: employee.phone || null,
+            assignment_state: next, progress_pct: progress
+          });
+        }
+      }
       const { data: parent } = await admin.from("tasks").select("assignment_mode,status").eq("id", taskId).is("deleted_at", null).maybeSingle();
       if (parent) {
         if (parent.assignment_mode === "single" || parent.assignment_mode === "first_to_claim") {
@@ -339,6 +358,29 @@ Deno.serve(async (req: Request) => {
       if (error) throw error;
       if (!data) return reply({ error: "Task not found." }, 404);
       await admin.from("task_comments").insert({ task_id: taskId, author: user.email || "Management", body: `Service status changed to ${status}.`, kind: "service_status" });
+      const { data: customerTicket } = await admin.from("tasks")
+        .select("id,ticket_reference,customer_name,customer_phone,customer_location,customer_notification_channels,assignee_staff_id")
+        .eq("id", taskId).maybeSingle();
+      if (customerTicket?.customer_phone) {
+        const { data: technician } = customerTicket.assignee_staff_id
+          ? await admin.from("staff").select("full_name,phone").eq("id", customerTicket.assignee_staff_id).maybeSingle()
+          : { data: null };
+        const firstName = technician?.full_name ? String(technician.full_name).trim().split(/\\s+/)[0] : "Your service team";
+        const labels: Record<string,string> = {
+          not_started: "Your service request is awaiting work.",
+          on_the_way: "Your technician has been dispatched and is on the way.",
+          arrived: "Your technician has arrived at your location.",
+          blocked: "Work is temporarily blocked. Our team will update you.",
+          waiting_for_materials: "Work is waiting for required materials.",
+          working: "Your work is currently being worked on.",
+          finished: "The technician has marked the work as finished."
+        };
+        const message = `STARLINK ticket ${customerTicket.ticket_reference || taskId}: ${labels[status]} Assigned: ${firstName}. Official contact: ${technician?.phone || "Contact STARLINK support"}.`;
+        await queueCustomerUpdate(customerTicket, `service_${status}`, message, {
+          service_status: status, technician_first_name: technician?.full_name ? firstName : null,
+          technician_contact: technician?.phone || null
+        });
+      }
       return reply({ success: true, task: data });
     }
 
