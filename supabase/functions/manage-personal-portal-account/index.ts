@@ -403,7 +403,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
         );
       }
 
-      const {data:funderRows,error:funderListError}=await supabaseAdmin.from("funding_parties").select("id,legal_name,party_type,status,kyc_status").order("legal_name",{ascending:true}).limit(500);
+      const {data:funderRows,error:funderListError}=await supabaseAdmin.from("funding_parties").select("id,legal_name,contact_name,email,phone,party_type,status,kyc_status").order("legal_name",{ascending:true}).limit(500);
       if(funderListError)return jsonResponse(500,{error:"Unable to retrieve short-term funder records."},origin);
 
       // Return funder-to-portal links independently of the paginated auth user list.
