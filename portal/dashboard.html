@@ -1208,6 +1208,7 @@
                                             <th>Gross</th>
                                             <th>Deductions</th>
                                             <th>Net pay</th>
+                                            <th>Payment status</th>
                                         </tr>
                                     </thead>
                                     <tbody id="payrollRows"></tbody>
@@ -1892,7 +1893,7 @@
 
             if (result.error) {
                 console.error("Personal payslips:", result.error);
-                setTableMessage("payrollRows", 4, "Unable to load posted payslips.");
+                setTableMessage("payrollRows", 5, "Unable to load payroll history.");
                 return;
             }
 
@@ -1910,6 +1911,7 @@
             <td>${money(item.gross)}</td>
             <td>${money(item.deductions)}</td>
             <td><strong>${money(item.net)}</strong></td>
+            <td><span class="${statusClass(item.payment_status || item.status || "awaiting_payment")}">${displayValue(item.payment_status || item.status || "Awaiting payment")}</span></td>
         </tr>
     `).join("");
         }
