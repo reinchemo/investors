@@ -259,8 +259,14 @@
                     <h3 class="font-bold">Investor Portal Access</h3>
                     <p class="text-xs text-slate-400 mt-1">Create or synchronize logins directly from investor records. Investor email and phone are always the source of truth. Brian’s admin login is preserved. Inactive investors can still view their own historical records.</p>
                 </div>
-                <span class="text-xs text-slate-500">Full Administrator only</span>
+                <div class="flex flex-col items-start sm:items-end gap-2">
+                    <span class="text-xs text-slate-500">Full Administrator only</span>
+                    <button id="provisionAllInvestorsButton" class="btn btn-green" onclick="provisionAllInvestorLogins()">
+                        <i class="fas fa-users-gear mr-2"></i> Provision all 4 investor logins
+                    </button>
+                </div>
             </div>
+            <p id="provisionAllProgress" class="hidden text-xs text-sky-300 mb-3" aria-live="polite"></p>
             <div class="overflow-x-auto">
                 <table class="w-full">
                     <thead><tr><th>Investor</th><th>Investor status</th><th>Portal access</th><th>Action</th></tr></thead>
@@ -989,6 +995,90 @@
                 await refreshData();
             } catch (error) {
                 showToast(error.message || "Unable to create investor login.", true);
+                button.disabled = false;
+                button.innerHTML = original;
+            }
+        }
+
+
+        async function provisionAllInvestorLogins() {
+            var button = document.getElementById("provisionAllInvestorsButton");
+            var progress = document.getElementById("provisionAllProgress");
+            var targetIds = [2, 3, 4, 5];
+            var targets = targetIds.map(function(id) {
+                return investorRecords.find(function(item) { return Number(item.id) === id; });
+            });
+            var missing = targetIds.filter(function(id, index) { return !targets[index]; });
+
+            if (missing.length) {
+                showToast("Cannot start: investor records " + missing.join(", ") + " were not loaded. Refresh the page and try again.", true);
+                return;
+            }
+
+            var names = targets.map(function(item) { return item.name; }).join(", ");
+            var confirmed = confirm(
+                "This will create or synchronize all four investor portal logins in sequence:\n\n" +
+                names +
+                "\n\nBrian's administrator login will not be touched. Elvis will remain inactive but retain access to his historical records. Continue?"
+            );
+            if (!confirmed) return;
+
+            var original = button.innerHTML;
+            var results = [];
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Processing investors...';
+            progress.classList.remove("hidden");
+
+            try {
+                for (var i = 0; i < targets.length; i++) {
+                    var investor = targets[i];
+                    progress.textContent = "Processing " + (i + 1) + " of " + targets.length + ": " + investor.name + "...";
+                    try {
+                        var result = await callAccountFunction({
+                            action: "provision_investor_login",
+                            investor_id: Number(investor.id)
+                        });
+                        var credentials = result.credentials || {};
+                        results.push({
+                            name: investor.name,
+                            success: true,
+                            email: credentials.email || investor.email || "",
+                            password: credentials.initial_password || ""
+                        });
+                    } catch (error) {
+                        console.error("Investor provisioning failed for " + investor.name + ":", error);
+                        results.push({
+                            name: investor.name,
+                            success: false,
+                            error: error.message || "Provisioning failed"
+                        });
+                    }
+                }
+
+                await refreshData();
+
+                var successful = results.filter(function(item) { return item.success; }).length;
+                var report = "Investor portal provisioning finished: " + successful + " of " + results.length + " successful.\n\n";
+                results.forEach(function(item) {
+                    report += item.name + ": " + (item.success ? "SUCCESS" : "FAILED") + "\n";
+                    if (item.success) {
+                        report += "Login email: " + item.email + "\nInitial password: " + (item.password || "Not returned") + "\n";
+                    } else {
+                        report += "Reason: " + item.error + "\n";
+                    }
+                    report += "\n";
+                });
+                report += "Share initial passwords securely and ask each investor to change their password after signing in.";
+                alert(report);
+
+                if (successful === results.length) {
+                    showToast("All four investor portal logins were provisioned successfully.", false);
+                    progress.textContent = "Completed: all four investor logins were created or synchronized.";
+                } else {
+                    showToast(successful + " of " + results.length + " investor logins completed. See the results report.", true);
+                    progress.textContent = "Completed with " + (results.length - successful) + " failure(s). You can retry this button; successful accounts are safe to synchronize again.";
+                }
+            } finally {
                 button.disabled = false;
                 button.innerHTML = original;
             }
