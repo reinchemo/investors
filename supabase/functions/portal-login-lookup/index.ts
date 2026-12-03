@@ -8,7 +8,7 @@ const corsHeaders = {
 };
 
 function normalizePhone(value: string): string[] {
-  const digits = value.replace(/\\D/g, "");
+  const digits = value.replace(/\D/g, "");
   const candidates = new Set<string>([digits]);
   if (digits.startsWith("254") && digits.length === 12) candidates.add("0" + digits.slice(3));
   if (digits.startsWith("0") && digits.length === 10) candidates.add("254" + digits.slice(1));
@@ -61,8 +61,8 @@ Deno.serve(async (req: Request) => {
         const stored = String(party.email || "").toLowerCase();
         return stored === email || stored.includes(`<${email}`) || stored.includes(email);
       }
-      return phones.includes(String(party.phone || "").replace(/\\D/g, "")) ||
-        phones.some((phone) => phone.replace(/^254/, "0") === String(party.phone || "").replace(/\\D/g, ""));
+      return phones.includes(String(party.phone || "").replace(/\D/g, "")) ||
+        phones.some((phone) => phone.replace(/^254/, "0") === String(party.phone || "").replace(/\D/g, ""));
     });
 
     for (const party of parties || []) {
