@@ -13561,6 +13561,22 @@ async function openTaskModal(taskId = null) {
             renderTasks();
         }
 
+        async function updateTicketServiceStatus(taskId) {
+            const select = document.getElementById('ticketServiceStatus');
+            if (!select) return;
+            const { data, error } = await supabaseClient.functions.invoke('task-assignment-workflows', {
+                body: { action: 'set_service_status', task_id: taskId, service_status: select.value }
+            });
+            if (error || !data?.success) {
+                showToast('Could not update service status: ' + (data?.error || error?.message || 'Unknown error'), 'error');
+                return;
+            }
+            showToast('Service status updated and customer notification queued.', 'success');
+            await fetchTasksFromCloud();
+            renderTasks();
+            await openTaskDetail(taskId);
+        }
+
         async function deleteTask(taskId) {
             const t = tasks.find(x => x.id === taskId);
             if (!t) return;
@@ -13633,6 +13649,10 @@ async function openTaskModal(taskId = null) {
             else if (t.status === 'completed') { actHtml += `<button class="div-action-btn expand" onclick="transitionTask('${t.id}', 'in_progress')"><i class="fas fa-undo"></i> Reopen</button>`; }
 
             actHtml += `<button class="div-action-btn expand" onclick="openTaskModal('${t.id}')"><i class="fas fa-edit"></i> Edit</button>`;
+            if (t.ticketReference) {
+                const currentService = t.serviceStatus || 'not_started';
+                actHtml += `<div style="width:100%;border-top:1px solid rgba(120,200,220,.18);margin-top:10px;padding-top:12px;"><strong style="display:block;margin-bottom:8px;color:#7fded1;">CUSTOMER SERVICE STATUS</strong><div style="display:flex;gap:8px;flex-wrap:wrap;"><select id="ticketServiceStatus" style="min-width:210px;background:#101b30;color:#eef4ff;border:1px solid rgba(120,200,220,.25);border-radius:8px;padding:10px;"><option value="not_started" ${currentService==='not_started'?'selected':''}>Not started</option><option value="on_the_way" ${currentService==='on_the_way'?'selected':''}>Technician dispatched / on the way</option><option value="arrived" ${currentService==='arrived'?'selected':''}>Technician arrived</option><option value="working" ${currentService==='working'?'selected':''}>Work in progress</option><option value="waiting_for_materials" ${currentService==='waiting_for_materials'?'selected':''}>Waiting for materials</option><option value="blocked" ${currentService==='blocked'?'selected':''}>Blocked</option><option value="finished" ${currentService==='finished'?'selected':''}>Finished</option></select><button class="div-action-btn approve" onclick="updateTicketServiceStatus('${escapeHTML(String(t.id))}')"><i class="fas fa-paper-plane"></i> Update customer</button></div><small style="display:block;color:#91a3bd;margin-top:7px;">Saving a status queues a customer SMS/WhatsApp update.</small></div>`;
+            }
             actions.innerHTML = actHtml;
 
             await loadTaskComments(taskId);
