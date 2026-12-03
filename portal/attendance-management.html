@@ -435,21 +435,7 @@
                 <td><span class="status ${escapeHtml(r.status)}">${escapeHtml(String(r.status||"pending").replace(/_/g," "))}</span></td>
                 
                 <td>${escapeHtml(r.notes||"—")}</td>
-<td>
-    ${
-        r.status === "pending" || r.status === "late_pending_approval"
-        ? `
-            <button class="btn green"
-                data-attendance-review="approved"
-                data-id="${r.id}">Approve</button>
-
-            <button class="btn red"
-                data-attendance-review="rejected"
-                data-id="${r.id}">Reject</button>
-        `
-        : "Reviewed"
-    }
-</td>
+<td><span class="muted">Review in Finance Approval Centre</span></td>
             </tr>`;
                 }).join("");
 
@@ -487,14 +473,7 @@
                 <p><strong>Requested check-out:</strong> ${timeText(r.requested_check_out)}</p>
                 <p><strong>Reason:</strong> ${escapeHtml(r.reason)}</p>
                 <p><strong>Submitted:</strong> ${dateText(r.created_at)}</p>
-                <div class="actions">
-                    <button class="btn green" data-review="approved" data-id="${r.id}">
-                        <i class="fa-solid fa-check"></i> Approve
-                    </button>
-                    <button class="btn red" data-review="rejected" data-id="${r.id}">
-                        <i class="fa-solid fa-xmark"></i> Reject
-                    </button>
-                </div>
+                <p class="muted">Review this correction in the Finance Approval Centre.</p>
             </article>`;
                 }).join("");
 
