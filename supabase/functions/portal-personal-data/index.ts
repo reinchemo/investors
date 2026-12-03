@@ -185,7 +185,9 @@ Deno.serve(async (req) => {
       return jsonResponse({
         success: true,
         staff: staffResult.data || null,
-        attendance: attendanceResult.data || [],
+        attendance: (attendanceResult.data || []).filter((row: any) =>
+          !staffResult.data?.end_date || String(row.date) <= String(staffResult.data.end_date)
+        ),
         tasks: (tasksResult.data || []).map((assignment: any) => ({ ...assignment.tasks, assignment_id: assignment.id, assignment_state: assignment.assignment_state, assignment_progress_pct: assignment.progress_pct })).filter((task: any) => task && task.id),
         leave_requests: leaveResult.data || [],
       });
@@ -1188,7 +1190,7 @@ Deno.serve(async (req) => {
       const paidDates = payments.filter((item: any) => item.counted_in_total !== false && item.date).map((item: any) => String(item.date)).sort();
 
       return jsonResponse({
-        success: true, payments, other_finance_records: otherFinanceRecords,
+        success: true, payments, other_finance_records: [],
         lifetime_paid_total: Math.round(lifetimePaidTotal * 100) / 100,
         first_paid_date: paidDates[0] || null,
         reconciliation: {
