@@ -1065,21 +1065,30 @@ Deno.serve(async (req) => {
       // Non-payroll Finance entries that explicitly begin with the employee's
       // full name (or unique first+last name) are shown separately for context.
       // They are never counted as salary/earnings.
-      const { data: otherTxnRows, error: otherTxnError } = await admin.from("transactions")
-        .select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id")
-        .is("staff_id", null).eq("status", "posted").is("deleted_at", null)
-        .not("category", "ilike", "%salar%").not("category", "ilike", "%casual%")
-        .order("date", { ascending: false }).limit(5000);
-      if (otherTxnError) {
-        console.error("Other personal Finance history:", otherTxnError);
+      const [otherTxnResult, linkedOtherTxnResult] = await Promise.all([
+        admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id")
+          .is("staff_id", null).eq("status", "posted").is("deleted_at", null)
+          .not("category", "ilike", "%salar%").not("category", "ilike", "%casual%")
+          .order("date", { ascending: false }).limit(5000),
+        admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id")
+          .eq("staff_id", account.staff_id).eq("status", "posted").is("deleted_at", null)
+          .not("category", "ilike", "%salar%").not("category", "ilike", "%casual%")
+          .order("date", { ascending: false }).limit(2000)
+      ]);
+      if (otherTxnResult.error || linkedOtherTxnResult.error) {
+        console.error("Other personal Finance history:", otherTxnResult.error, linkedOtherTxnResult.error);
         return jsonResponse({ error: "Unable to load your other Finance history." }, 500);
       }
-      const otherFinanceRecords = (otherTxnRows || []).flatMap((txn: any) => {
+      const otherFinanceRecords = [
+        ...(linkedOtherTxnResult.data || []).map((txn: any) => ({ txn, explicitlyLinked: true })),
+        ...(otherTxnResult.data || []).map((txn: any) => ({ txn, explicitlyLinked: false }))
+      ].flatMap((candidate: any) => {
+        const txn = candidate.txn;
         const description = String(txn.description || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
         const parts = String(employee.full_name || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().split(/\s+/).filter(Boolean);
         const full = parts.join(" ");
         const firstAndLast = parts.length > 1 ? parts[0] + " " + parts[parts.length - 1] : full;
-        if (!description.startsWith(full) && !(firstAndLast && firstAndLast !== full && description.startsWith(firstAndLast))) return [];
+        if (!candidate.explicitlyLinked && !description.startsWith(full) && !(firstAndLast && firstAndLast !== full && description.startsWith(firstAndLast))) return [];
         return [{
           id: "finance-other-" + txn.id,
           date: txn.actual_date || txn.date,
