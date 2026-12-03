@@ -15453,8 +15453,8 @@ async function loadSalaryDeductions() {
 }
 function parseSalaryDeductionMpesa() {
  const raw=document.getElementById('deductionMpesaMessage').value.trim(), preview=document.getElementById('deductionMpesaPreview');
- const ref=raw.match(/^([A-Z0-9]{8,12})\s+Confirmed/i)||raw.match(/(?:transaction|receipt|code|ref(?:erence)?)\s*(?:number|no\.?|:)?\s*([A-Z0-9]{8,12})/i);
- const am=raw.match(/(?:Ksh|KES)\.?\s*([\d,]+(?:\.\d{1,2})?)/i), dm=raw.match(/(?:on\s+)(\d{1,2})\/(\d{1,2})\/(\d{2,4})/i);
+ const ref=raw.match(/^([A-Z0-9]{8,12})\s+Confirmed/i)||raw.match(/(?:transaction|receipt|code|ref(?:erence)?)\s*(?:number|no\.?|:)?\s*([A-Z0-9]{8,12})/i)||raw.match(/\b([A-Z0-9]{8,12})\b(?=.*\b(?:Confirmed|sent|received|paid)\b)/i);
+ const am=raw.match(/(?:Ksh|KES)\.?\s*([\d,]+(?:\.\d{1,2})?)/i)||raw.match(/\b(?:sent|received|paid)\s+Ksh\s*([\d,]+(?:\.\d{1,2})?)/i), dm=raw.match(/(?:on\s+)(\d{1,2})\/(\d{1,2})\/(\d{2,4})/i);
  const amount=am?Number(am[1].replace(/,/g,'')):NaN;
  if(!ref||!am||!Number.isFinite(amount)||amount<=0){document.getElementById('deductionAmount').value='';document.getElementById('deductionMpesaReference').value='';preview.style.display='block';preview.textContent='Could not confidently read the amount and transaction code. Paste the complete M-PESA confirmation.';updateDeductionPreview();return;}
  document.getElementById('deductionAmount').value=amount.toFixed(2);document.getElementById('deductionMpesaReference').value=ref[1].toUpperCase();
@@ -15508,6 +15508,8 @@ async function submitSalaryDeduction(event) {
     document.getElementById('deductionStaffId').addEventListener('change', updateDeductionPreview);
     document.getElementById('deductionAmount').addEventListener('input', updateDeductionPreview);
     document.getElementById('parseDeductionMpesaBtn').addEventListener('click', parseSalaryDeductionMpesa);
+    document.getElementById('deductionMpesaMessage').addEventListener('input', parseSalaryDeductionMpesa);
+    document.getElementById('deductionMpesaMessage').addEventListener('paste', () => setTimeout(parseSalaryDeductionMpesa, 0));
     document.getElementById('deductionMpesaMessage').addEventListener('input', () => { document.getElementById('deductionAmount').value=''; document.getElementById('deductionMpesaReference').value=''; document.getElementById('deductionMpesaPreview').style.display='none'; updateDeductionPreview(); });
     form.addEventListener('submit', submitSalaryDeduction);
     document.getElementById('refreshSalaryDeductionsBtn').addEventListener('click', loadSalaryDeductions);
