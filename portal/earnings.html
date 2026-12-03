@@ -98,6 +98,17 @@ button,a,input{font:inherit}.wrap{max-width:1280px;margin:auto;padding:26px 28px
 "use strict";
 const SUPABASE_URL="https://ujhasodlnduoozlmxdbv.supabase.co",SUPABASE_ANON_KEY="sb_publishable_DK0i6IuTFcE6_g1P6gG_-A_IkwguvIL";
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY),$=id=>document.getElementById(id);
+let earningsRealtimeChannel=null,earningsRealtimeStaffId=null;
+function subscribeEmployeeEarnings(profile){
+ const staffId=Number(profile?.staff?.id);
+ if(!staffId||earningsRealtimeStaffId===staffId)return;
+ if(earningsRealtimeChannel)db.removeChannel(earningsRealtimeChannel);
+ earningsRealtimeStaffId=staffId;
+ earningsRealtimeChannel=db.channel("employee-earnings-"+staffId)
+  .on("postgres_changes",{event:"*",schema:"public",table:"attendance",filter:"staff_id=eq."+staffId},()=>loadEmployee(profile).catch(e=>showMessage(e.message||"Unable to refresh approved daily earnings.")))
+  .on("postgres_changes",{event:"*",schema:"public",table:"leave_requests",filter:"staff_id=eq."+staffId},()=>loadEmployee(profile).catch(e=>showMessage(e.message||"Unable to refresh approved leave earnings.")))
+  .subscribe();
+}
 const money=n=>"KSh "+Number(n||0).toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2});
 const safe=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c]));
 const dateText=s=>s?new Date(s+"T00:00:00").toLocaleDateString("en-KE",{day:"2-digit",month:"short",year:"numeric"}):"—";
@@ -206,7 +217,7 @@ async function load(){
  $("refreshBtn").innerHTML='<span class="spinner"></span>';
  try{
   const {data:{session},error}=await db.auth.getSession();if(error)throw error;if(!session){location.href="../login.html";return}
-  const profile=await invoke("profile");window._employeeProfile=profile;const staff=Boolean(profile.staff),investor=Boolean(profile.investor);
+  const profile=await invoke("profile");window._employeeProfile=profile;const staff=Boolean(profile.staff),investor=Boolean(profile.investor);if(profile.staff)subscribeEmployeeEarnings(profile);
   if(!staff&&!investor){$("welcome").textContent="Earnings & Returns";$("rolePill").textContent="No linked employee or investor profile";showMessage("This login is not linked to an employee or investor record yet.");return}
   $("rolePill").textContent=staff&&investor?"Employee + Investor account":staff?"Employee account":"Investor account";
   $("welcome").textContent="Your Earnings & Returns";
