@@ -215,12 +215,12 @@ Deno.serve(async (req) => {
           .eq("investor_id", investorId)
           .is("deleted_at", null)
           .order("date", { ascending: false })
-          .limit(10),
+          .limit(500),
         admin.from("share_transactions")
           .select("id, date, action, delta, equity_after, reference")
           .eq("investor_id", investorId)
           .order("date", { ascending: false })
-          .limit(10),
+          .limit(500),
       ]);
 
       if (investorResult.error || investmentsResult.error || transactionsResult.error) {
