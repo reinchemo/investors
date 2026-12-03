@@ -1033,7 +1033,7 @@ Deno.serve(async (req) => {
         if (!recipient) continue;
         const date = txn.actual_date || txn.date;
         const amount = Number(txn.amount || 0);
-        const duplicate = payrollRows.some((payment: any) =>
+        const duplicate = Boolean(txn.payroll_run_id) && payrollRows.some((payment: any) =>
           String(payment.date || "").slice(0, 7) === String(date || "").slice(0, 7) &&
           Math.abs(Number(payment.amount || 0) - amount) <= 1.01
         );
