@@ -85,6 +85,19 @@ Deno.serve(async (req: Request) => {
 
     if (action === "create_salary_deduction") {
       const staffId = Number(body.staff_id);
+      const mpesaMessage = String(body.mpesa_message || "").trim().slice(0,2000);
+      const mpesaReference = String(body.mpesa_reference || "").trim().toUpperCase();
+      const extracted = mpesaMessage.match(/(?:Ksh|KES)\.?\s*([\d,]+(?:\.\d{1,2})?)/i);
+      const extractedAmount = extracted ? Number(extracted[1].replace(/,/g,"")) : NaN;
+      if (!mpesaMessage || !/^[A-Z0-9]{8,12}$/.test(mpesaReference) || !Number.isFinite(extractedAmount) || Math.abs(extractedAmount-Number(body.amount))>0.009) return reply({error:"The pasted M-PESA message, transaction code and extracted amount must be valid."},400);
+      const dateMatch=mpesaMessage.match(/on\s+(\d{1,2})\/(\d{1,2})\/(\d{2,4})/i);
+      const mpesaDate=dateMatch ? `${dateMatch[3].length===2?"20"+dateMatch[3]:dateMatch[3]}-${dateMatch[2].padStart(2,"0")}-${dateMatch[1].padStart(2,"0")}` : new Date().toISOString().slice(0,10);
+      const {data:dup,error:dupErr}=await admin.from("staff_salary_deductions").select("id").eq("mpesa_reference",mpesaReference).maybeSingle();
+      if(dupErr) throw dupErr;
+      if(dup) return reply({error:"This M-PESA message has already been recorded as a deduction.",duplicate:true},409);
+      const {data:dupTxn,error:dupTxnErr}=await admin.from("transactions").select("id").eq("reference",mpesaReference).is("deleted_at",null).maybeSingle();
+      if(dupTxnErr) throw dupTxnErr;
+      if(dupTxn) return reply({error:"This M-PESA reference already exists in Finance. No duplicate record was created.",duplicate:true},409);
       const amount = Number(body.amount);
       const reason = String(body.reason || "").trim();
       const deductionType = String(body.deduction_type || "one_time");
@@ -104,23 +117,32 @@ Deno.serve(async (req: Request) => {
       if (employeeError) throw employeeError;
       if (!employee || employee.status !== "active") return reply({ error: "Only active employees can receive a new deduction." }, 404);
 
-      const { data, error } = await admin.from("staff_salary_deductions").insert({
-        staff_id: staffId,
-        amount,
-        reason,
-        deduction_type: deductionType,
-        effective_period: effectivePeriod,
-        status: "approved",
-        created_by: authData.user.id,
-      }).select("id,staff_id,amount,reason,deduction_type,effective_period,status,created_at,created_by").single();
-      if (error) throw error;
-
-      return reply({
-        success: true,
-        deduction: data,
-        employee: { id: employee.id, full_name: employee.full_name, employee_number: employee.employee_number },
-        message: "Deduction recorded. The employee's basic salary was not changed.",
-      });
+      const {data:expense,error:expenseError}=await admin.from("transactions").insert({
+        id:"TXN-DED-"+crypto.randomUUID(),date:mpesaDate,actual_date:mpesaDate,txn_date:mpesaDate,
+        type:"expense",category:"Salaries",description:`Salary deduction for ${employee.full_name} — ${reason}`,
+        amount,net_amount:amount,fee:0,method:"mpesa",reference:mpesaReference,status:"posted",
+        recon_status:"verified",staff_id:staffId,source:"salary_deduction_mpesa",raw_message:mpesaMessage,
+        notes:`M-PESA deduction ${mpesaReference}; payroll period ${effectivePeriod}`,created_by:authData.user.id,updated_by:authData.user.id
+      }).select("id,amount,category,date,reference,status").single();
+      if(expenseError){if(expenseError.code==="23505")return reply({error:"This M-PESA reference already exists in Finance."},409);throw expenseError;}
+      const {data,error}=await admin.from("staff_salary_deductions").insert({
+        staff_id:staffId,amount,reason,deduction_type:deductionType,effective_period:effectivePeriod,status:"approved",
+        created_by:authData.user.id,mpesa_reference:mpesaReference,finance_transaction_id:expense.id
+      }).select("id,staff_id,amount,reason,deduction_type,effective_period,status,created_at,created_by,mpesa_reference,finance_transaction_id").single();
+      if(error){await admin.from("transactions").delete().eq("id",expense.id);if(error.code==="23505")return reply({error:"This M-PESA reference has already been used."},409);throw error;}
+      const {data:link,error:linkError}=await admin.from("personal_portal_accounts").select("user_id").eq("staff_id",staffId).eq("account_status","active").maybeSingle();
+      if(linkError)throw linkError;
+      let notified=false;
+      if(link?.user_id){
+        const {error:nErr}=await admin.from("notifications").insert({
+          recipient_user_id:link.user_id,kind:"salary_deduction",severity:"warning",title:"Salary deduction recorded",
+          body:`A deduction of KSh ${amount.toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2})} was recorded for ${effectivePeriod}. Reason: ${reason}. M-PESA reference: ${mpesaReference}.`,
+          link_view:"earnings",link_ref:String(data.id),dedupe_key:"salary-deduction:"+data.id,created_by:authData.user.id,
+          metadata:{staff_id:staffId,deduction_id:data.id,amount,effective_period:effectivePeriod,mpesa_reference:mpesaReference,finance_transaction_id:expense.id}
+        });
+        if(nErr)throw nErr;notified=true;
+      }
+      return reply({success:true,deduction:data,finance_expense:expense,notification_sent:notified,employee:{id:employee.id,full_name:employee.full_name,employee_number:employee.employee_number},message:"Deduction saved and Salary expenditure posted. "+(notified?"Employee portal notified.":"No active portal account is linked to this employee.")});
     }
 
 
