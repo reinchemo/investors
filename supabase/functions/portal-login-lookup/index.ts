@@ -53,11 +53,17 @@ Deno.serve(async (req: Request) => {
     }
 
     // Resolve investors and short-term/other funders using their registered contact details.
-    let partyQuery = admin.from("funding_parties").select("id,email,phone,status");
-    if (identifier.includes("@")) partyQuery = partyQuery.ilike("email", `%<${email}%`).or(`email.ilike.${email},email.ilike.%<${email}%`);
-    else partyQuery = partyQuery.in("phone", phones);
-    const { data: parties, error: partyError } = await partyQuery.limit(10);
+    const partyQuery = admin.from("funding_parties").select("id,email,phone,status");
+    const { data: allParties, error: partyError } = await partyQuery.limit(500);
     if (partyError) throw partyError;
+    const parties = (allParties || []).filter((party: any) => {
+      if (identifier.includes("@")) {
+        const stored = String(party.email || "").toLowerCase();
+        return stored === email || stored.includes(`<${email}`) || stored.includes(email);
+      }
+      return phones.includes(String(party.phone || "").replace(/\\D/g, "")) ||
+        phones.some((phone) => phone.replace(/^254/, "0") === String(party.phone || "").replace(/\\D/g, ""));
+    });
 
     for (const party of parties || []) {
       const { data: account, error: accountError } = await admin.from("personal_portal_accounts")
