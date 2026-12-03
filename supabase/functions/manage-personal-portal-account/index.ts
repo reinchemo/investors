@@ -758,6 +758,40 @@ Deno.serve(async (request: Request): Promise<Response> => {
       return jsonResponse(200,{success:true,message:"Short-term funder login created. Share the username and temporary password securely.",account:{...account,username}},origin);
     }
 
+    if (action === "reset_funder_email_phone_login") {
+      const funderId = body.funder_id;
+      if (!validId(funderId)) return jsonResponse(400, { error: "Invalid funder record." }, origin);
+      const { data: funder, error: funderError } = await supabaseAdmin
+        .from("funding_parties").select("id,legal_name,email,phone,status").eq("id", funderId).maybeSingle();
+      if (funderError || !funder) return jsonResponse(404, { error: "Funder record not found." }, origin);
+      const email = String(funder.email || "").trim().toLowerCase();
+      const phone = String(funder.phone || "").replace(/\\s+/g, "");
+      if (!email || !email.includes("@")) return jsonResponse(400, { error: "A valid funder email address is required." }, origin);
+      if (phone.replace(/\\D/g, "").length < 8) return jsonResponse(400, { error: "A valid funder phone number is required before it can be used as the password." }, origin);
+      const { data: link, error: linkError } = await supabaseAdmin.from("personal_portal_accounts")
+        .select("id,user_id,account_status").eq("funder_id", funderId).maybeSingle();
+      if (linkError || !link) return jsonResponse(404, { error: "No portal account is linked to this funder." }, origin);
+      const { data: authData, error: authError } = await supabaseAdmin.auth.admin.getUserById(link.user_id);
+      if (authError || !authData.user) return jsonResponse(404, { error: "The linked authentication account could not be found." }, origin);
+      const { data: updated, error: updateError } = await supabaseAdmin.auth.admin.updateUserById(link.user_id, {
+        email, password: phone, email_confirm: true,
+        user_metadata: { ...(authData.user.user_metadata || {}), full_name: funder.legal_name, portal_username: email, account_type: "short_term_funder", must_change_password: true }
+      });
+      if (updateError || !updated.user) return jsonResponse(409, { error: updateError?.message || "Unable to update funder email and password." }, origin);
+      const { error: profileError } = await supabaseAdmin.from("profiles").upsert({
+        id: link.user_id, full_name: funder.legal_name, email, phone: funder.phone, username: email
+      }, { onConflict: "id" });
+      if (profileError) return jsonResponse(500, { error: "Authentication updated, but the profile contact details could not be synchronized." }, origin);
+      const { error: activateError } = await supabaseAdmin.from("personal_portal_accounts")
+        .update({ account_status: "active", updated_at: new Date().toISOString() }).eq("id", link.id);
+      if (activateError) return jsonResponse(500, { error: "Credentials updated, but portal access could not be activated." }, origin);
+      await writeAuditLog({ actor: user.id, action: "PORTAL_FUNDER_EMAIL_PHONE_PASSWORD_RESET", entityId: link.id,
+        before: { user_id: link.user_id, email: authData.user.email, password_changed: false },
+        after: { user_id: link.user_id, email, password_changed: true, reset_at: new Date().toISOString() },
+        ipAddress: request.headers.get("x-forwarded-for"), deviceInfo: request.headers.get("user-agent") });
+      return jsonResponse(200, { success: true, email, phone, message: "Funder login reset. Use the registered email and phone number as the initial password." }, origin);
+    }
+
     // =====================================================
     // ACTIONS BELOW REQUIRE A TARGET USER ID
     // =====================================================
