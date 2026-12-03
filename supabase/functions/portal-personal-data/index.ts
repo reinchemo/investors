@@ -952,66 +952,116 @@ Deno.serve(async (req) => {
 
     // ==========================================
     // PERSONAL EMPLOYEE PAYMENT HISTORY
-    // Only records linked by the immutable staff_id are shown.
-    // Legacy name-only rows are excluded because the employees
-    // table has no staff_id relationship and cannot be safely mapped.
+    // Reconcile verified payroll payments with posted Finance salary entries.
+    // Legacy numeric IDs are not used because they collide with current staff IDs.
     // ==========================================
     if (action === "payments") {
-      if (!account.staff_id) {
-        return jsonResponse({ success: true, payments: [], legacy_history_not_linked: false, message: "This account has no employee classification." });
-      }
+      if (!account.staff_id) return jsonResponse({ success: true, payments: [], lifetime_paid_total: 0, first_paid_date: null });
 
-      const [employeeResult, paymentsResult, staffNamesResult] = await Promise.all([
+      const [employeeResult, paymentsResult, staffNamesResult, linkedTxnResult, unlinkedTxnResult] = await Promise.all([
         admin.from("staff").select("id,full_name").eq("id", account.staff_id).maybeSingle(),
-        admin.from("payroll_payments").select("id,payroll_run_id,employee_id,employee_name,txn_date,gross_amount,fee,payment_method,reference,status,status_updated_at").eq("status","paid").order("txn_date",{ascending:false}).limit(1000),
-        admin.from("staff").select("id,full_name").not("full_name","is",null)
+        admin.from("payroll_payments").select("id,payroll_run_id,employee_id,employee_name,txn_date,gross_amount,fee,payment_method,reference,status,status_updated_at").eq("status","paid").order("txn_date",{ascending:false}).limit(5000),
+        admin.from("staff").select("id,full_name").not("full_name","is",null).is("deleted_at",null),
+        admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id,payroll_run_id").eq("staff_id",account.staff_id).eq("status","posted").is("deleted_at",null).ilike("category","%salar%").order("date",{ascending:false}).limit(2000),
+        admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id,payroll_run_id").is("staff_id",null).eq("status","posted").is("deleted_at",null).ilike("category","%salar%").order("date",{ascending:false}).limit(2000)
       ]);
 
-      if (employeeResult.error || paymentsResult.error || staffNamesResult.error) {
-        console.error("Personal payment history:", employeeResult.error, paymentsResult.error, staffNamesResult.error);
+      if (employeeResult.error || paymentsResult.error || staffNamesResult.error || linkedTxnResult.error || unlinkedTxnResult.error) {
+        console.error("Personal payment reconciliation:", employeeResult.error, paymentsResult.error, staffNamesResult.error, linkedTxnResult.error, unlinkedTxnResult.error);
         return jsonResponse({ error: "Unable to load your verified salary payment history." }, 500);
       }
 
       const employee = employeeResult.data;
-      if (!employee) return jsonResponse({ success: true, payments: [] });
+      if (!employee) return jsonResponse({ success: true, payments: [], lifetime_paid_total: 0, first_paid_date: null });
 
-      const nameKey = (value: unknown) => String(value || "")
-        .normalize("NFKD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, " ")
-        .trim()
-        .split(/\s+/)
-        .filter(Boolean)
-        .sort()
-        .join(" ");
+      const nameKey = (value: unknown) => String(value || "").normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ")
+        .trim().split(/\s+/).filter(Boolean).sort().join(" ");
       const employeeKey = nameKey(employee.full_name);
-      const sameNameStaff = (staffNamesResult.data || []).filter((row: any) => nameKey(row.full_name) === employeeKey);
+      const staffRows = staffNamesResult.data || [];
+      const sameNameStaff = staffRows.filter((row: any) => nameKey(row.full_name) === employeeKey);
       const nameMatchIsUnique = sameNameStaff.length === 1 && Number(sameNameStaff[0].id) === Number(account.staff_id);
-      const personalRows = (paymentsResult.data || []).filter((payment: any) =>
+      const matchesEmployee = (payment: any) =>
         String(payment.employee_id || "") === String(account.staff_id) ||
-        (nameMatchIsUnique && employeeKey && nameKey(payment.employee_name) === employeeKey)
-      );
+        (nameMatchIsUnique && employeeKey && nameKey(payment.employee_name) === employeeKey);
 
-      const payments = personalRows.map((item: any) => ({
-        id: item.id,
-        date: item.txn_date,
-        description: "Salary payment" + (item.payroll_run_id ? " · Payroll run " + item.payroll_run_id : ""),
-        amount: Number(item.gross_amount || 0),
-        net: Number(item.gross_amount || 0),
-        fee: Number(item.fee || 0),
-        method: item.payment_method || null,
-        reference: item.reference || null,
-        status: "Paid",
-        source: "verified_payroll_payment",
-        payment_status: "paid"
+      const payrollRows = (paymentsResult.data || []).filter(matchesEmployee).map((item: any) => ({
+        id: item.id, date: item.txn_date,
+        description: "Verified payroll payment" + (item.payroll_run_id ? " · Payroll run " + item.payroll_run_id : ""),
+        amount: Number(item.gross_amount || 0), net: Number(item.gross_amount || 0),
+        fee: Number(item.fee || 0), method: item.payment_method || null,
+        reference: item.reference || null, status: "Paid", source: "verified_payroll_payment",
+        payment_status: "paid", counted_in_total: true
       }));
 
+      // Match legacy Finance descriptions only when the recipient is explicit:
+      // the final sentence/segment begins with a unique staff first name, or
+      // the description begins with the employee's full name.
+      const uniqueFirstNames = new Map<string, any[]>();
+      for (const row of staffRows) {
+        const first = String(row.full_name || "").trim().split(/\s+/)[0]?.toLowerCase();
+        if (first) uniqueFirstNames.set(first, [...(uniqueFirstNames.get(first) || []), row]);
+      }
+      const recipientForTransaction = (txn: any) => {
+        const description = String(txn.description || "").trim();
+        if (/sim.?card|manual recharge|recharge alert|router|internet plan/i.test(description)) return null;
+        const normalizedDescription = nameKey(description);
+        const normalizedEmployee = nameKey(employee.full_name);
+        if (normalizedEmployee && normalizedDescription.startsWith(normalizedEmployee + " ")) return employee;
+        const segments = description.split(/[.,]\s*/).map((part: string) => part.trim()).filter(Boolean);
+        const tail = segments.length ? segments[segments.length - 1] : description;
+        const targetText = tail.replace(/^paid to\s+/i, "").trim();
+        const first = targetText.split(/\s+/)[0]?.toLowerCase();
+        const matches = uniqueFirstNames.get(first) || [];
+        return matches.length === 1 && Number(matches[0].id) === Number(account.staff_id) ? matches[0] : null;
+      };
+
+      const financeCandidates = [
+        ...(linkedTxnResult.data || []).map((txn: any) => ({ txn, explicitlyLinked: true })),
+        ...(unlinkedTxnResult.data || []).map((txn: any) => ({ txn, explicitlyLinked: false }))
+      ];
+      const financeRows: any[] = [];
+      let linkedLedgerDuplicates = 0;
+      for (const candidate of financeCandidates) {
+        const txn = candidate.txn;
+        const recipient = candidate.explicitlyLinked
+          ? (Number(txn.staff_id) === Number(account.staff_id) ? employee : null)
+          : recipientForTransaction(txn);
+        if (!recipient) continue;
+        const date = txn.actual_date || txn.date;
+        const amount = Number(txn.amount || 0);
+        const duplicate = payrollRows.some((payment: any) =>
+          String(payment.date || "").slice(0, 7) === String(date || "").slice(0, 7) &&
+          Math.abs(Number(payment.amount || 0) - amount) <= 1.01
+        );
+        if (duplicate) linkedLedgerDuplicates++;
+        financeRows.push({
+          id: "finance-" + txn.id, date,
+          description: /advance/i.test(String(txn.description || "")) ? "Salary advance recorded in Finance" : "Salary payment recorded in Finance",
+          amount, net: Number(txn.net_amount ?? txn.amount ?? 0),
+          fee: Number(txn.fee || Math.max(0, amount - Number(txn.net_amount ?? amount))),
+          method: txn.method || null, reference: txn.reference || txn.id,
+          status: duplicate ? "Linked payroll ledger entry" : "Posted Finance entry",
+          source: "finance_salary_transaction", payment_status: "posted",
+          counted_in_total: !duplicate, related_payroll_record: duplicate
+        });
+      }
+
+      const payments = [...payrollRows, ...financeRows].sort((a: any, b: any) => String(b.date || "").localeCompare(String(a.date || "")));
+      const lifetimePaidTotal = payments.reduce((sum: number, item: any) =>
+        sum + (item.counted_in_total === false ? 0 : Number(item.amount || 0)), 0);
+      const paidDates = payments.filter((item: any) => item.counted_in_total !== false && item.date).map((item: any) => String(item.date)).sort();
+
       return jsonResponse({
-        success: true,
-        payments,
-        legacy_history_not_linked: false,
-        message: "Historical and current salary payments marked paid in the payroll register are shown here."
+        success: true, payments,
+        lifetime_paid_total: Math.round(lifetimePaidTotal * 100) / 100,
+        first_paid_date: paidDates[0] || null,
+        reconciliation: {
+          payroll_records: payrollRows.length, finance_entries: financeRows.length,
+          additional_finance_entries: financeRows.filter((item: any) => item.counted_in_total !== false).length,
+          linked_ledger_duplicates: linkedLedgerDuplicates
+        },
+        message: "Verified payroll payments and individually attributable posted salary entries from Finance are shown. Duplicate ledger mirrors are displayed but excluded from the lifetime total."
       });
     }
 
