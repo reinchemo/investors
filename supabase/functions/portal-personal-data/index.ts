@@ -965,8 +965,8 @@ Deno.serve(async (req) => {
         admin.from("staff").select("id,full_name").eq("id", account.staff_id).maybeSingle(),
         admin.from("payroll_payments").select("id,payroll_run_id,employee_id,employee_name,txn_date,gross_amount,fee,payment_method,reference,status,status_updated_at").eq("status","paid").order("txn_date",{ascending:false}).limit(5000),
         admin.from("staff").select("id,full_name").not("full_name","is",null).is("deleted_at",null),
-        admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id,payroll_run_id").eq("staff_id",account.staff_id).eq("status","posted").is("deleted_at",null).or("category.ilike.%salar%,category.ilike.%casual payment%").order("date",{ascending:false}).limit(2000),
-        admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id,payroll_run_id").is("staff_id",null).eq("status","posted").is("deleted_at",null).or("category.ilike.%salar%,category.ilike.%casual payment%").order("date",{ascending:false}).limit(2000)
+        admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id,payroll_run_id").eq("staff_id",account.staff_id).eq("status","posted").is("deleted_at",null).or("category.ilike.%salar%,category.ilike.%casual%").order("date",{ascending:false}).limit(2000),
+        admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id,payroll_run_id").is("staff_id",null).eq("status","posted").is("deleted_at",null).or("category.ilike.%salar%,category.ilike.%casual%").order("date",{ascending:false}).limit(2000)
       ]);
 
       if (employeeResult.error || paymentsResult.error || staffNamesResult.error || linkedTxnResult.error || unlinkedTxnResult.error) {
@@ -1017,8 +1017,10 @@ Deno.serve(async (req) => {
         const segments = description.split(/[.,]\s*/).map((part: string) => part.trim()).filter(Boolean);
         const tail = segments.length ? segments[segments.length - 1] : description;
         const targetText = tail.replace(/^paid to\s+/i, "").trim();
+        const leadingFirst = targetText.split(/\s+/)[0]?.toLowerCase();
+        const leadingMatches = uniqueFirstNames.get(leadingFirst) || [];
         const trailingRecipient = targetText.match(/(?:^|[\s.,])([a-z]+)(?:\s+(?:payment|salary|advance|casual(?:\s+labour)?|labour))?$/i);
-        const rawFirst = trailingRecipient?.[1]?.toLowerCase() || targetText.split(/\s+/)[0]?.toLowerCase();
+        const rawFirst = leadingMatches.length === 1 ? leadingFirst : (trailingRecipient?.[1]?.toLowerCase() || leadingFirst);
         // "Keth" is a one-letter typo in a posted salary-advance description;
         // accept it only in the explicit advance/salary context.
         const first = rawFirst === "keth" && /advance|salary/i.test(targetText) ? "keith" : rawFirst;
@@ -1066,7 +1068,7 @@ Deno.serve(async (req) => {
       const { data: otherTxnRows, error: otherTxnError } = await admin.from("transactions")
         .select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id")
         .is("staff_id", null).eq("status", "posted").is("deleted_at", null)
-        .not("category", "ilike", "%salar%").not("category", "ilike", "%casual payment%")
+        .not("category", "ilike", "%salar%").not("category", "ilike", "%casual%")
         .order("date", { ascending: false }).limit(5000);
       if (otherTxnError) {
         console.error("Other personal Finance history:", otherTxnError);
