@@ -3947,7 +3947,14 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                 <button class="btn btn-primary" id="attLoadTeamBtn"><i class="fas fa-search"></i> Load records</button>
                 <button class="btn btn-ghost" id="attRefreshBtn"><i class="fas fa-sync"></i> Refresh</button>
             </div>
-            <div class="table-section">
+<div class="filter-bar" style="margin-bottom:1rem;align-items:center;">
+                <label for="adminAttendanceStaff" style="margin:0;">Record attendance for</label>
+                <select id="adminAttendanceStaff" style="min-width:220px;flex:1;"><option value="">Select employee</option></select>
+                <button class="btn btn-primary" id="adminAttendanceCheckIn"><i class="fas fa-right-to-bracket"></i> Admin check-in</button>
+                <button class="btn btn-ghost" id="adminAttendanceCheckOut"><i class="fas fa-right-from-bracket"></i> Admin check-out</button>
+                <span class="muted" style="font-size:.72rem;">Uses current Kenya time. New entries remain pending until approved.</span>
+            </div>
+                        <div class="table-section">
                 <div class="table-section-header">
                     <h4><i class="fas fa-list" style="color:#5fc7bc;margin-right:.4rem;"></i> Employee attendance submissions</h4>
                     <span class="muted" style="font-size:.75rem;">All times shown in Kenya time (EAT)</span>
@@ -8747,19 +8754,42 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
             }).join('');
         }
 
+        let portalAttendanceApprovals=[];
+        let portalCorrectionApprovals=[];
+        async function loadPortalAttendanceApprovals(){
+            const result=await callAttendanceManagement("approval_queue");
+            portalAttendanceApprovals=result.attendance||[];
+            portalCorrectionApprovals=result.corrections||[];
+        }
+        async function reviewPortalAttendance(id,decision){
+            let notes="";
+            if(decision==="rejected"){notes=prompt("Reason for rejecting this attendance:")||"";if(!notes.trim())return;}
+            else if(!confirm("Approve this attendance record? It will count as an approved paid day where applicable."))return;
+            try{await callAttendanceManagement("review_attendance",{attendance_id:Number(id),decision,review_notes:notes.trim()});showToast("Attendance "+decision+".","success");await refreshApprovalCentre();await fetchAttendanceToday();}
+            catch(e){showToast("Attendance review failed: "+e.message,"error");}
+        }
+        async function reviewPortalCorrection(id,decision){
+            let notes="";
+            if(decision==="rejected"){notes=prompt("Reason for rejecting this correction:")||"";if(!notes.trim())return;}
+            else if(!confirm("Approve this attendance correction?"))return;
+            try{await callAttendanceManagement("review_correction",{request_id:Number(id),decision,review_notes:notes.trim()});showToast("Attendance correction "+decision+".","success");await refreshApprovalCentre();await fetchAttendanceCorrections();}
+            catch(e){showToast("Correction review failed: "+e.message,"error");}
+        }
         function renderApprovals() {
             const body=document.getElementById('approvalsBody'); if(!body)return;
             const txns=transactions.filter(t=>t.status==='pending');
             const leaves=leaveRequests.filter(x=>x.status==='pending');
             const overtime=overtimeEntries.filter(x=>x.status==='pending');
             const advances=salaryAdvanceRows.filter(x=>['requested','pending'].includes(String(x.status||'').toLowerCase()));
-            const total=txns.length+leaves.length+overtime.length+advances.length;
+            const total=txns.length+leaves.length+overtime.length+advances.length+portalAttendanceApprovals.length+portalCorrectionApprovals.length;
             document.getElementById('approvalsBadge').textContent=total;
             document.getElementById('approvalTotalCount').textContent=total;
             document.getElementById('approvalLeaveCount').textContent=leaves.length;
-            document.getElementById('approvalStaffCount').textContent=overtime.length+advances.length;
+            document.getElementById('approvalStaffCount').textContent=overtime.length+advances.length+portalAttendanceApprovals.length+portalCorrectionApprovals.length;
             if(!total){body.innerHTML='<tr><td colspan="7"><div class="empty-row"><i class="fas fa-check-circle"></i>No pending requests. All caught up!</div></td></tr>';return;}
             const rows=[];
+            portalAttendanceApprovals.forEach(a=>{const id=Number(a.id),emp=a.staff||{};rows.push({id:'ATT-'+id,date:a.submitted_at||a.date,type:'Attendance approval',person:emp.full_name||('Staff #'+a.staff_id),details:a.date+' · Check-in '+attendanceTime(a.check_in)+' · Check-out '+attendanceTime(a.check_out)+' · '+(a.notes||'Employee attendance submitted'),amount:'—',actions:'<button class="approve-btn" onclick="reviewPortalAttendance('+id+',\'approved\')" title="Approve attendance"><i class="fas fa-check"></i></button> <button class="del-btn" onclick="reviewPortalAttendance('+id+',\'rejected\')" title="Reject attendance"><i class="fas fa-times"></i></button>'});});
+            portalCorrectionApprovals.forEach(c=>{const id=Number(c.id),emp=c.staff||{};rows.push({id:'COR-'+id,date:c.created_at,type:'Attendance correction',person:emp.full_name||('Staff #'+c.staff_id),details:c.reason+' · Requested check-in '+attendanceTime(c.requested_check_in)+' · check-out '+attendanceTime(c.requested_check_out),amount:'—',actions:'<button class="approve-btn" onclick="reviewPortalCorrection('+id+',\'approved\')" title="Approve correction"><i class="fas fa-check"></i></button> <button class="del-btn" onclick="reviewPortalCorrection('+id+',\'rejected\')" title="Reject correction"><i class="fas fa-times"></i></button>'});});
             leaves.forEach(l=>{const emp=staff.find(x=>Number(x.id)===Number(l.staffId));rows.push({id:l.id,date:l.createdAt||l.startDate,type:'Leave request',person:emp?.fullName||('Staff #'+l.staffId),details:leaveTypeLabel(l.leaveType)+' · '+l.startDate+' → '+l.endDate+' · '+(l.reason||''),amount:l.days+' day(s)',actions:'<button class="approve-btn" onclick="approveLeave('+Number(l.id)+')" title="Approve leave"><i class="fas fa-check"></i></button> <button class="del-btn" onclick="rejectLeave('+Number(l.id)+')" title="Reject leave"><i class="fas fa-times"></i></button>'});});
             advances.forEach(a=>{const emp=a.employee||{},id=Number(a.id);rows.push({id:a.id,date:a.requested_at,type:'Salary advance',person:emp.full_name||('Staff #'+a.staff_id),details:a.reason||'Salary advance request',amount:deductionMoney(a.request_amount),actions:'<button class="approve-btn" onclick="handleSalaryAdvanceAction(\'approve\','+id+')" title="Approve advance"><i class="fas fa-check"></i></button> <button class="del-btn" onclick="handleSalaryAdvanceAction(\'reject\','+id+')" title="Reject advance"><i class="fas fa-times"></i></button>'});});
             overtime.forEach(o=>{const emp=staff.find(x=>Number(x.id)===Number(o.staffId)),id=Number(o.id);rows.push({id:o.id,date:o.createdAt,type:'Overtime request',person:emp?.fullName||('Staff #'+o.staffId),details:o.period+' · '+o.hours+' hour(s) · '+(o.reason||''),amount:deductionMoney(o.amount),actions:'<button class="approve-btn" onclick="approveOvertime('+id+')" title="Approve overtime"><i class="fas fa-check"></i></button> <button class="del-btn" onclick="rejectOvertime('+id+')" title="Reject overtime"><i class="fas fa-times"></i></button>'});});
@@ -8769,9 +8799,9 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
         }
         async function refreshApprovalCentre(){
             const status=document.getElementById('approvalsSyncStatus');if(status)status.textContent='Refreshing requests…';
-            await Promise.allSettled([fetchLeave(),fetchOvertime(),loadSalaryAdvances()]);
+            const results=await Promise.allSettled([fetchLeave(),fetchOvertime(),loadSalaryAdvances(),loadPortalAttendanceApprovals()]);
             renderApprovals();
-            if(status)status.textContent='Last refreshed '+new Date().toLocaleTimeString('en-KE')+'. Refreshes every 15 seconds while this section is open.';
+            if(status)status.textContent=results[3].status==='rejected'?'Attendance approvals could not load: '+(results[3].reason?.message||'Permission or network error'):'Last refreshed '+new Date().toLocaleTimeString('en-KE')+'. Refreshes every 15 seconds while this section is open.';
         }
         let approvalRefreshTimer=null;
         function startApprovalRefresh(){
@@ -14204,7 +14234,7 @@ async function openTaskModal(taskId = null) {
                     <td style="font-family:'JetBrains Mono',monospace;">${attendanceTime(r.check_out)}</td>
                     <td><span style="display:inline-block;padding:.3rem .55rem;border-radius:20px;font-size:.7rem;font-weight:700;text-transform:capitalize;background:${r.status === "approved" ? "rgba(62,214,160,.14)" : r.status === "rejected" ? "rgba(255,113,133,.14)" : "rgba(255,189,105,.14)"};color:${r.status === "approved" ? "#73e2b8" : r.status === "rejected" ? "#ff9eaa" : "#ffd18b"};">${escapeHTML(attendanceStatusLabel(r.status))}</span></td>
                     <td>${escapeHTML(r.approval_notes || r.notes || "—")}</td>
-                    <td>${reviewable ? `<button class="btn btn-primary" style="padding:.4rem .65rem;font-size:.72rem;min-height:30px;" data-att-review="approved" data-id="${r.id}"><i class="fas fa-check"></i> Approve</button> <button class="btn btn-ghost" style="padding:.4rem .65rem;font-size:.72rem;min-height:30px;color:#ff9eaa;" data-att-review="rejected" data-id="${r.id}"><i class="fas fa-times"></i> Reject</button>` : '<span class="muted">Reviewed</span>'}</td>
+                    <td>${reviewable ? '<span class="muted">Awaiting decision in Finance Approval Centre</span>' : '<span class="muted">Reviewed</span>'}</td>
                 </tr>`;
             }).join("");
         }
@@ -14268,20 +14298,20 @@ async function openTaskModal(taskId = null) {
             }
         }
 
-        async function reviewAttendanceRecord(id, decision) {
-            let notes = "";
-            if (decision === "rejected") {
-                notes = prompt("Enter the reason for rejecting this attendance record:");
-                if (!notes || !notes.trim()) return;
-            } else {
-                if (!confirm("Approve this attendance record? Approved attendance can be included in paid days.")) return;
-                notes = prompt("Approval notes (optional):") || "";
-            }
+        async function reviewAttendanceRecord(id, decision) { showToast("Attendance decisions are handled in the Finance Approval Centre.", "info"); }
+        async function reviewAttendanceCorrection(id, decision) { showToast("Correction decisions are handled in the Finance Approval Centre.", "info"); }
+        async function adminRecordAttendance(operation) {
+            const staffId=Number(document.getElementById("adminAttendanceStaff")?.value||0);
+            if(!staffId) return showToast("Select an employee first.","error");
+            const employee=staff.find(x=>Number(x.id)===staffId);
+            const label=employee?.fullName||employee?.full_name||("Staff #"+staffId);
+            if(!confirm("Record "+operation.replace("_"," ")+" for "+label+" using the current Kenya time? The entry will still require approval.")) return;
             try {
-                await callAttendanceManagement("review_attendance", { attendance_id: Number(id), decision, review_notes: notes.trim() });
-                showToast("Attendance " + decision + " successfully.", "success");
+                const result=await callAttendanceManagement("admin_record_attendance",{staff_id:staffId,operation});
+                showToast(result.message||"Attendance recorded.","success");
                 await fetchAttendanceToday();
-            } catch (e) { showToast("Attendance review failed: " + e.message, "error"); }
+                await refreshApprovalCentre();
+            } catch(e) { showToast("Could not record attendance: "+e.message,"error"); }
         }
 
         async function reviewAttendanceCorrection(id, decision) {
@@ -14381,6 +14411,10 @@ async function openTaskModal(taskId = null) {
             const dateInput = document.getElementById("attendanceDate");
             if (dateInput) dateInput.value = attendanceKenyaDate();
             document.getElementById("attLoadTeamBtn")?.addEventListener("click", fetchAttendanceToday);
+            document.getElementById("adminAttendanceCheckIn")?.addEventListener("click",()=>adminRecordAttendance("check_in"));
+            document.getElementById("adminAttendanceCheckOut")?.addEventListener("click",()=>adminRecordAttendance("check_out"));
+            const adminAttendanceSelect=document.getElementById("adminAttendanceStaff");
+            if(adminAttendanceSelect) adminAttendanceSelect.innerHTML='<option value="">Select employee</option>'+staff.filter(x=>String(x.status||"").toLowerCase()==="active").map(x=>'<option value="'+Number(x.id)+'">'+escapeHTML(x.fullName||x.full_name||"Employee")+'</option>').join("");
             document.getElementById("attRefreshBtn")?.addEventListener("click", () => Promise.all([fetchAttendanceToday(), fetchAttendanceCorrections()]));
             document.getElementById("attRefreshCorrectionsBtn")?.addEventListener("click", fetchAttendanceCorrections);
             document.getElementById("attRefreshHolidaysBtn")?.addEventListener("click", fetchAttendanceHolidays);
