@@ -40,6 +40,58 @@ Deno.serve(async (req: Request) => {
       if (!staff || staff.status !== "active" || staff.deleted_at) return null;
       return staff;
     };
+
+    const queueCustomerUpdate = async (task: any, eventType: string, message: string, metadata: Record<string, unknown> = {}) => {
+      if (!task?.customer_phone) return;
+      const channels = Array.isArray(task.customer_notification_channels) && task.customer_notification_channels.length
+        ? task.customer_notification_channels : ["whatsapp"];
+      for (const channel of channels) {
+        if (!["whatsapp", "sms"].includes(channel)) continue;
+        const { error } = await admin.from("notification_queue").insert({
+          event_type: eventType, channel, recipient_contact: task.customer_phone,
+          payload: { message, task_id: task.id, ticket_reference: task.ticket_reference, ...metadata },
+          status: "pending", scheduled_for: new Date().toISOString()
+        });
+        if (error) console.error("Customer ticket notification queue failed", error);
+      }
+      const { error: historyError } = await admin.from("ticket_communication_history").insert({
+        task_id: task.id, event_type: eventType, message,
+        recipient_contact: task.customer_phone, channel: channels.join(","),
+        actor_user_id: user.id, metadata
+      });
+      if (historyError) console.error("Ticket communication history insert failed", historyError);
+    };
+
+    if (action === "create_ticket") {
+      if (!(await managementPermission("edit"))) return reply({ error: "Tasks edit permission required." }, 403);
+      const customerName = String(body.customer_name || "").trim();
+      const customerPhone = String(body.customer_phone || "").trim();
+      const complaint = String(body.complaint || body.customer_complaint || "").trim();
+      const title = String(body.title || complaint.slice(0, 100) || "Customer service ticket").trim();
+      if (!customerName || !customerPhone || !complaint) return reply({ error: "Customer name, primary phone and complaint are required." }, 400);
+      if (customerName.length > 160 || customerPhone.length > 40 || complaint.length > 6000) return reply({ error: "Ticket details exceed the allowed length." }, 400);
+      const channels = [...new Set((Array.isArray(body.customer_notification_channels) ? body.customer_notification_channels : ["whatsapp"]).map((v: unknown) => String(v).toLowerCase()))];
+      if (!channels.length || channels.some((v: string) => !["whatsapp","sms"].includes(v))) return reply({ error: "Choose SMS, WhatsApp, or both." }, 400);
+      const id = crypto.randomUUID();
+      const reference = "TKT-" + new Date().toISOString().slice(0,10).replaceAll("-","") + "-" + crypto.randomUUID().slice(0,6).toUpperCase();
+      const { data: ticket, error } = await admin.from("tasks").insert({
+        id, title, description: complaint, instructions: complaint, priority: String(body.priority || "normal"),
+        status: "draft", progress_pct: 0, created_by: user.email || user.id, source: "customer_ticket",
+        task_type: "service", customer_reference: String(body.customer_account_id || "").trim() || null,
+        ticket_reference: reference, customer_name: customerName, customer_phone: customerPhone,
+        customer_alternative_phone: String(body.customer_alternative_phone || "").trim() || null,
+        customer_account_id: String(body.customer_account_id || "").trim() || null,
+        customer_location: String(body.customer_location || "").trim() || null,
+        customer_complaint: complaint, customer_notification_channels: channels,
+        ticket_opened_at: new Date().toISOString(), customer_confirmation_required: false
+      }).select("*").single();
+      if (error) throw error;
+      await queueCustomerUpdate(ticket, "ticket_created",
+        `STARLINK: Your complaint has been registered. Ticket ${reference}. Complaint: ${complaint.slice(0,240)}. Location: ${ticket.customer_location || "Not provided"}. We will update you when a technician is assigned.`,
+        { ticket_reference: reference });
+      return reply({ success: true, task_id: id, ticket_reference: reference, ticket });
+    }
+
     const staffId = Number(body.staff_id);
     const taskId = String(body.task_id || "").trim();
 
@@ -90,6 +142,21 @@ Deno.serve(async (req: Request) => {
       const primaryChannel = channels[0];
       const { error: channelSaveErr } = await admin.from("tasks").update({ notification_channel: primaryChannel, notification_channels: channels }).eq("id", taskId);
       if (channelSaveErr) throw channelSaveErr;
+      const { data: customerTicket } = await admin.from("tasks")
+        .select("id,ticket_reference,customer_name,customer_phone,customer_location,customer_notification_channels")
+        .eq("id", taskId).maybeSingle();
+      if (customerTicket?.customer_phone && ids.length) {
+        const { data: assignedStaff } = await admin.from("staff").select("id,full_name,phone")
+          .eq("id", ids[0]).eq("status", "active").is("deleted_at", null).maybeSingle();
+        if (assignedStaff) {
+          const firstName = String(assignedStaff.full_name || "Technician").trim().split(/\\s+/)[0];
+          const customerMessage = `STARLINK update for ticket ${customerTicket.ticket_reference || taskId}: ${firstName} has been assigned and is working on your complaint. Official contact: ${assignedStaff.phone || "Contact STARLINK support"}.`;
+          await queueCustomerUpdate(customerTicket, "technician_assigned", customerMessage, {
+            technician_first_name: firstName, technician_contact: assignedStaff.phone || null,
+            staff_id: assignedStaff.id
+          });
+        }
+      }
 
       // Queue each selected channel, create one portal alert, and schedule reminders per channel.
       const notificationTargetIds = newRows.map((row: any) => Number(row.staff_id));
