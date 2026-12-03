@@ -391,6 +391,89 @@ Deno.serve(async (req) => {
       return response({ success: true, attendance: data });
     }
 
+    // MANAGEMENT: CENTRAL APPROVAL QUEUE (Finance workspace).
+    if (action === "approval_queue") {
+      const { data: permitted, error: permissionError } = await userClient.rpc("portal_management_has_permission", {
+        p_module: "Attendance", p_permission: "approve",
+      });
+      if (permissionError) throw permissionError;
+      if (!permitted) return response({ error: "Attendance approval permission required." }, 403);
+      const [attendanceResult, correctionResult] = await Promise.all([
+        admin.from("attendance").select("id,staff_id,date,check_in,check_out,status,notes,submitted_at,created_at")
+          .in("status", ["pending","late_pending_approval"]).order("date", {ascending:false}).limit(500),
+        admin.from("attendance_correction_requests").select("id,attendance_id,staff_id,requested_check_in,requested_check_out,reason,status,created_at")
+          .eq("status","pending").order("created_at",{ascending:false}).limit(300),
+      ]);
+      if (attendanceResult.error || correctionResult.error) throw attendanceResult.error || correctionResult.error;
+      const ids = [...new Set([...(attendanceResult.data||[]),...(correctionResult.data||[])].map((r:any)=>r.staff_id).filter(Boolean))];
+      const {data: staffRows,error: staffError}=ids.length
+        ? await admin.from("staff").select("id,employee_number,full_name").in("id",ids)
+        : {data:[],error:null};
+      if(staffError) throw staffError;
+      const byId=new Map((staffRows||[]).map((x:any)=>[Number(x.id),x]));
+      return response({
+        success:true,
+        attendance:(attendanceResult.data||[]).map((r:any)=>({...r,staff:byId.get(Number(r.staff_id))||null})),
+        corrections:(correctionResult.data||[]).map((r:any)=>({...r,staff:byId.get(Number(r.staff_id))||null})),
+      });
+    }
+
+    // MANAGEMENT: ADMINISTRATOR RECORDS AN EMPLOYEE CHECK-IN OR CHECK-OUT.
+    if (action === "admin_record_attendance") {
+      const { data: permitted, error: permissionError } = await userClient.rpc("portal_management_has_permission", {
+        p_module: "Attendance", p_permission: "approve",
+      });
+      if (permissionError) throw permissionError;
+      if (!permitted) return response({ error: "Attendance management permission required." }, 403);
+      const targetStaffId=Number(body.staff_id);
+      const operation=String(body.operation||"");
+      if(!Number.isSafeInteger(targetStaffId)||targetStaffId<=0||!["check_in","check_out"].includes(operation))
+        return response({error:"Select an employee and choose check-in or check-out."},400);
+      const {data: target,error: targetError}=await admin.from("staff")
+        .select("id,full_name,status,start_date,end_date").eq("id",targetStaffId).is("deleted_at",null).maybeSingle();
+      if(targetError) throw targetError;
+      if(!target || String(target.status||"").toLowerCase()!=="active") return response({error:"Only active employees can be checked in or out."},404);
+      if((target.start_date && target.start_date>now.date)||(target.end_date && target.end_date<now.date))
+        return response({error:"This employee is outside their recorded employment dates."},400);
+      if(operation==="check_in"){
+        const {data: existing,error: existingError}=await admin.from("attendance").select("id")
+          .eq("staff_id",targetStaffId).eq("date",now.date).maybeSingle();
+        if(existingError) throw existingError;
+        if(existing) return response({error:"An attendance record already exists for this employee today."},409);
+        const {data: open,error: openError}=await admin.from("attendance").select("id,date")
+          .eq("staff_id",targetStaffId).is("check_out",null).limit(1).maybeSingle();
+        if(openError) throw openError;
+        if(open) return response({error:"This employee already has an open attendance shift."},409);
+        const {data: created,error}=await admin.from("attendance").insert({
+          staff_id:targetStaffId,date:now.date,check_in:now.timestamp,status:"pending",
+          submitted_at:now.timestamp,created_by:user.id,
+          notes:"Administrator-recorded check-in. Awaiting approval in Finance Approval Centre.",
+        }).select().single();
+        if(error) throw error;
+        const {error:auditError}=await admin.from("attendance_audit_log").insert({
+          attendance_id:created.id,actor_id:user.id,action:"administrator_check_in",
+          new_values:created,details:"Administrator recorded employee check-in; record remains pending approval.",
+        });
+        if(auditError) throw auditError;
+        return response({success:true,attendance:created,employee:target,message:"Check-in recorded and sent to Finance Approval Centre."});
+      }
+      const {data: open,error: openError}=await admin.from("attendance").select("*")
+        .eq("staff_id",targetStaffId).is("check_out",null).order("check_in",{ascending:false}).limit(1).maybeSingle();
+      if(openError) throw openError;
+      if(!open || !open.check_in) return response({error:"No open attendance shift was found for this employee."},409);
+      if(Date.parse(now.timestamp)<=Date.parse(open.check_in)) return response({error:"Check-out must be after check-in."},400);
+      const {data: updated,error}=await admin.from("attendance").update({check_out:now.timestamp})
+        .eq("id",open.id).is("check_out",null).select().single();
+      if(error) throw error;
+      const {error:auditError}=await admin.from("attendance_audit_log").insert({
+        attendance_id:updated.id,actor_id:user.id,action:"administrator_check_out",
+        old_values:{check_out:null},new_values:{check_out:updated.check_out},
+        details:"Administrator recorded employee check-out; attendance remains pending approval.",
+      });
+      if(auditError) throw auditError;
+      return response({success:true,attendance:updated,employee:target,message:"Check-out recorded. Attendance remains subject to approval in Finance Approval Centre."});
+    }
+
     // MANAGEMENT: TEAM ATTENDANCE
     if (action === "team_attendance") {
       const { data: permitted, error: permissionError } =
