@@ -130,7 +130,7 @@ async function loadEmployee(profile, selectedAsOf){
  $("advanceRequestAmount").max=staff.salary?String(staff.salary):"";
  const advances=earnings.advances||[];
  $("employeeAdvances").innerHTML=advances.length?advances.map(a=>"<tr><td>"+dateText(a.requested_at?.slice(0,10))+"</td><td>"+safe(a.reason)+"</td><td>"+money(a.request_amount)+"</td><td>"+(a.approved_amount==null?"—":money(a.approved_amount))+"</td><td>"+statusTag(a.status)+"</td></tr>").join(""):"<tr><td colspan=\"5\" class=\"empty\">No salary advance requests yet.</td></tr>";
- $("paymentRows").innerHTML=paid.length?paid.map(x=>'<div class="row"><span>'+dateText(x.date)+' · '+safe(x.description||"Payroll payment")+'<br>'+statusTag(x.status)+'</span><strong>'+money(x.amount)+'</strong></div>').join(""):'<div class="empty">No posted or approved payroll payments are recorded yet.</div>';
+ $("paymentRows").innerHTML=paid.length?paid.map(x=>'<div class="row"><span>'+dateText(x.date)+' · '+safe((x.description||"Payroll payment")+(x.detail?" · "+x.detail:""))+'<br>'+statusTag(x.status)+'</span><strong>'+money(x.amount)+'</strong></div>').join(""):'<div class="empty">No posted or approved payroll payments are recorded yet.</div>';
 }
 function renderDividendChart(rows){
  const sorted=[...rows].sort((a,b)=>String(a.period||"").localeCompare(String(b.period||""))).slice(-7),max=Math.max(1,...sorted.map(x=>Number(x.amount||0)));
