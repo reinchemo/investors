@@ -13212,7 +13212,7 @@ function openTxnModal(txn = null) {
             if (clear && !clear.dataset.bound) { clear.dataset.bound = 'true'; clear.addEventListener('click', () => setTaskAssigneeSelection([])); }
         }
 
-                async function getTaskNotificationChannels() {
+                function getTaskNotificationChannels() {
     const container = document.getElementById('tskNotificationChannels');
     if (!container) return [];
     return Array.from(container.querySelectorAll('input[name="tskNotificationChannel"]:checked'))
