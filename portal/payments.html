@@ -553,7 +553,7 @@
                 if (!data || data.success === false) {
                     throw new Error(data?.error || "Unable to retrieve your payment records.");
                 }
-                const payments = Array.isArray(data.payments) ? data.payments : [];
+                const payments = [...(Array.isArray(data.payments) ? data.payments : []), ...(Array.isArray(data.other_finance_records) ? data.other_finance_records : [])].sort((a,b) => String(b.date||"").localeCompare(String(a.date||"")));
                 renderPayments(payments);
 
 
@@ -640,7 +640,7 @@
         </div>
 
         <p style="color:var(--muted);font-size:12px;margin-top:15px">
-          Showing ${payments.length} personal payment record(s). Duplicate ledger mirrors are displayed for reference but excluded from the total.
+          Showing ${payments.length} personal Finance record(s). Other Finance entries are displayed separately and are excluded from the salary/earnings total.
         </p>
       `;
     }
