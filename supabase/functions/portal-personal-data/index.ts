@@ -965,8 +965,8 @@ Deno.serve(async (req) => {
         admin.from("staff").select("id,full_name").eq("id", account.staff_id).maybeSingle(),
         admin.from("payroll_payments").select("id,payroll_run_id,employee_id,employee_name,txn_date,gross_amount,fee,payment_method,reference,status,status_updated_at").eq("status","paid").order("txn_date",{ascending:false}).limit(5000),
         admin.from("staff").select("id,full_name").not("full_name","is",null).is("deleted_at",null),
-        admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id,payroll_run_id").eq("staff_id",account.staff_id).eq("status","posted").is("deleted_at",null).ilike("category","%salar%").order("date",{ascending:false}).limit(2000),
-        admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id,payroll_run_id").is("staff_id",null).eq("status","posted").is("deleted_at",null).ilike("category","%salar%").order("date",{ascending:false}).limit(2000)
+        admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id,payroll_run_id").eq("staff_id",account.staff_id).eq("status","posted").is("deleted_at",null).or("category.ilike.%salar%,category.ilike.%casual payment%").order("date",{ascending:false}).limit(2000),
+        admin.from("transactions").select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id,payroll_run_id").is("staff_id",null).eq("status","posted").is("deleted_at",null).or("category.ilike.%salar%,category.ilike.%casual payment%").order("date",{ascending:false}).limit(2000)
       ]);
 
       if (employeeResult.error || paymentsResult.error || staffNamesResult.error || linkedTxnResult.error || unlinkedTxnResult.error) {
@@ -1009,8 +1009,11 @@ Deno.serve(async (req) => {
         const description = String(txn.description || "").trim();
         if (/sim.?card|manual recharge|recharge alert|router|internet plan/i.test(description)) return null;
         const normalizedDescription = description.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-        const normalizedEmployee = String(employee.full_name || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+        const employeeParts = String(employee.full_name || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().split(/\s+/).filter(Boolean);
+        const normalizedEmployee = employeeParts.join(" ");
+        const firstAndLast = employeeParts.length > 1 ? employeeParts[0] + " " + employeeParts[employeeParts.length - 1] : normalizedEmployee;
         if (normalizedEmployee && normalizedDescription.startsWith(normalizedEmployee)) return employee;
+        if (firstAndLast && firstAndLast !== normalizedEmployee && normalizedDescription.startsWith(firstAndLast)) return employee;
         const segments = description.split(/[.,]\s*/).map((part: string) => part.trim()).filter(Boolean);
         const tail = segments.length ? segments[segments.length - 1] : description;
         const targetText = tail.replace(/^paid to\s+/i, "").trim();
@@ -1043,7 +1046,10 @@ Deno.serve(async (req) => {
         if (duplicate) linkedLedgerDuplicates++;
         financeRows.push({
           id: "finance-" + txn.id, date,
-          description: /advance/i.test(String(txn.description || "")) ? "Salary advance recorded in Finance" : "Salary payment recorded in Finance",
+          description: String(txn.category || "").toLowerCase().includes("casual")
+            ? "Casual payment recorded in Finance"
+            : (/advance/i.test(String(txn.description || "")) ? "Salary advance recorded in Finance" : "Salary payment recorded in Finance"),
+          category: txn.category || null,
           amount, net: Number(txn.net_amount ?? txn.amount ?? 0),
           fee: Number(txn.fee || Math.max(0, amount - Number(txn.net_amount ?? amount))),
           method: txn.method || null, reference: txn.reference || txn.id,
@@ -1053,13 +1059,46 @@ Deno.serve(async (req) => {
         });
       }
 
+      // Non-payroll Finance entries that explicitly begin with the employee's
+      // full name (or unique first+last name) are shown separately for context.
+      // They are never counted as salary/earnings.
+      const { data: otherTxnRows, error: otherTxnError } = await admin.from("transactions")
+        .select("id,date,actual_date,category,description,amount,net_amount,fee,method,reference,status,staff_id")
+        .is("staff_id", null).eq("status", "posted").is("deleted_at", null)
+        .not("category", "ilike", "%salar%").not("category", "ilike", "%casual payment%")
+        .order("date", { ascending: false }).limit(5000);
+      if (otherTxnError) {
+        console.error("Other personal Finance history:", otherTxnError);
+        return jsonResponse({ error: "Unable to load your other Finance history." }, 500);
+      }
+      const otherFinanceRecords = (otherTxnRows || []).flatMap((txn: any) => {
+        const description = String(txn.description || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+        const parts = String(employee.full_name || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().split(/\s+/).filter(Boolean);
+        const full = parts.join(" ");
+        const firstAndLast = parts.length > 1 ? parts[0] + " " + parts[parts.length - 1] : full;
+        if (!description.startsWith(full) && !(firstAndLast && firstAndLast !== full && description.startsWith(firstAndLast))) return [];
+        return [{
+          id: "finance-other-" + txn.id,
+          date: txn.actual_date || txn.date,
+          description: "Other Finance record · " + String(txn.category || "Uncategorised"),
+          detail: txn.description || null,
+          amount: Number(txn.amount || 0),
+          net: Number(txn.net_amount ?? txn.amount ?? 0),
+          fee: Number(txn.fee || 0),
+          method: txn.method || null,
+          reference: txn.reference || txn.id,
+          status: "Finance record (not payroll)",
+          source: "finance_other_transaction",
+          counted_in_total: false
+        }];
+      });
       const payments = [...payrollRows, ...financeRows].sort((a: any, b: any) => String(b.date || "").localeCompare(String(a.date || "")));
       const lifetimePaidTotal = payments.reduce((sum: number, item: any) =>
         sum + (item.counted_in_total === false ? 0 : Number(item.amount || 0)), 0);
       const paidDates = payments.filter((item: any) => item.counted_in_total !== false && item.date).map((item: any) => String(item.date)).sort();
 
       return jsonResponse({
-        success: true, payments,
+        success: true, payments, other_finance_records: otherFinanceRecords,
         lifetime_paid_total: Math.round(lifetimePaidTotal * 100) / 100,
         first_paid_date: paidDates[0] || null,
         reconciliation: {
