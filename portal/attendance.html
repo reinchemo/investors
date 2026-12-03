@@ -635,10 +635,13 @@
             $("checkOutTime").textContent = row ? timeText(row.check_out) : "—";
 
             $("todayStatus").textContent = row ?
-                "Status: " + String(row.status || "pending").replace(/_/g, " ") :
+                (row.check_in ? "Status: " + String(row.status || "pending").replace(/_/g, " ") :
+                    "Status: " + String(row.status || "approved").replace(/_/g, " ") + " — onboarding presence recorded; no actual clock times were captured.") :
                 "No attendance recorded for today yet.";
 
-            $("checkInBtn").disabled = !!(row && row.check_in);
+            // Any existing row for today (including the approved onboarding baseline)
+            // means the employee must not create a duplicate check-in.
+            $("checkInBtn").disabled = !!row;
             $("checkOutBtn").disabled = !(row && row.check_in) || !!(row && row.check_out);
         }
 
