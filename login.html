@@ -245,6 +245,39 @@
             transform: none;
         }
         
+        .website-link {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.65rem;
+            width: 100%;
+            min-height: 48px;
+            margin-top: 1.15rem;
+            padding: 0.8rem 1rem;
+            border: 1px solid rgba(120, 200, 220, 0.24);
+            border-radius: 12px;
+            color: #dce7f3;
+            background: linear-gradient(135deg, rgba(95, 199, 188, 0.09), rgba(122, 90, 248, 0.08));
+            text-decoration: none;
+            font-size: 0.82rem;
+            font-weight: 700;
+            letter-spacing: 0.01em;
+            transition: border-color .2s ease, background .2s ease, transform .2s ease, box-shadow .2s ease;
+        }
+
+        .website-link i:first-child { color: #5fc7bc; }
+        .website-link .website-link-arrow { margin-left: auto; color: #7f9bb8; }
+        .website-link:hover {
+            border-color: rgba(95, 199, 188, 0.65);
+            background: linear-gradient(135deg, rgba(95, 199, 188, 0.16), rgba(122, 90, 248, 0.12));
+            box-shadow: 0 10px 24px -16px rgba(95, 199, 188, 0.8);
+            transform: translateY(-2px);
+        }
+        .website-link:focus-visible {
+            outline: 2px solid #5fc7bc;
+            outline-offset: 3px;
+        }
+
         .security-note {
             text-align: center;
             color: #7f9bb8;
@@ -359,6 +392,12 @@
             </button>
 
         </form>
+
+        <a class="website-link" href="https://www.starlingultranet.com/" target="_blank" rel="noopener noreferrer" aria-label="Visit the Starlink Ultranet public website">
+            <i class="fas fa-globe"></i>
+            <span>Visit Starlink Ultranet Website</span>
+            <i class="fas fa-arrow-up-right-from-square website-link-arrow"></i>
+        </a>
 
         <div class="security-note">
             <i class="fas fa-shield-alt"></i> Secure administrator-managed access
