@@ -3353,6 +3353,23 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                     </table>
                 </div>
             </div>
+
+            <div class="table-section" style="margin-top:1.25rem;">
+                <div style="padding:1rem 1rem 0.65rem;">
+                    <h3 style="margin:0;color:#d9e8f5;">Recorded Employee Payments</h3>
+                    <p style="margin:.35rem 0 0;color:#829bb5;font-size:.78rem;">Verified paid records from payroll payments, including payments linked directly to Finance transactions.</p>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead><tr>
+                            <th>Employee</th><th>Payroll Month</th><th>Payment Date</th>
+                            <th style="text-align:right;">Gross Amount</th><th style="text-align:right;">Fee</th>
+                            <th>Status</th><th>Reference</th>
+                        </tr></thead>
+                        <tbody id="payrollPaymentHistoryBody"></tbody>
+                    </table>
+                </div>
+            </div>
         </div>
 
         <!-- CASUAL PAYMENTS VIEW -->
@@ -8321,7 +8338,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
 
                 const { data: paymentData, error: paymentError } = await supabaseClient
                     .from('payroll_payments')
-                    .select('id,payroll_run_id,employee_id,employee_name,txn_date,gross_amount,payment_method,reference,status,status_updated_at,status_updated_by')
+                    .select('id,payroll_run_id,employee_id,employee_name,txn_date,gross_amount,fee,payment_method,reference,status,status_updated_at,status_updated_by')
                     .order('txn_date', { ascending: false });
                 if (paymentError) throw paymentError;
 
@@ -9045,9 +9062,32 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
             doPrint(html);
         }
 
+        function renderPayrollPaymentHistory() {
+            const body = document.getElementById('payrollPaymentHistoryBody');
+            if (!body) return;
+            const rows = [...payrollPayments].sort((a, b) =>
+                String(b.txn_date || '').localeCompare(String(a.txn_date || ''))
+            );
+            body.innerHTML = rows.length ? rows.map(payment => {
+                const date = String(payment.txn_date || '');
+                const month = date ? date.slice(0, 7) : '—';
+                const status = String(payment.status || 'unknown');
+                return `<tr>
+                    <td>${escapeHTML(payment.employee_name || 'Employee')}</td>
+                    <td>${escapeHTML(month)}</td>
+                    <td>${escapeHTML(date || '—')}</td>
+                    <td style="text-align:right;font-family:'JetBrains Mono',monospace;">KSh ${fmt(payment.gross_amount)}</td>
+                    <td style="text-align:right;font-family:'JetBrains Mono',monospace;">KSh ${fmt(payment.fee)}</td>
+                    <td><span class="status-pill ${escapeHTML(status)}">${escapeHTML(status.charAt(0).toUpperCase() + status.slice(1))}</span></td>
+                    <td>${escapeHTML(payment.reference || '—')}</td>
+                </tr>`;
+            }).join('') : '<tr><td colspan="7"><div class="empty-row">No employee payment records found.</div></td></tr>';
+        }
+
               function renderPayroll() {
             const body = document.getElementById('payrollBody');
             if (!body) return;
+            renderPayrollPaymentHistory();
 
             const statusFilter = document.getElementById('payFilterStatus').value || '';
             const q = (document.getElementById('payFilterSearch').value || '').toLowerCase();
