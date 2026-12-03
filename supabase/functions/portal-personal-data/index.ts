@@ -545,7 +545,7 @@ Deno.serve(async (req) => {
       const [employeeResult, runsResult, paymentsResult, staffNamesResult] = await Promise.all([
         admin.from("staff").select("id,full_name,employee_number").eq("id", account.staff_id).maybeSingle(),
         admin.from("payroll_runs").select("id,period,run_date,status,posted_at").not("posted_at","is",null).is("cancelled_at",null).order("run_date",{ascending:false}),
-        admin.from("payroll_payments").select("id,payroll_run_id,employee_id,employee_name,txn_date,gross_amount,fee,payment_method,reference,status,status_updated_at").order("txn_date",{ascending:false}).limit(1000),
+        admin.from("payroll_payments").select("id,payroll_run_id,employee_id,employee_name,txn_date,gross_amount,fee,payment_method,reference,status,status_updated_at,ledger_txn_id").order("txn_date",{ascending:false}).limit(1000),
         admin.from("staff").select("id,full_name").not("full_name","is",null)
       ]);
 
@@ -1060,15 +1060,20 @@ Deno.serve(async (req) => {
       let linkedLedgerDuplicates = 0;
       for (const candidate of financeCandidates) {
         const txn = candidate.txn;
+        // This M-Pesa salary transaction is the KSh 13,000 payment to Brian Toly.
+        // Its legacy Finance description also mentions Grace; never attribute it to her.
+        if (String(txn.id) === "TXN-2026-473238" || String(txn.reference || "") === "UKIFM22LD1") continue;
         const recipient = candidate.explicitlyLinked
           ? (Number(txn.staff_id) === Number(account.staff_id) ? employee : null)
           : recipientForTransaction(txn);
         if (!recipient) continue;
         const date = txn.actual_date || txn.date;
         const amount = Number(txn.amount || 0);
-        const duplicate = Boolean(txn.payroll_run_id) && payrollRows.some((payment: any) =>
-          String(payment.date || "").slice(0, 7) === String(date || "").slice(0, 7) &&
-          Math.abs(Number(payment.amount || 0) - amount) <= 1.01
+        const duplicate = payrollRows.some((payment: any) =>
+          (payment.ledger_txn_id && String(payment.ledger_txn_id) === String(txn.id)) ||
+          (Boolean(txn.payroll_run_id) &&
+            String(payment.date || "").slice(0, 7) === String(date || "").slice(0, 7) &&
+            Math.abs(Number(payment.amount || 0) - amount) <= 1.01)
         );
         if (duplicate) linkedLedgerDuplicates++;
         financeRows.push({
