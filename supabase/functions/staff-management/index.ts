@@ -26,23 +26,23 @@ Deno.serve(async (req: Request) => {
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const token = authHeader.replace(/^Bearer\s+/i, "");
 
-    const userClient = createClient(url, anonKey, {
-      global: { headers: { Authorization: authHeader } },
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data: authData, error: authError } = await userClient.auth.getUser(token);
-    if (authError || !authData.user) return reply({ error: "Your session is invalid. Sign in again." }, 401);
-
     const admin = createClient(url, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    // Validate the signed access token through Supabase's JWT-claims verifier.
+    const { data: claimsData, error: claimsError } = await admin.auth.getClaims(token);
+    const callerId = claimsData?.claims?.sub;
+    if (claimsError || typeof callerId !== "string") {
+      console.error("Staff-management token verification failed:", claimsError?.message);
+      return reply({ error: "Your session could not be verified. Please sign in again." }, 401);
+    }
 
     const body = await req.json();
     if (!body || typeof body !== "object" || Array.isArray(body)) return reply({ error: "Invalid request." }, 400);
     const action = String(body.action || "");
 
     const { data: roleRows, error: roleError } = await admin
-      .from("user_roles").select("roles!inner(is_full_admin)").eq("user_id", authData.user.id);
+      .from("user_roles").select("roles!inner(is_full_admin)").eq("user_id", callerId);
     if (roleError) throw roleError;
     const isFullAdmin = (roleRows || []).some((row: any) => {
       const role = Array.isArray(row.roles) ? row.roles[0] : row.roles;
