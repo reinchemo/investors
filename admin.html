@@ -1644,7 +1644,7 @@
             btn.disabled = true; btn.textContent = 'Resetting…';
             try {
                 const { data, error } = await supabaseClient.functions.invoke('manage-personal-portal-account', {
-                    body: { action: 'reset_password', user_id: userId, new_password: password }
+                    body: { action: 'reset_password', user_id: userId, username: document.getElementById('passwordResetUsername').value.trim(), new_password: password }
                 });
                 if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch (_) {} throw new Error(m); }
                 if (!data?.success) throw new Error(data?.error || 'Unable to reset password.');
@@ -1760,7 +1760,7 @@
       <div class="w-full max-w-md bg-[#181c2e] border border-gray-700 rounded-2xl shadow-2xl p-6">
         <div class="flex items-start justify-between gap-4 mb-5"><div><h2 class="text-lg font-bold text-white">Reset portal password</h2><p id="passwordResetName" class="text-sm text-gray-400 mt-1">Portal user</p></div><button type="button" onclick="closePortalPasswordReset()" class="text-gray-400 hover:text-white" aria-label="Close"><i class="fas fa-times"></i></button></div>
         <input type="hidden" id="passwordResetUserId">
-        <label class="block text-xs text-gray-400 mb-2" for="passwordResetUsername">Username</label><input id="passwordResetUsername" type="text" readonly class="w-full bg-[#111424] border border-gray-700 rounded-lg p-3 text-cyan-200 font-mono mb-4">
+        <label class="block text-xs text-gray-400 mb-2" for="passwordResetUsername">Username</label><input id="passwordResetUsername" type="text" autocomplete="username" class="w-full bg-[#111424] border border-gray-700 rounded-lg p-3 text-cyan-200 font-mono mb-4" placeholder="Enter email or username">
         <label class="block text-xs text-gray-400 mb-2" for="passwordResetNew">New password</label><div class="relative mb-4"><input id="passwordResetNew" type="password" autocomplete="new-password" minlength="8" maxlength="128" class="w-full bg-[#111424] border border-gray-700 rounded-lg p-3 pr-11 text-white" placeholder="At least 8 characters"><button type="button" onclick="togglePortalPasswordVisibility('passwordResetNew',this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-cyan-300" aria-label="Show password"><i class="fas fa-eye"></i></button></div>
         <label class="block text-xs text-gray-400 mb-2" for="passwordResetConfirm">Confirm new password</label><div class="relative"><input id="passwordResetConfirm" type="password" autocomplete="new-password" minlength="8" maxlength="128" class="w-full bg-[#111424] border border-gray-700 rounded-lg p-3 pr-11 text-white"><button type="button" onclick="togglePortalPasswordVisibility('passwordResetConfirm',this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-cyan-300" aria-label="Show password"><i class="fas fa-eye"></i></button></div>
         <div id="passwordResetMessage" class="hidden mt-4 text-xs rounded-lg p-3"></div>
