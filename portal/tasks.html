@@ -1272,6 +1272,18 @@
                 <div style="width:${progress}%"></div>
             </div>
 
+            ${task.ticket_reference ? `
+            <div class="details" style="border:1px solid rgba(69,223,208,.25);border-radius:12px;padding:14px;margin:12px 0;background:rgba(69,223,208,.045);">
+                <div style="grid-column:1/-1"><strong>CUSTOMER SERVICE TICKET · ${escapeHTML(task.ticket_reference)}</strong></div>
+                <div><strong>CUSTOMER</strong><p>${escapeHTML(task.customer_name || '—')}</p></div>
+                <div><strong>PRIMARY CONTACT</strong><p>${escapeHTML(task.customer_phone || '—')}</p></div>
+                <div><strong>ALTERNATIVE CONTACT</strong><p>${escapeHTML(task.customer_alternative_phone || '—')}</p></div>
+                <div><strong>ACCOUNT ID</strong><p>${escapeHTML(task.customer_account_id || '—')}</p></div>
+                <div style="grid-column:1/-1"><strong>SERVICE LOCATION</strong><p>${escapeHTML(task.customer_location || '—')}</p></div>
+                <div style="grid-column:1/-1"><strong>COMPLAINT</strong><p>${escapeHTML(task.customer_complaint || task.description || '—')}</p></div>
+                <div><strong>SERVICE STATUS</strong><p>${escapeHTML((task.service_status || 'not_started').replaceAll('_',' '))}</p></div>
+            </div>
+            ${'`'} : ''}
             <div class="details">
 
                 <div>
