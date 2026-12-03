@@ -613,7 +613,7 @@
                 if (res.data && Array.isArray(res.data.payslips)) {
                     records = res.data.payslips.map(item => ({
                         ...item,
-                        payroll_runs: { period: item.period, run_date: item.run_date, status: "POSTED" }
+                        payroll_runs: { period: item.period, run_date: item.run_date, status: item.payment_status || item.status || "AWAITING PAYMENT" }
                     }));
                 }
 
