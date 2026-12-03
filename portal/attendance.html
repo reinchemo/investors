@@ -514,6 +514,7 @@
         const $ = id => document.getElementById(id);
 
         let attendanceRows = [];
+        let attendanceEmployment = null;
 
 
         /* =========================================
@@ -641,8 +642,20 @@
 
             // Any existing row for today (including the approved onboarding baseline)
             // means the employee must not create a duplicate check-in.
-            $("checkInBtn").disabled = !!row;
-            $("checkOutBtn").disabled = !(row && row.check_in) || !!(row && row.check_out);
+            const formerEmployee = attendanceEmployment &&
+                (String(attendanceEmployment.status || "").toLowerCase() !== "active" ||
+                 (attendanceEmployment.end_date && attendanceEmployment.end_date < today));
+            $("checkInBtn").disabled = formerEmployee || !!row;
+            $("checkOutBtn").disabled = formerEmployee || !(row && row.check_in) || !!(row && row.check_out);
+            if (formerEmployee) {
+                $("todayStatus").textContent = "Employment ended " + dateText(attendanceEmployment.end_date) + ". Attendance submissions are disabled.";
+                ["lateAttendanceForm", "correctionForm"].forEach(id => {
+                    const form = $(id);
+                    if (form) Array.from(form.elements).forEach(control => control.disabled = true);
+                });
+                $("checkInBtn").title = "Attendance is disabled for inactive employees";
+                $("checkOutBtn").title = "Attendance is disabled for inactive employees";
+            }
         }
 
 
@@ -703,6 +716,7 @@
 
                 attendanceRows = Array.isArray(result.attendance) ?
                     result.attendance : [];
+                attendanceEmployment = result.employment || null;
 
                 renderToday();
                 renderHistory();
