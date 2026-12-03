@@ -13040,7 +13040,8 @@ function openTxnModal(txn = null) {
                     customerName: r.customer_name, customerPhone: r.customer_phone,
                     customerAlternativePhone: r.customer_alternative_phone,
                     customerAccountId: r.customer_account_id, customerLocation: r.customer_location,
-                    customerComplaint: r.customer_complaint, serviceStatus: r.service_status
+                    customerComplaint: r.customer_complaint, serviceStatus: r.service_status,
+                    ticketResolvedAt: r.ticket_resolved_at, ticketClosedAt: r.ticket_closed_at, ticketEscalatedAt: r.ticket_escalated_at
                 }));
                 if (tasks.length) {
                     const { data: assignmentData, error: assignmentError } = await supabaseClient.functions.invoke('task-assignment-workflows', {
@@ -13561,6 +13562,52 @@ async function openTaskModal(taskId = null) {
             renderTasks();
         }
 
+        async function runTicketLifecycle(taskId, lifecycle) {
+            const labels = { escalated: 'escalate', resolved: 'mark as resolved', closed: 'close' };
+            if (!confirm('Are you sure you want to ' + (labels[lifecycle] || lifecycle) + ' this customer ticket?')) return;
+            const { data, error } = await supabaseClient.functions.invoke('task-assignment-workflows', {
+                body: { action: 'ticket_lifecycle', task_id: taskId, lifecycle }
+            });
+            if (error || !data?.success) {
+                showToast('Ticket update failed: ' + (data?.error || error?.message || 'Unknown error'), 'error');
+                return;
+            }
+            showToast('Ticket ' + lifecycle + ' successfully.', 'success');
+            await fetchTasksFromCloud(); renderTasks(); await openTaskDetail(taskId);
+        }
+
+        async function recordTicketFeedback(taskId) {
+            const rating = Number(document.getElementById('ticketFeedbackRating')?.value);
+            const comments = document.getElementById('ticketFeedbackComments')?.value || '';
+            if (!rating) { showToast('Select the rating given by the customer.', 'error'); return; }
+            const { data, error } = await supabaseClient.functions.invoke('task-assignment-workflows', {
+                body: { action: 'record_ticket_feedback', task_id: taskId, rating, comments }
+            });
+            if (error || !data?.success) {
+                showToast('Could not save feedback: ' + (data?.error || error?.message || 'Unknown error'), 'error');
+                return;
+            }
+            showToast('Customer feedback saved.', 'success');
+            await loadTicketCommunicationHistory(taskId);
+        }
+
+        async function loadTicketCommunicationHistory(taskId) {
+            const target = document.getElementById('ticketCommunicationHistory');
+            if (!target) return;
+            const { data, error } = await supabaseClient.functions.invoke('task-assignment-workflows', {
+                body: { action: 'get_ticket_history', task_id: taskId }
+            });
+            if (error || !data?.success) {
+                target.innerHTML = '<strong style="color:#7fded1;">CUSTOMER COMMUNICATION HISTORY</strong><p style="color:#e89b92;font-size:.78rem;">Unable to load history: ' + escapeHTML(data?.error || error?.message || 'Unknown error') + '</p>';
+                return;
+            }
+            const rows = data.history || [];
+            const feedback = data.feedback;
+            target.innerHTML = '<strong style="color:#7fded1;">CUSTOMER COMMUNICATION HISTORY</strong>' +
+                (feedback ? '<p style="color:#c7d5e6;font-size:.78rem;">Latest feedback: ' + escapeHTML(feedback.rating) + '/5 · ' + escapeHTML(feedback.comments || 'No comment') + '</p>' : '') +
+                (rows.length ? rows.map(row => '<div style="padding:8px 0;border-bottom:1px solid rgba(120,200,220,.12);"><div style="display:flex;justify-content:space-between;gap:8px;color:#91a3bd;font-size:.7rem;"><strong>' + escapeHTML(String(row.event_type || '').replaceAll('_',' ')) + ' · ' + escapeHTML(row.channel || 'internal') + '</strong><span>' + escapeHTML(formatTimestamp(row.created_at)) + '</span></div><div style="color:#c7d5e6;font-size:.78rem;margin-top:4px;">' + escapeHTML(row.message || '') + '</div></div>').join('') : '<p style="color:#91a3bd;font-size:.78rem;">No communication history recorded yet.</p>');
+        }
+
         async function updateTicketServiceStatus(taskId) {
             const select = document.getElementById('ticketServiceStatus');
             if (!select) return;
@@ -13651,11 +13698,16 @@ async function openTaskModal(taskId = null) {
             actHtml += `<button class="div-action-btn expand" onclick="openTaskModal('${t.id}')"><i class="fas fa-edit"></i> Edit</button>`;
             if (t.ticketReference) {
                 const currentService = t.serviceStatus || 'not_started';
+                const ticketIsClosed = !!t.ticketClosedAt;
+                actHtml += `<div style="width:100%;border-top:1px solid rgba(120,200,220,.18);margin-top:10px;padding-top:12px;"><strong style="display:block;margin-bottom:8px;color:#7fded1;">TICKET LIFECYCLE</strong><div style="display:flex;gap:8px;flex-wrap:wrap;">${!ticketIsClosed ? `<button class="div-action-btn expand" onclick="runTicketLifecycle('${escapeHTML(String(t.id))}','escalated')"><i class="fas fa-arrow-up"></i> Escalate</button>` : ''}${!t.ticketResolvedAt && !ticketIsClosed ? `<button class="div-action-btn approve" onclick="runTicketLifecycle('${escapeHTML(String(t.id))}','resolved')"><i class="fas fa-check-circle"></i> Mark resolved</button>` : ''}${t.ticketResolvedAt && !ticketIsClosed ? `<button class="div-action-btn approve" onclick="runTicketLifecycle('${escapeHTML(String(t.id))}','closed')"><i class="fas fa-lock"></i> Close ticket</button>` : ''}<span style="color:#91a3bd;font-size:.75rem;align-self:center;">${ticketIsClosed ? 'Closed' : t.ticketResolvedAt ? 'Resolved' : t.ticketEscalatedAt ? 'Escalated' : 'Open'}</span></div></div>`;
+                actHtml += `<div style="width:100%;border-top:1px solid rgba(120,200,220,.18);margin-top:10px;padding-top:12px;"><strong style="display:block;margin-bottom:8px;color:#7fded1;">CUSTOMER FEEDBACK</strong><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><select id="ticketFeedbackRating" style="background:#101b30;color:#eef4ff;border:1px solid rgba(120,200,220,.25);border-radius:8px;padding:10px;"><option value="">Rating</option><option value="5">5 · Excellent</option><option value="4">4 · Good</option><option value="3">3 · Average</option><option value="2">2 · Poor</option><option value="1">1 · Very poor</option></select><input id="ticketFeedbackComments" maxlength="3000" placeholder="Customer feedback / comments" style="flex:1;min-width:180px;background:#101b30;color:#eef4ff;border:1px solid rgba(120,200,220,.25);border-radius:8px;padding:10px;"><button class="div-action-btn approve" onclick="recordTicketFeedback('${escapeHTML(String(t.id))}')">Save feedback</button></div><small style="color:#91a3bd;">Record feedback provided by the customer; do not enter an assumed rating.</small></div>`;
+                actHtml += `<div id="ticketCommunicationHistory" style="width:100%;border-top:1px solid rgba(120,200,220,.18);margin-top:10px;padding-top:12px;"><strong style="color:#7fded1;">CUSTOMER COMMUNICATION HISTORY</strong><div style="color:#91a3bd;font-size:.78rem;margin-top:8px;">Loading communication history…</div></div>`;
                 actHtml += `<div style="width:100%;border-top:1px solid rgba(120,200,220,.18);margin-top:10px;padding-top:12px;"><strong style="display:block;margin-bottom:8px;color:#7fded1;">CUSTOMER SERVICE STATUS</strong><div style="display:flex;gap:8px;flex-wrap:wrap;"><select id="ticketServiceStatus" style="min-width:210px;background:#101b30;color:#eef4ff;border:1px solid rgba(120,200,220,.25);border-radius:8px;padding:10px;"><option value="not_started" ${currentService==='not_started'?'selected':''}>Not started</option><option value="on_the_way" ${currentService==='on_the_way'?'selected':''}>Technician dispatched / on the way</option><option value="arrived" ${currentService==='arrived'?'selected':''}>Technician arrived</option><option value="working" ${currentService==='working'?'selected':''}>Work in progress</option><option value="waiting_for_materials" ${currentService==='waiting_for_materials'?'selected':''}>Waiting for materials</option><option value="blocked" ${currentService==='blocked'?'selected':''}>Blocked</option><option value="finished" ${currentService==='finished'?'selected':''}>Finished</option></select><button class="div-action-btn approve" onclick="updateTicketServiceStatus('${escapeHTML(String(t.id))}')"><i class="fas fa-paper-plane"></i> Update customer</button></div><small style="display:block;color:#91a3bd;margin-top:7px;">Saving a status queues a customer SMS/WhatsApp update.</small></div>`;
             }
             actions.innerHTML = actHtml;
 
             await loadTaskComments(taskId);
+            if (t.ticketReference) await loadTicketCommunicationHistory(taskId);
 
             document.getElementById('taskDetailModal').classList.add('show');
         }
