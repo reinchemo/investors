@@ -95,6 +95,7 @@ Deno.serve(async (req) => {
     }
 
     const now = kenyaDateTime();
+    const recentShiftStartDate = new Date(Date.parse(now.date + "T00:00:00+03:00") - 86400000).toISOString().slice(0, 10);
 
     // A user-scoped client preserves auth.uid() for permission checks.
     const userClient = createClient(url, anonKey, {
@@ -127,6 +128,8 @@ Deno.serve(async (req) => {
         .from("attendance")
         .select("id, date, check_in")
         .eq("staff_id", staffId)
+        .not("check_in", "is", null)
+        .gte("date", recentShiftStartDate)
         .is("check_out", null)
         .order("check_in", { ascending: false })
         .limit(1)
@@ -195,6 +198,8 @@ Deno.serve(async (req) => {
         .from("attendance")
         .select("*")
         .eq("staff_id", staffId)
+        .not("check_in", "is", null)
+        .gte("date", recentShiftStartDate)
         .is("check_out", null)
         .order("check_in", { ascending: false })
         .limit(1)
@@ -441,7 +446,7 @@ Deno.serve(async (req) => {
         if(existingError) throw existingError;
         if(existing) return response({error:"An attendance record already exists for this employee today."},409);
         const {data: open,error: openError}=await admin.from("attendance").select("id,date")
-          .eq("staff_id",targetStaffId).is("check_out",null).limit(1).maybeSingle();
+          .eq("staff_id",targetStaffId).not("check_in","is",null).gte("date",recentShiftStartDate).is("check_out",null).limit(1).maybeSingle();
         if(openError) throw openError;
         if(open) return response({error:"This employee already has an open attendance shift."},409);
         const {data: created,error}=await admin.from("attendance").insert({
@@ -458,7 +463,7 @@ Deno.serve(async (req) => {
         return response({success:true,attendance:created,employee:target,message:"Check-in recorded and sent to Finance Approval Centre."});
       }
       const {data: open,error: openError}=await admin.from("attendance").select("*")
-        .eq("staff_id",targetStaffId).is("check_out",null).order("check_in",{ascending:false}).limit(1).maybeSingle();
+        .eq("staff_id",targetStaffId).not("check_in","is",null).gte("date",recentShiftStartDate).is("check_out",null).order("check_in",{ascending:false}).limit(1).maybeSingle();
       if(openError) throw openError;
       if(!open || !open.check_in) return response({error:"No open attendance shift was found for this employee."},409);
       if(Date.parse(now.timestamp)<=Date.parse(open.check_in)) return response({error:"Check-out must be after check-in."},400);
