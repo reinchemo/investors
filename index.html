@@ -2497,6 +2497,48 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
 }
 @media(min-width:761px){.starlink-shell-overlay{display:none!important}}
 </style>
+
+<style id="equity-dashboard-card-fullscreen">
+/* Equity dashboard summary-card detail views: expand the existing real data views to the full workspace. */
+.modal-overlay.equity-dashboard-fullscreen {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2500 !important;
+    display: none;
+    align-items: stretch !important;
+    justify-content: stretch !important;
+    padding: 0 !important;
+    background: rgba(5, 12, 24, .96) !important;
+}
+.modal-overlay.equity-dashboard-fullscreen.show { display: flex !important; }
+.modal-overlay.equity-dashboard-fullscreen > .modal-card {
+    width: 100% !important;
+    max-width: none !important;
+    height: 100dvh !important;
+    max-height: none !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    overflow: auto !important;
+    padding: clamp(14px, 2vw, 30px) !important;
+}
+.modal-overlay.equity-dashboard-fullscreen .payments-modal-header {
+    position: sticky;
+    top: -1px;
+    z-index: 5;
+    padding: 10px 0 14px;
+    background: #101d31;
+}
+.modal-overlay.equity-dashboard-fullscreen .employee-table-wrap {
+    max-height: none !important;
+    overflow: auto;
+}
+.modal-overlay.equity-dashboard-fullscreen .modal-actions {
+    position: sticky;
+    bottom: -1px;
+    padding: 12px 0;
+    background: #101d31;
+}
+</style>
 </head>
 
 <body>
@@ -3561,7 +3603,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
 
             <!-- CAPITAL INJECTED CARD -->
             <!-- CAPITAL INJECTED CARD -->
-            <div class="summary-card capital" style="cursor:pointer;" onclick="openProposalsModal()" title="Click to view this month's capital contributors">
+            <div class="summary-card capital" style="cursor:pointer;" onclick="openProposalsModal(true)" title="Click to view this month's capital contributors">
                 <div class="summary-label"><i class="fas fa-landmark"></i> CAPITAL INJECTED <small style="color:#b8a0ff; font-size:0.55rem; margin-left:auto;">THIS MONTH</small></div>
                 <div class="summary-value" id="sumCapital">KSh 0</div>
                 <div class="summary-sub" id="sumCapitalCount">0 transactions</div>
@@ -5730,14 +5772,17 @@ async function openSecurePdf(investorId) {
             if (filterSel) filterSel.innerHTML = '<option value="">All Investors</option>' + opts;
         }
 
-        function openProposalsModal() {
+        function openProposalsModal(fullScreen = false) {
             populateProposalInvestorDropdowns();
             renderProposals();
-            document.getElementById('proposalsModal').classList.add('show');
+            const modal = document.getElementById('proposalsModal');
+            modal.classList.toggle('equity-dashboard-fullscreen', !!fullScreen);
+            modal.classList.add('show');
         }
 
         function closeProposalsModal() {
-            document.getElementById('proposalsModal').classList.remove('show');
+            const modal = document.getElementById('proposalsModal');
+            modal.classList.remove('show', 'equity-dashboard-fullscreen');
         }
 
         function renderProposals() {
@@ -9595,10 +9640,10 @@ async function openNewTemplateModal() {
                 renderInvestorTxns();
             });
             document.getElementById('investorTxnClose').addEventListener('click', () => {
-                document.getElementById('investorTxnModal').classList.remove('show');
+                document.getElementById('investorTxnModal').classList.remove('show', 'equity-dashboard-fullscreen');
             });
             document.getElementById('investorTxnModal').addEventListener('click', function(e) {
-                if (e.target === this) this.classList.remove('show');
+                if (e.target === this) this.classList.remove('show', 'equity-dashboard-fullscreen');
             });
             document.getElementById('txnShowDeletedBtn').addEventListener('click', () => {
                 showingDeletedTxns = !showingDeletedTxns;
@@ -9865,39 +9910,30 @@ async function openNewTemplateModal() {
             }
             return false;
         }
-               function viewMonthlyRecords(type) {
-            // 1. Get the current month range (Manual String Format to avoid timezone shifts)
+        async function viewMonthlyRecords(type) {
             const now = new Date();
             const year = now.getFullYear();
-            const month = String(now.getMonth() + 1).padStart(2, '0'); // e.g. "10"
-            
-            const lastDayObj = new Date(year, now.getMonth() + 1, 0);
-            const lastDay = String(lastDayObj.getDate()).padStart(2, '0'); // e.g. "31"
-
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const lastDay = String(new Date(year, now.getMonth() + 1, 0).getDate()).padStart(2, '0');
             const firstDayStr = `${year}-${month}-01`;
             const lastDayStr = `${year}-${month}-${lastDay}`;
 
-            // 2. Set the date filters in the modal
+            // Load the latest transaction rows before opening the full dashboard view.
+            await loadInvestorTxns();
             document.getElementById('invTxnFilterFrom').value = firstDayStr;
             document.getElementById('invTxnFilterTo').value = lastDayStr;
-
-            // 3. Set the type filter
-            if (type === 'all') {
-                document.getElementById('invTxnFilterType').value = '';
-            } else {
-                document.getElementById('invTxnFilterType').value = type;
-            }
-
-            // 4. Clear other filters
+            document.getElementById('invTxnFilterType').value = type === 'all' ? '' : type;
             document.getElementById('invTxnFilterSearch').value = '';
             document.getElementById('invTxnFilterCategory').value = '';
             document.getElementById('invTxnFilterLocation').value = '';
 
-            // 5. Render the table inside the modal
+            const modal = document.getElementById('investorTxnModal');
+            const heading = modal.querySelector('.payments-modal-header h3');
+            const labels = { income: 'Income', expense: 'Expenditure', all: 'Net Position — All Transactions' };
+            if (heading) heading.innerHTML = '<i class="fas fa-receipt" style="color:#5fc7bc;"></i> ' + (labels[type] || 'Transactions');
+            modal.classList.add('equity-dashboard-fullscreen');
             renderInvestorTxns();
-
-            // 6. Open the modal
-            document.getElementById('investorTxnModal').classList.add('show');
+            modal.classList.add('show');
         }
 
         function reserveCurrentBalance() {
