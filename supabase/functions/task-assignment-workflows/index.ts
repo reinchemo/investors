@@ -86,9 +86,23 @@ Deno.serve(async (req: Request) => {
         ticket_opened_at: new Date().toISOString(), customer_confirmation_required: false
       }).select("*").single();
       if (error) throw error;
-      await queueCustomerUpdate(ticket, "ticket_created",
-        `STARLINK: Hello ${customerName}, your service ticket ${reference} has been created successfully. Kindly liaise with STARLINK through this number while we assign a technician. We will send you the assigned technician's name and contact number as soon as the assignment is confirmed. Complaint: ${complaint.slice(0,180)}. Location: ${ticket.customer_location || "Not provided"}.`,
-        { ticket_reference: reference });
+      const customerAltPhone = String(body.customer_alternative_phone || "").trim();
+      const customerAccountId = String(body.customer_account_id || "").trim();
+      const customerLocation = String(body.customer_location || "").trim();
+      const confirmationMessage = [
+        `STARLINK: Your ticket ${reference} has been created.`,
+        `Client: ${customerName}.`,
+        `Contact: ${customerPhone}.`,
+        customerAltPhone ? `Alternative contact: ${customerAltPhone}.` : "",
+        customerAccountId ? `Account ID: ${customerAccountId}.` : "",
+        customerLocation ? `Service location: ${customerLocation}.` : "",
+        `Complaint: ${complaint}.`,
+        "Kindly liaise with STARLINK through this number while we assign a technician. We will send the assigned technician's name and contact once confirmed."
+      ].filter(Boolean).join(" ");
+      await queueCustomerUpdate(ticket, "ticket_created", confirmationMessage,
+        { ticket_reference: reference, customer_name: customerName, customer_phone: customerPhone,
+          customer_alternative_phone: customerAltPhone || null, customer_account_id: customerAccountId || null,
+          customer_location: customerLocation || null, complaint });
       return reply({ success: true, task_id: id, ticket_reference: reference, ticket });
     }
 
