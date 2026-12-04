@@ -13418,6 +13418,29 @@ async function openTaskModal(taskId = null) {
             editingTaskId = null;
         }
 
+        async function invokeTaskWorkflowWithSessionRetry(body) {
+            let sessionResult = await supabaseClient.auth.getSession();
+            let session = sessionResult?.data?.session || null;
+            if (!session) return { data: null, error: new Error('Your session has expired. Please sign in again and retry.') };
+
+            // Desktop tabs can remain open long enough for their access token to expire.
+            if (session.expires_at && session.expires_at * 1000 <= Date.now() + 60000) {
+                const refreshed = await supabaseClient.auth.refreshSession();
+                if (refreshed.error || !refreshed.data?.session) {
+                    return { data: null, error: new Error('Your session expired and could not be refreshed. Please sign in again.') };
+                }
+            }
+
+            let result = await supabaseClient.functions.invoke('task-assignment-workflows', { body });
+            const status = result.error?.context?.status || result.error?.status;
+            if (result.error && status === 401) {
+                const refreshed = await supabaseClient.auth.refreshSession();
+                if (refreshed.error || !refreshed.data?.session) return result;
+                result = await supabaseClient.functions.invoke('task-assignment-workflows', { body });
+            }
+            return result;
+        }
+
         async function saveTask() {
             if (window.__starlinkTaskSaveBusy) return;
             window.__starlinkTaskSaveBusy = true;
@@ -13500,13 +13523,13 @@ async function openTaskModal(taskId = null) {
                     err.textContent = '⚠️ Enter customer name, primary contact, location, complaint and at least one customer notification channel.';
                     err.style.display = 'block'; return;
                 }
-                const { data: ticketResult, error: ticketError } = await supabaseClient.functions.invoke('task-assignment-workflows', {
-                    body: { action: 'create_ticket', title, customer_name: customerName, customer_phone: customerPhone,
-                        customer_alternative_phone: customerAlternativePhone, customer_account_id: customerAccountId,
-                        customer_location: customerLocation, complaint, priority, customer_notification_channels: customerChannels }
+                const { data: ticketResult, error: ticketError } = await invokeTaskWorkflowWithSessionRetry({
+                    action: 'create_ticket', title, customer_name: customerName, customer_phone: customerPhone,
+                    customer_alternative_phone: customerAlternativePhone, customer_account_id: customerAccountId,
+                    customer_location: customerLocation, complaint, priority, customer_notification_channels: customerChannels
                 });
                 if (ticketError || !ticketResult?.success) {
-                    err.textContent = '⚠️ Ticket creation failed: ' + (ticketResult?.error || ticketError?.message || 'Unknown error');
+                    err.textContent = '⚠️ Task creation failed: ' + (ticketResult?.error || ticketError?.message || 'Unknown error');
                     err.style.display = 'block'; return;
                 }
                 if (assigneeStaffIds.length) {
