@@ -148,7 +148,7 @@ Deno.serve(async (req: Request) => {
       }).eq("id", taskId).is("deleted_at", null);
       if (updateErr) throw updateErr;
       const { data: taskDetails, error: detailErr } = await admin.from("tasks")
-        .select("id,title,description,priority,start_date,deadline,notification_channel,notification_channels")
+        .select("id,title,description,priority,start_date,deadline,notification_channel,notification_channels,ticket_reference,customer_name,customer_phone,customer_location,customer_complaint")
         .eq("id", taskId).maybeSingle();
       if (detailErr) throw detailErr;
       const requestedChannels = Array.isArray(body.notification_channels) ? body.notification_channels : [body.notification_channel || taskDetails?.notification_channel || "whatsapp"];
@@ -173,41 +173,64 @@ Deno.serve(async (req: Request) => {
         }
       }
 
-      // Queue each selected channel, create one portal alert, and schedule reminders per channel.
-      const notificationTargetIds = newRows.map((row: any) => Number(row.staff_id));
+      // Notify every active technician on a customer ticket, not just newly-added rows.
+      // Ordinary tasks retain new-assignee-only notifications.
+      const isCustomerTicket = Boolean(taskDetails?.ticket_reference);
+      const notificationTargetIds = isCustomerTicket ? ids : newRows.map((row: any) => Number(row.staff_id));
       if (notificationTargetIds.length && taskDetails) {
-        // Only currently active, non-deleted employees may receive task messages.
-        // Re-check at delivery time in case an employee was deactivated after assignment.
         const { data: recipients, error: recipientErr } = await admin.from("staff")
           .select("id,full_name,email,phone").in("id", notificationTargetIds)
           .eq("status", "active").is("deleted_at", null);
         if (recipientErr) throw recipientErr;
-        const { data: portalAccounts, error: accountErr } = await admin.from("personal_portal_accounts").select("staff_id,user_id").in("staff_id", notificationTargetIds).eq("account_status", "active");
+        const teamNames = (recipients || []).map((person: any) => String(person.full_name || "Assigned technician"));
+        const teamList = teamNames.join(", ");
+        const teamFingerprint = [...notificationTargetIds].sort((a: number, b: number) => a - b).join("-");
+        const { data: portalAccounts, error: accountErr } = await admin.from("personal_portal_accounts")
+          .select("staff_id,user_id").in("staff_id", notificationTargetIds).eq("account_status", "active");
         if (accountErr) throw accountErr;
         const userByStaff = new Map((portalAccounts || []).map((a: any) => [Number(a.staff_id), a.user_id]));
         const deadline = taskDetails.deadline ? new Date(`${taskDetails.deadline}T23:59:00+03:00`) : null;
         for (const person of recipients || []) {
+          const colleagues = teamNames.filter((name: string) => name !== String(person.full_name || ""));
+          const ticketDetails = isCustomerTicket
+            ? [
+                `Ticket: ${taskDetails.ticket_reference}`,
+                `Client: ${taskDetails.customer_name || "Not provided"}`,
+                `Client contact: ${taskDetails.customer_phone || "Not provided"}`,
+                `Location: ${taskDetails.customer_location || "Not provided"}`,
+                `Complaint: ${taskDetails.customer_complaint || taskDetails.description || "Not provided"}`,
+                `Assigned technicians: ${teamList || "Not specified"}`,
+                `Your assignment: ${person.full_name || "Technician"}`
+              ].join("\\n")
+            : "";
+          const message = isCustomerTicket
+            ? `STARLINK SERVICE TICKET ASSIGNED\\n${ticketDetails}\\nPriority: ${taskDetails.priority || "Normal"}\\n${taskDetails.deadline ? `Deadline: ${taskDetails.deadline}\\n` : ""}Please coordinate with the other assigned technicians and update the job through My Tasks.`
+            : `STARLINK task assigned: ${taskDetails.title}. Priority: ${taskDetails.priority || "Normal"}. ${taskDetails.deadline ? `Deadline: ${taskDetails.deadline}. ` : ""}Open your employee portal to view instructions and update progress.`;
           const portalUserId = userByStaff.get(Number(person.id));
           if (portalUserId) {
             const { error: portalErr } = await admin.from("notifications").insert({
               recipient_user_id: portalUserId, kind: "task_assigned",
               severity: taskDetails.priority === "urgent" ? "urgent" : "info",
-              title: "New task assigned",
-              body: `You have been assigned "${taskDetails.title}".${taskDetails.deadline ? ` Deadline: ${taskDetails.deadline}.` : ""} Open My Tasks for details.`,
+              title: isCustomerTicket ? `Ticket assigned: ${taskDetails.ticket_reference}` : "New task assigned",
+              body: isCustomerTicket ? message : `You have been assigned "${taskDetails.title}".${taskDetails.deadline ? ` Deadline: ${taskDetails.deadline}.` : ""} Open My Tasks for details.`,
               link_view: "tasks", link_ref: taskId,
-              dedupe_key: `task-assigned:${taskId}:${person.id}`,
-              metadata: { task_id: taskId, staff_id: person.id, channels }
+              dedupe_key: isCustomerTicket ? `ticket-team-assigned:${taskId}:${person.id}:${teamFingerprint}` : `task-assigned:${taskId}:${person.id}`,
+              metadata: { task_id: taskId, staff_id: person.id, channels, assigned_technicians: teamNames }
             });
             if (portalErr && !String(portalErr.message || "").includes("duplicate")) console.error("Portal task alert failed", portalErr);
           }
           for (const channel of channels) {
             const contact = channel === "email" ? person.email : person.phone;
-            const message = `STARLINK task assigned: ${taskDetails.title}. Priority: ${taskDetails.priority || "Normal"}. ${taskDetails.deadline ? `Deadline: ${taskDetails.deadline}. ` : ""}Open your employee portal to view instructions and update progress.`;
             if (contact) {
+              const dedupeKey = isCustomerTicket
+                ? `ticket-team-assigned:${taskId}:${person.id}:${channel}:${teamFingerprint}`
+                : `task-assigned:${taskId}:${person.id}:${channel}`;
               const { error: queueErr } = await admin.from("notification_queue").upsert({
-                event_type: "task_assigned", channel, recipient_contact: contact,
-                dedupe_key: `task-assigned:${taskId}:${person.id}:${channel}`,
-                payload: { message, subject: `New STARLINK task: ${taskDetails.title}`, html: `<p>Hello ${person.full_name || "there"},</p><p>${message}</p><p>Sign in to your STARLINK employee portal to view the task.</p>`, task_id: taskId, staff_id: person.id, name: person.full_name },
+                event_type: isCustomerTicket ? "ticket_technician_assigned" : "task_assigned",
+                channel, recipient_contact: contact, dedupe_key: dedupeKey,
+                payload: { message, subject: isCustomerTicket ? `Ticket ${taskDetails.ticket_reference} assigned to you` : `New STARLINK task: ${taskDetails.title}`,
+                  html: `<p>Hello ${person.full_name || "there"},</p><p>${message.replaceAll("\\n", "<br>")}</p><p>Sign in to your STARLINK employee portal to view and update the ticket.</p>`,
+                  task_id: taskId, staff_id: person.id, name: person.full_name, assigned_technicians: teamNames },
                 status: "pending", scheduled_for: new Date().toISOString()
               }, { onConflict: "dedupe_key", ignoreDuplicates: true });
               if (queueErr) console.error("Task assignment message queue failed", queueErr);
