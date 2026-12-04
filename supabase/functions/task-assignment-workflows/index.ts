@@ -47,11 +47,12 @@ Deno.serve(async (req: Request) => {
         ? task.customer_notification_channels : ["whatsapp"];
       for (const channel of channels) {
         if (!["whatsapp", "sms"].includes(channel)) continue;
-        const { error } = await admin.from("notification_queue").insert({
-          event_type: eventType, channel, recipient_contact: task.customer_phone,
+        const dedupeKey = `ticket:${task.id}:${eventType}:${channel}:${task.customer_phone}:${String(metadata.staff_id || metadata.lifecycle || "")}`;
+        const { error } = await admin.from("notification_queue").upsert({
+          event_type: eventType, channel, recipient_contact: task.customer_phone, dedupe_key: dedupeKey,
           payload: { message, task_id: task.id, ticket_reference: task.ticket_reference, ...metadata },
           status: "pending", scheduled_for: new Date().toISOString()
-        });
+        }, { onConflict: "dedupe_key", ignoreDuplicates: true });
         if (error) console.error("Customer ticket notification queue failed", error);
       }
       const { error: historyError } = await admin.from("ticket_communication_history").insert({
@@ -203,11 +204,12 @@ Deno.serve(async (req: Request) => {
             const contact = channel === "email" ? person.email : person.phone;
             const message = `STARLINK task assigned: ${taskDetails.title}. Priority: ${taskDetails.priority || "Normal"}. ${taskDetails.deadline ? `Deadline: ${taskDetails.deadline}. ` : ""}Open your employee portal to view instructions and update progress.`;
             if (contact) {
-              const { error: queueErr } = await admin.from("notification_queue").insert({
+              const { error: queueErr } = await admin.from("notification_queue").upsert({
                 event_type: "task_assigned", channel, recipient_contact: contact,
+                dedupe_key: `task-assigned:${taskId}:${person.id}:${channel}`,
                 payload: { message, subject: `New STARLINK task: ${taskDetails.title}`, html: `<p>Hello ${person.full_name || "there"},</p><p>${message}</p><p>Sign in to your STARLINK employee portal to view the task.</p>`, task_id: taskId, staff_id: person.id, name: person.full_name },
                 status: "pending", scheduled_for: new Date().toISOString()
-              });
+              }, { onConflict: "dedupe_key", ignoreDuplicates: true });
               if (queueErr) console.error("Task assignment message queue failed", queueErr);
             } else console.warn(`No ${channel} contact for assigned staff ${person.id}; other selected channels and portal notification remain available.`);
             if (deadline) for (const days of [5,2,1]) {
