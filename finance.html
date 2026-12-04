@@ -13419,6 +13419,19 @@ async function openTaskModal(taskId = null) {
         }
 
         async function saveTask() {
+            if (window.__starlinkTaskSaveBusy) return;
+            window.__starlinkTaskSaveBusy = true;
+            const saveButton = document.getElementById('taskSave');
+            if (saveButton) { saveButton.disabled = true; saveButton.dataset.originalText = saveButton.textContent; saveButton.textContent = 'Creating…'; }
+            try {
+                await saveTaskOnce();
+            } finally {
+                window.__starlinkTaskSaveBusy = false;
+                if (saveButton) { saveButton.disabled = false; saveButton.textContent = saveButton.dataset.originalText || 'Create Task'; }
+            }
+        }
+
+        async function saveTaskOnce() {
             const err = document.getElementById('taskError');
             if (!err) { console.error('Task error container is missing.'); return; }
             err.style.display = 'none';
