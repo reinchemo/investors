@@ -126,7 +126,7 @@ Deno.serve(async (req: Request) => {
         throw error;
       }
       const {data:link,error:linkError}=await admin.from("personal_portal_accounts").select("user_id").eq("staff_id",staffId).eq("account_status","active").maybeSingle();
-      if(linkError)throw linkError;
+      if(linkError) console.error("Deduction saved; employee portal lookup failed:", linkError.message);
       let notified=false;
       if(link?.user_id){
         const {error:nErr}=await admin.from("notifications").insert({
@@ -135,7 +135,8 @@ Deno.serve(async (req: Request) => {
           link_view:"earnings",link_ref:String(data.id),dedupe_key:"salary-deduction:"+data.id,created_by:callerId,
           metadata:{staff_id:staffId,deduction_id:data.id,amount,effective_period:effectivePeriod,mpesa_reference:mpesaReference}
         });
-        if(nErr)throw nErr;notified=true;
+        if(nErr) console.error("Deduction saved; employee notification failed:", nErr.message);
+        else notified=true;
       }
       return reply({success:true,deduction:data,notification_sent:notified,employee:{id:employee.id,full_name:employee.full_name,employee_number:employee.employee_number},message:"Deduction saved for payroll. Basic salary and Finance ledger were not changed. "+(notified?"Employee portal notified.":"No active portal account is linked to this employee.")});
     }
