@@ -201,10 +201,10 @@ Deno.serve(async (req: Request) => {
                 `Complaint: ${taskDetails.customer_complaint || taskDetails.description || "Not provided"}`,
                 `Assigned technicians: ${teamList || "Not specified"}`,
                 `Your assignment: ${person.full_name || "Technician"}`
-              ].join("\\n")
+              ].join("\n")
             : "";
           const message = isCustomerTicket
-            ? `STARLINK SERVICE TICKET ASSIGNED\\n${ticketDetails}\\nPriority: ${taskDetails.priority || "Normal"}\\n${taskDetails.deadline ? `Deadline: ${taskDetails.deadline}\\n` : ""}Please coordinate with the other assigned technicians and update the job through My Tasks.`
+            ? `STARLINK SERVICE TICKET ASSIGNED\n${ticketDetails}\nOther technicians: ${colleagues.length ? colleagues.join(", ") : "None"}\nPriority: ${taskDetails.priority || "Normal"}\n${taskDetails.deadline ? `Deadline: ${taskDetails.deadline}\n` : ""}Please coordinate with the other assigned technicians and update the job through My Tasks.`
             : `STARLINK task assigned: ${taskDetails.title}. Priority: ${taskDetails.priority || "Normal"}. ${taskDetails.deadline ? `Deadline: ${taskDetails.deadline}. ` : ""}Open your employee portal to view instructions and update progress.`;
           const portalUserId = userByStaff.get(Number(person.id));
           if (portalUserId) {
@@ -229,7 +229,7 @@ Deno.serve(async (req: Request) => {
                 event_type: isCustomerTicket ? "ticket_technician_assigned" : "task_assigned",
                 channel, recipient_contact: contact, dedupe_key: dedupeKey,
                 payload: { message, subject: isCustomerTicket ? `Ticket ${taskDetails.ticket_reference} assigned to you` : `New STARLINK task: ${taskDetails.title}`,
-                  html: `<p>Hello ${person.full_name || "there"},</p><p>${message.replaceAll("\\n", "<br>")}</p><p>Sign in to your STARLINK employee portal to view and update the ticket.</p>`,
+                  html: `<p>Hello ${person.full_name || "there"},</p><p>${message.replaceAll("\n", "<br>")}</p><p>Sign in to your STARLINK employee portal to view and update the ticket.</p>`,
                   task_id: taskId, staff_id: person.id, name: person.full_name, assigned_technicians: teamNames },
                 status: "pending", scheduled_for: new Date().toISOString()
               }, { onConflict: "dedupe_key", ignoreDuplicates: true });
