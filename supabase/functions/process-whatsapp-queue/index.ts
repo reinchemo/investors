@@ -42,7 +42,9 @@ serve(async (req) => {
     let successCount = 0;
 
     for (const item of queue) {
-      await supabase.from('notification_queue').update({ status: 'processing' }).eq('id', item.id)
+      const { data: claimedItem, error: claimError } = await supabase.from('notification_queue')
+        .update({ status: 'processing' }).eq('id', item.id).eq('status', 'pending').select('id').maybeSingle();
+      if (claimError || !claimedItem) continue;
       
       const message = item.payload.message || 'Test message';
       
