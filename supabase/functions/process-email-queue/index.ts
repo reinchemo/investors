@@ -40,7 +40,9 @@ serve(async (req) => {
     let successCount = 0;
 
     for (const item of queue) {
-      await supabase.from('notification_queue').update({ status: 'processing' }).eq('id', item.id)
+      const { data: claimedItem, error: claimError } = await supabase.from('notification_queue')
+        .update({ status: 'processing' }).eq('id', item.id).eq('status', 'pending').select('id').maybeSingle();
+      if (claimError || !claimedItem) continue;
       
       const subject = item.payload.subject || 'Starlink Notification';
       const htmlBody = item.payload.html || `<p>${item.payload.message}</p>`;
