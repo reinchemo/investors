@@ -47,7 +47,9 @@ serve(async (req) => {
 
     // 2. Loop through and send
     for (const item of queue) {
-      await supabase.from('notification_queue').update({ status: 'processing' }).eq('id', item.id)
+      const { data: claimedItem, error: claimError } = await supabase.from('notification_queue')
+        .update({ status: 'processing' }).eq('id', item.id).eq('status', 'pending').select('id').maybeSingle();
+      if (claimError || !claimedItem) continue;
       
       let message = item.payload.message || 'Test message from Starlink';
       const phone = formatPhone(item.recipient_contact);
