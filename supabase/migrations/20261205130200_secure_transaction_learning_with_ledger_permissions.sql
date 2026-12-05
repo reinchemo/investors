@@ -1,0 +1,10 @@
+drop policy if exists "Authenticated finance users manage transaction learning patterns" on public.transaction_learning_patterns;
+drop policy if exists "Authenticated finance users manage transaction learning settings" on public.transaction_learning_settings;
+create policy transaction_learning_patterns_select on public.transaction_learning_patterns for select to authenticated using (public.portal_management_can_view('Central Ledger'));
+create policy transaction_learning_patterns_insert on public.transaction_learning_patterns for insert to authenticated with check (public.portal_management_can_create('Central Ledger') or public.portal_management_can_edit('Central Ledger'));
+create policy transaction_learning_patterns_update on public.transaction_learning_patterns for update to authenticated using (public.portal_management_can_edit('Central Ledger')) with check (public.portal_management_can_edit('Central Ledger'));
+create policy transaction_learning_patterns_delete on public.transaction_learning_patterns for delete to authenticated using (public.portal_management_can_delete('Central Ledger'));
+create policy transaction_learning_settings_select on public.transaction_learning_settings for select to authenticated using (public.portal_management_can_view('Central Ledger'));
+create policy transaction_learning_settings_insert on public.transaction_learning_settings for insert to authenticated with check (public.portal_management_can_edit('Central Ledger'));
+create policy transaction_learning_settings_update on public.transaction_learning_settings for update to authenticated using (public.portal_management_can_edit('Central Ledger')) with check (public.portal_management_can_edit('Central Ledger'));
+create policy transaction_learning_settings_delete on public.transaction_learning_settings for delete to authenticated using (public.portal_management_can_delete('Central Ledger'));
