@@ -11936,7 +11936,7 @@ function txnGetSuggestion() {
         const refMatch = refKey && pattern.reference_norm && (refKey === pattern.reference_norm || refKey.startsWith(pattern.reference_norm) || pattern.reference_norm.startsWith(refKey));
         const supplierMatch = supplier && pattern.supplier_norm && (supplier === pattern.supplier_norm || supplier.includes(pattern.supplier_norm) || pattern.supplier_norm.includes(supplier));
         const similarity = txnLearnSimilarity(description, pattern.description_norm || '');
-        const score = (refMatch ? .5 : 0) + (supplierMatch ? .32 : 0) + similarity * .18;
+        const score = (refMatch ? .5 : 0) + (supplierMatch ? .32 : 0) + similarity * .18 + (pattern.manual_correction ? .15 : 0) + Math.min(.05, Math.log2(pattern.sample_count || 1) * .01);
         if (score > (best?.score || 0)) best = { ...pattern, score, refMatch, supplierMatch, similarity };
     });
     return best && best.score >= .18 ? best : null;
@@ -11996,7 +11996,7 @@ async function resetTxnLearning() {
         showToast('Learning patterns reset. Ledger records were not changed.', 'success');
     } catch (e) { showToast('Could not reset learning: ' + e.message, 'error'); }
 }
-async function rememberConfirmedTransaction(txn) {
+async function rememberConfirmedTransaction(txn, manualCorrection = false) {
     if (!txnLearningEnabled || !txn || !['posted', 'approved'].includes(String(txn.status || '').toLowerCase())) return;
     const descriptionNorm = txnLearnNormalize(txn.description);
     const supplierNorm = txnLearnSupplier(txn.description);
@@ -12007,6 +12007,7 @@ async function rememberConfirmedTransaction(txn) {
         pattern_key: patternKey, description_norm: descriptionNorm, supplier_norm: supplierNorm,
         reference_norm: referenceNorm, transaction_type: txn.type, category: txn.category,
         location: txn.location || null, sample_count: (current?.sample_count || 0) + 1,
+        manual_correction: !!manualCorrection || !!current?.manual_correction,
         updated_at: new Date().toISOString(),
         updated_by: (await supabaseClient.auth.getUser()).data.user?.id || null
     };
@@ -12170,6 +12171,10 @@ function openTxnModal(txn = null) {
         notes: notes || null
     };
 
+    let learningSuggestionAtSave = null;
+    try {
+        learningSuggestionAtSave = JSON.parse(document.getElementById('txnLearningSuggestion')?.dataset.suggestion || 'null');
+    } catch (_) {}
     const wasEditing = !!editingTxnId;
 
     if (wasEditing) {
@@ -12330,7 +12335,12 @@ function openTxnModal(txn = null) {
     const savedTxn = transactions.find(t => String(t.id) === String(wasEditing ? editingTxnId : (typeof rpcId !== 'undefined' ? rpcId : '')));
     // Learn only confirmed records. The learning store is separate from the ledger.
     if (status === 'posted' || status === 'approved') {
-        await rememberConfirmedTransaction({ ...row, status, id: savedTxn?.id || editingTxnId || null });
+        const isManualCorrection = !!learningSuggestionAtSave && (
+            learningSuggestionAtSave.type !== row.type ||
+            learningSuggestionAtSave.category !== row.category ||
+            (learningSuggestionAtSave.location || '') !== (row.location || '')
+        );
+        await rememberConfirmedTransaction({ ...row, status, id: savedTxn?.id || editingTxnId || null }, isManualCorrection);
     }
     showToast(wasEditing ? '✅ Transaction updated' : '✅ Transaction posted', 'success');
 }
