@@ -11960,6 +11960,7 @@ function refreshTxnLearningSuggestion() {
     panel.style.display = 'block';
 }
 async function saveTxnLearningPreference(enabled) {
+    if (!can('edit', 'Central Ledger')) { showToast('Access denied: you cannot change learning settings.', 'error'); document.getElementById('txnLearningEnabled').checked = txnLearningEnabled; return; }
     txnLearningEnabled = !!enabled;
     try {
         const { error } = await supabaseClient.from('transaction_learning_settings').upsert({
@@ -11975,6 +11976,7 @@ async function saveTxnLearningPreference(enabled) {
     }
 }
 async function resetTxnLearning() {
+    if (!can('delete', 'Central Ledger')) { showToast('Access denied: you cannot reset learning patterns.', 'error'); return; }
     if (!confirm('Reset learned transaction patterns and preferences? Existing transactions will not be changed.')) return;
     try {
         const { error } = await supabaseClient.from('transaction_learning_patterns').delete().not('pattern_key', 'is', null);
