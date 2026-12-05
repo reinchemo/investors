@@ -1716,6 +1716,25 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
         </select>
             <label>Category</label>
             <select id="txnCategory"></select>
+            <div id="txnLearningSuggestion" style="display:none;margin:0.65rem 0 0.9rem;padding:0.8rem 0.9rem;border:1px solid rgba(95,199,188,.28);border-radius:12px;background:rgba(95,199,188,.06);">
+                <div style="display:flex;justify-content:space-between;gap:.6rem;align-items:center;flex-wrap:wrap;">
+                    <strong style="color:#7fded1;font-size:.78rem;"><i class="fas fa-brain"></i> Smart categorisation</strong>
+                    <span id="txnLearningConfidence" style="font-size:.68rem;color:#c89a5b;"></span>
+                </div>
+                <div id="txnLearningValues" style="font-size:.76rem;color:#c7d5e6;line-height:1.7;margin:.45rem 0;"></div>
+                <button type="button" class="btn btn-ghost" id="txnApplyLearning" style="min-height:32px;padding:.35rem .75rem;font-size:.72rem;">Use suggestions</button>
+                <div id="txnLearningReason" style="font-size:.65rem;color:#7f9bb8;margin-top:.35rem;"></div>
+            </div>
+            <div style="margin:.25rem 0 .9rem;padding:.65rem .8rem;border:1px solid rgba(120,200,220,.13);border-radius:10px;background:rgba(15,26,46,.35);">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;">
+                    <label style="margin:0;text-transform:none;letter-spacing:0;font-size:.72rem;">Learning controls</label>
+                    <label style="display:flex;align-items:center;gap:.4rem;margin:0;font-size:.72rem;text-transform:none;letter-spacing:0;cursor:pointer;">
+                        <input type="checkbox" id="txnLearningEnabled" checked style="width:auto;min-height:auto;"> Enable learning
+                    </label>
+                </div>
+                <button type="button" class="btn btn-ghost" id="txnResetLearning" style="min-height:30px;padding:.3rem .7rem;font-size:.68rem;margin-top:.45rem;">Reset learning patterns</button>
+                <span id="txnLearningStatus" style="font-size:.65rem;color:#7f9bb8;margin-left:.45rem;"></span>
+            </div>
             <label>Description</label>
             <input type="text" id="txnDesc" placeholder="e.g. Customer payment for Kimbo site" maxlength="200">
             <div class="modal-row-3">
@@ -11835,6 +11854,159 @@ window._recomputeTxnNet = function () {
         }
 };
 
+// ==================================================
+// INTELLIGENT TRANSACTION CATEGORISATION (SUGGESTIONS ONLY)
+// ==================================================
+let txnLearningEnabled = true;
+let txnLearningPatterns = [];
+let txnLearningHistorical = [];
+let txnLearningTimer = null;
+
+function txnLearnNormalize(value) {
+    return String(value || '').toLowerCase().normalize('NFKD')
+        .replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+function txnLearnSupplier(description) {
+    const words = txnLearnNormalize(description).split(' ').filter(Boolean);
+    return words.slice(0, 3).join(' ');
+}
+function txnLearnReference(reference) {
+    const value = txnLearnNormalize(reference).replace(/ /g, '');
+    return value.length >= 4 ? value.slice(0, 8) : '';
+}
+function txnLearnTokens(value) {
+    return new Set(txnLearnNormalize(value).split(' ').filter(w => w.length > 2));
+}
+function txnLearnSimilarity(a, b) {
+    const aa = txnLearnTokens(a), bb = txnLearnTokens(b);
+    if (!aa.size || !bb.size) return 0;
+    let overlap = 0;
+    aa.forEach(word => { if (bb.has(word)) overlap++; });
+    return overlap / (aa.size + bb.size - overlap);
+}
+function txnLearnCandidates() {
+    return [...txnLearningHistorical, ...txnLearningPatterns];
+}
+async function loadTxnLearning() {
+    if (!supabaseClient) return;
+    try {
+        const [settingsRes, patternsRes] = await Promise.all([
+            supabaseClient.from('transaction_learning_settings').select('enabled').eq('setting_key', 'default').maybeSingle(),
+            supabaseClient.from('transaction_learning_patterns').select('*').order('sample_count', { ascending: false }).limit(1000)
+        ]);
+        if (settingsRes.error) throw settingsRes.error;
+        if (patternsRes.error) throw patternsRes.error;
+        txnLearningEnabled = settingsRes.data ? settingsRes.data.enabled !== false : true;
+        txnLearningPatterns = patternsRes.data || [];
+        // Historical confirmed transactions are used as read-only examples. Nothing is written
+        // back to the ledger and no historical transaction is modified.
+        txnLearningHistorical = (transactions || []).filter(t =>
+            ['posted', 'approved'].includes(String(t.status || '').toLowerCase()) &&
+            t.type && t.category
+        ).map(t => ({
+            description_norm: txnLearnNormalize(t.description),
+            supplier_norm: txnLearnSupplier(t.description),
+            reference_norm: txnLearnReference(t.reference),
+            transaction_type: t.type,
+            category: t.category,
+            location: t.location || '',
+            sample_count: 1
+        }));
+        const toggle = document.getElementById('txnLearningEnabled');
+        if (toggle) toggle.checked = txnLearningEnabled;
+        const status = document.getElementById('txnLearningStatus');
+        if (status) status.textContent = txnLearningEnabled ? 'Learning is on' : 'Learning is paused';
+    } catch (e) {
+        console.warn('Transaction learning unavailable:', e.message);
+        const status = document.getElementById('txnLearningStatus');
+        if (status) status.textContent = 'Learning settings unavailable';
+    }
+}
+function txnGetSuggestion() {
+    if (!txnLearningEnabled) return null;
+    const description = document.getElementById('txnDesc')?.value || '';
+    const reference = document.getElementById('txnRef')?.value || '';
+    const supplier = txnLearnSupplier(description);
+    const refKey = txnLearnReference(reference);
+    const candidates = txnLearnCandidates();
+    let best = null;
+    candidates.forEach(pattern => {
+        const refMatch = refKey && pattern.reference_norm && (refKey === pattern.reference_norm || refKey.startsWith(pattern.reference_norm) || pattern.reference_norm.startsWith(refKey));
+        const supplierMatch = supplier && pattern.supplier_norm && (supplier === pattern.supplier_norm || supplier.includes(pattern.supplier_norm) || pattern.supplier_norm.includes(supplier));
+        const similarity = txnLearnSimilarity(description, pattern.description_norm || '');
+        const score = (refMatch ? .5 : 0) + (supplierMatch ? .32 : 0) + similarity * .18;
+        if (score > (best?.score || 0)) best = { ...pattern, score, refMatch, supplierMatch, similarity };
+    });
+    return best && best.score >= .18 ? best : null;
+}
+function refreshTxnLearningSuggestion() {
+    const panel = document.getElementById('txnLearningSuggestion');
+    if (!panel) return;
+    if (!txnLearningEnabled) { panel.style.display = 'none'; return; }
+    const suggestion = txnGetSuggestion();
+    if (!suggestion) { panel.style.display = 'none'; return; }
+    const confidence = Math.min(99, Math.round(suggestion.score * 100));
+    const level = confidence >= 85 ? 'High confidence' : confidence >= 60 ? 'Medium confidence' : 'Low confidence';
+    document.getElementById('txnLearningConfidence').textContent = level + ' · ' + confidence + '%';
+    document.getElementById('txnLearningValues').textContent =
+        'Type: ' + suggestion.transaction_type + ' · Category: ' + suggestion.category + ' · Location: ' + (suggestion.location || 'Not available');
+    document.getElementById('txnLearningReason').textContent =
+        'Based on ' + (suggestion.sample_count || 1) + ' confirmed similar transaction(s). Review before applying.';
+    panel.dataset.suggestion = JSON.stringify({
+        type: suggestion.transaction_type, category: suggestion.category, location: suggestion.location || ''
+    });
+    panel.style.display = 'block';
+}
+async function saveTxnLearningPreference(enabled) {
+    txnLearningEnabled = !!enabled;
+    try {
+        const { error } = await supabaseClient.from('transaction_learning_settings').upsert({
+            setting_key: 'default', enabled: txnLearningEnabled,
+            updated_at: new Date().toISOString(), updated_by: (await supabaseClient.auth.getUser()).data.user?.id || null
+        }, { onConflict: 'setting_key' });
+        if (error) throw error;
+        document.getElementById('txnLearningStatus').textContent = txnLearningEnabled ? 'Learning is on' : 'Learning is paused';
+        refreshTxnLearningSuggestion();
+    } catch (e) {
+        showToast('Could not update learning setting: ' + e.message, 'error');
+        document.getElementById('txnLearningEnabled').checked = !txnLearningEnabled;
+    }
+}
+async function resetTxnLearning() {
+    if (!confirm('Reset learned transaction patterns and preferences? Existing transactions will not be changed.')) return;
+    try {
+        const { error } = await supabaseClient.from('transaction_learning_patterns').delete().not('pattern_key', 'is', null);
+        if (error) throw error;
+        txnLearningPatterns = [];
+        txnLearningHistorical = [];
+        await saveTxnLearningPreference(true);
+        document.getElementById('txnLearningStatus').textContent = 'Learning patterns reset';
+        refreshTxnLearningSuggestion();
+        showToast('Learning patterns reset. Ledger records were not changed.', 'success');
+    } catch (e) { showToast('Could not reset learning: ' + e.message, 'error'); }
+}
+async function rememberConfirmedTransaction(txn) {
+    if (!txnLearningEnabled || !txn || !['posted', 'approved'].includes(String(txn.status || '').toLowerCase())) return;
+    const descriptionNorm = txnLearnNormalize(txn.description);
+    const supplierNorm = txnLearnSupplier(txn.description);
+    const referenceNorm = txnLearnReference(txn.reference);
+    const patternKey = [txn.type, txn.category, txn.location || '', supplierNorm, referenceNorm, descriptionNorm].join('|').slice(0, 480);
+    const current = txnLearningPatterns.find(p => p.pattern_key === patternKey);
+    const payload = {
+        pattern_key: patternKey, description_norm: descriptionNorm, supplier_norm: supplierNorm,
+        reference_norm: referenceNorm, transaction_type: txn.type, category: txn.category,
+        location: txn.location || null, sample_count: (current?.sample_count || 0) + 1,
+        updated_at: new Date().toISOString(),
+        updated_by: (await supabaseClient.auth.getUser()).data.user?.id || null
+    };
+    const { error } = await supabaseClient.from('transaction_learning_patterns').upsert(payload, { onConflict: 'pattern_key' });
+    if (error) console.warn('Could not save transaction learning example:', error.message);
+    else {
+        const idx = txnLearningPatterns.findIndex(p => p.pattern_key === patternKey);
+        if (idx >= 0) txnLearningPatterns[idx] = payload; else txnLearningPatterns.unshift(payload);
+    }
+}
+
 function openTxnModal(txn = null) {
     editingTxnId = txn ? txn.id : null;
     const title = document.getElementById('txnModalTitle');
@@ -11884,6 +12056,7 @@ function openTxnModal(txn = null) {
     }
 
     document.getElementById('txnModal').classList.add('show');
+    loadTxnLearning().then(refreshTxnLearningSuggestion);
     setTimeout(() => document.getElementById('txnDesc').focus(), 100);
 
     // Wire M-PESA paste handler ONCE per element
@@ -12143,6 +12316,11 @@ function openTxnModal(txn = null) {
     await fetchFromCloud();
     renderAll();
     closeTxnModal();
+    const savedTxn = transactions.find(t => String(t.id) === String(wasEditing ? editingTxnId : (typeof rpcId !== 'undefined' ? rpcId : '')));
+    // Learn only confirmed records. The learning store is separate from the ledger.
+    if (status === 'posted' || status === 'approved') {
+        await rememberConfirmedTransaction({ ...row, status, id: savedTxn?.id || editingTxnId || null });
+    }
     showToast(wasEditing ? '✅ Transaction updated' : '✅ Transaction posted', 'success');
 }
         // ==================================================
@@ -15035,6 +15213,26 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
             });
           
             document.getElementById('txnType').addEventListener('change', (e) => populateCategoryDropdown(e.target.value));
+            ['txnDesc', 'txnRef'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.addEventListener('input', () => {
+                    clearTimeout(txnLearningTimer);
+                    txnLearningTimer = setTimeout(refreshTxnLearningSuggestion, 180);
+                });
+            });
+            document.getElementById('txnApplyLearning').addEventListener('click', () => {
+                const panel = document.getElementById('txnLearningSuggestion');
+                let suggestion = null;
+                try { suggestion = JSON.parse(panel.dataset.suggestion || 'null'); } catch (_) {}
+                if (!suggestion) return;
+                document.getElementById('txnType').value = suggestion.type;
+                populateCategoryDropdown(suggestion.type, suggestion.category);
+                if (suggestion.location) populateLocationDropdown(suggestion.location);
+                showToast('Suggestion applied. Review and save when ready.', 'info');
+            });
+            document.getElementById('txnLearningEnabled').addEventListener('change', e => saveTxnLearningPreference(e.target.checked));
+            document.getElementById('txnResetLearning').addEventListener('click', resetTxnLearning);
+
 
             // Attach amount/fee recompute listeners ONCE — fixes listener leak
                       document.getElementById('txnAmount').addEventListener('input', window._recomputeTxnNet);
