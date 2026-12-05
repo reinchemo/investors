@@ -11891,7 +11891,7 @@ async function loadTxnLearning() {
     if (!supabaseClient) return;
     try {
         const [settingsRes, patternsRes] = await Promise.all([
-            supabaseClient.from('transaction_learning_settings').select('enabled').eq('setting_key', 'default').maybeSingle(),
+            supabaseClient.from('transaction_learning_settings').select('enabled, history_after').eq('setting_key', 'default').maybeSingle(),
             supabaseClient.from('transaction_learning_patterns').select('*').order('sample_count', { ascending: false }).limit(1000)
         ]);
         if (settingsRes.error) throw settingsRes.error;
@@ -11900,8 +11900,10 @@ async function loadTxnLearning() {
         txnLearningPatterns = patternsRes.data || [];
         // Historical confirmed transactions are used as read-only examples. Nothing is written
         // back to the ledger and no historical transaction is modified.
+        const historyAfter = settingsRes.data?.history_after ? new Date(settingsRes.data.history_after).getTime() : 0;
         txnLearningHistorical = (transactions || []).filter(t =>
             ['posted', 'approved'].includes(String(t.status || '').toLowerCase()) &&
+            (!historyAfter || new Date(t.createdAt || t.created_at || 0).getTime() >= historyAfter) &&
             t.type && t.category
         ).map(t => ({
             description_norm: txnLearnNormalize(t.description),
@@ -11979,8 +11981,15 @@ async function resetTxnLearning() {
         if (error) throw error;
         txnLearningPatterns = [];
         txnLearningHistorical = [];
-        await saveTxnLearningPreference(true);
-        document.getElementById('txnLearningStatus').textContent = 'Learning patterns reset';
+        const userId = (await supabaseClient.auth.getUser()).data.user?.id || null;
+        const { error: settingError } = await supabaseClient.from('transaction_learning_settings').upsert({
+            setting_key: 'default', enabled: true, history_after: new Date().toISOString(),
+            updated_at: new Date().toISOString(), updated_by: userId
+        }, { onConflict: 'setting_key' });
+        if (settingError) throw settingError;
+        txnLearningEnabled = true;
+        document.getElementById('txnLearningEnabled').checked = true;
+        document.getElementById('txnLearningStatus').textContent = 'Learning reset · new confirmations only';
         refreshTxnLearningSuggestion();
         showToast('Learning patterns reset. Ledger records were not changed.', 'success');
     } catch (e) { showToast('Could not reset learning: ' + e.message, 'error'); }
