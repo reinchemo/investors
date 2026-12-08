@@ -60,7 +60,7 @@ jobs:
       - name: Install browser test dependencies
         run: |
           npm install --no-save playwright
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
 
       - name: Test administrator page on desktop and mobile
         run: node scripts/admin-smoke-test.cjs
