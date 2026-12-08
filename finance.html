@@ -10847,6 +10847,13 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                 }
                 salaryAdvanceRows = advanceData.advances || [];
                 renderSalaryAdvances();
+                const { data: deductionData, error: deductionLoadError } = await supabaseClient.functions.invoke('staff-management', { body: { action: 'list_salary_deductions' } });
+                if (deductionLoadError || deductionData?.error || !deductionData?.success) {
+                    err.textContent = 'Could not verify configured salary deductions. Refresh and try again: ' + (deductionData?.error || deductionLoadError?.message || 'Unknown error');
+                    err.style.display = 'block';
+                    return;
+                }
+                salaryDeductionRows = deductionData.deductions || [];
                 wizardLines = eligibleRows.map(row => {
                     const staffId = Number(row.staff_id);
                     const approvedOvertime = overtimeEntries.filter(entry => Number(entry.staffId) === staffId && entry.status === 'approved' && entry.period === period);
@@ -10856,7 +10863,16 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                     const basicPay = safeNum(row.calculated_basic_pay);
                     const person = staff.find(item => Number(item.id) === staffId) || {};
                     const advanceDeduction = salaryAdvanceRows.filter(a => Number(a.staff_id) === staffId && a.request_period === period && a.status === 'paid' && !a.payroll_item_id).reduce((sum, a) => sum + safeNum(a.approved_amount), 0);
-                    return { staffId, employeeNumber: row.employee_number || '', fullName: row.employee_name || 'Unknown employee', role: person.role || '', locationId: person.locationId || null, salary: safeNum(row.monthly_salary), paidDays: safeNum(row.paid_days), basicPay, overtime: overtimeAmount, overtimeHours, hasUnpricedOvertime, allowance: 0, deduction: 0, advanceDeduction, amount: basicPay + overtimeAmount, include: basicPay + overtimeAmount > 0, hasSalary: safeNum(row.monthly_salary) > 0 };
+                    const configuredRules = salaryDeductionRows.filter(rule => {
+                        if (!rule.is_admin_configured || rule.status !== 'approved' || Number(rule.staff_id) !== staffId) return false;
+                        if (rule.deduction_type === 'one_time') return rule.effective_period === period;
+                        return rule.deduction_type === 'recurring' && rule.effective_period <= period && (!rule.ends_period || rule.ends_period >= period);
+                    });
+                    const configuredDeduction = configuredRules.reduce((sum, rule) => {
+                        const rate = safeNum(rule.amount);
+                        return sum + (rule.amount_basis === 'percentage' ? basicPay * rate / 100 : rate);
+                    }, 0);
+                    return { staffId, employeeNumber: row.employee_number || '', fullName: row.employee_name || 'Unknown employee', role: person.role || '', locationId: person.locationId || null, salary: safeNum(row.monthly_salary), paidDays: safeNum(row.paid_days), basicPay, overtime: overtimeAmount, overtimeHours, hasUnpricedOvertime, allowance: 0, deduction: configuredDeduction, configuredDeductionRules: configuredRules.map(rule => rule.id), advanceDeduction, amount: basicPay + overtimeAmount, include: basicPay + overtimeAmount > 0, hasSalary: safeNum(row.monthly_salary) > 0 };
                 });
                 const unpricedOvertime = wizardLines.filter(line => line.hasUnpricedOvertime);
                 if (unpricedOvertime.length) {
@@ -15856,26 +15872,20 @@ async function loadSalaryDeductions() {
     if (!panel || !supabaseClient) return;
     const select = document.getElementById('deductionStaffId');
     const ruleSelect = document.getElementById('deductionRuleStaffId');
-    if (select || ruleSelect) {
+    const activeStaff = staff.filter(person => person.status === 'active');
+    if (select) {
         const current = select.value;
-        const activeStaff = staff.filter(person => person.status === 'active');
         select.innerHTML = '<option value="">Select employee…</option>' + activeStaff.map(person =>
             '<option value="' + Number(person.id) + '">' + escapeHTML(person.fullName) + ' · ' + escapeHTML(person.employeeNumber || 'No employee #') + '</option>'
         ).join('');
-        if (select) {
-            const current = select.value;
-            select.innerHTML = '<option value="">Select employee…</option>' + activeStaff.map(person =>
-                '<option value="' + Number(person.id) + '">' + escapeHTML(person.fullName) + ' · ' + escapeHTML(person.employeeNumber || 'No employee #') + '</option>'
-            ).join('');
-            if (current && activeStaff.some(person => String(person.id) === current)) select.value = current;
-        }
-        if (ruleSelect) {
-            const currentRule = ruleSelect.value;
-            ruleSelect.innerHTML = '<option value="">Select employee…</option>' + activeStaff.map(person =>
-                '<option value="' + Number(person.id) + '">' + escapeHTML(person.fullName) + ' · ' + escapeHTML(person.employeeNumber || 'No employee #') + '</option>'
-            ).join('');
-            if (currentRule && activeStaff.some(person => String(person.id) === currentRule)) ruleSelect.value = currentRule;
-        }
+        if (current && activeStaff.some(person => String(person.id) === current)) select.value = current;
+    }
+    if (ruleSelect) {
+        const currentRule = ruleSelect.value;
+        ruleSelect.innerHTML = '<option value="">Select employee…</option>' + activeStaff.map(person =>
+            '<option value="' + Number(person.id) + '">' + escapeHTML(person.fullName) + ' · ' + escapeHTML(person.employeeNumber || 'No employee #') + '</option>'
+        ).join('');
+        if (currentRule && activeStaff.some(person => String(person.id) === currentRule)) ruleSelect.value = currentRule;
     }
     if (!window.IS_FULL_ADMIN) {
         panel.style.display = 'none';
