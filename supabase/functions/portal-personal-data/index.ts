@@ -872,7 +872,7 @@ Deno.serve(async (req) => {
         const start=snap.start_date||c.signed_at?.slice(0,10)||c.accepted_at?.slice(0,10),maturity=snap.maturity_date||c.maturity_date;
         const today=new Date().toISOString().slice(0,10),asOf=maturity&&maturity<today?maturity:today;
         const elapsed=countAccrualDays(start,asOf,rules),accrued=fullDays>0?Math.min(net,net*Math.min(fullDays,elapsed)/fullDays):0;
-        const rounding=display.rounding||"nearest_cent",roundValue=(n:number)=>rounding==="nearest_shilling"?Math.round(n):rounding==="nearest_cent"?Math.round(n*100)/100:n;
+        const rounding=snap.accrual_days!==undefined?(display.rounding||"nearest_shilling"):"nearest_cent",roundValue=(n:number)=>rounding==="nearest_shilling"?Math.round(n):rounding==="nearest_cent"?Math.round(n*100)/100:n;
         return {...c,capital_received:capitalReceived,principal_repaid:principalRepaid,return_paid:returnAlreadyPaid,active_capital:activeCapital,return_type:returnType,day_count_basis:basis,display_rate:rate,gross_return:gross,estimated_deductions:totalDeductions,net_return:roundValue(net),accrued_return:roundValue(accrued),projected_return:roundValue(net),maturity_total:roundValue(maturityTotal),show_accrued:display.show_accrued!==false,show_projected:display.show_projected!==false,show_maturity_payout:display.show_maturity_payout!==false,verified_receipts:verifiedReceipts,settlements:paid};
       });
       let renewalElections:any[] = [];
