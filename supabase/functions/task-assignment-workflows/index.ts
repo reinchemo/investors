@@ -127,7 +127,8 @@ Deno.serve(async (req: Request) => {
       if (customerName.length > 160 || customerPhone.length > 40 || complaint.length > 6000) return reply({ error: "Ticket details exceed the allowed length." }, 400);
       const channels = [...new Set((Array.isArray(body.customer_notification_channels) ? body.customer_notification_channels : ["whatsapp"]).map((v: unknown) => String(v).toLowerCase()))];
       if (!channels.length || channels.some((v: string) => !["whatsapp","sms","email"].includes(v))) return reply({ error: "Choose WhatsApp, SMS, Gmail, or a combination." }, 400);
-      const customerEmail = String(body.customer_email || "").trim();\n      if (channels.includes("email") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) return reply({ error: "A valid customer email is required when Gmail notifications are selected." }, 400);
+      const customerEmail = String(body.customer_email || "").trim();
+      if (channels.includes("email") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) return reply({ error: "A valid customer email is required when Gmail notifications are selected." }, 400);
       const id = crypto.randomUUID();
       const reference = "TKT-" + new Date().toISOString().slice(0,10).replaceAll("-","") + "-" + crypto.randomUUID().slice(0,6).toUpperCase();
       const { data: ticket, error } = await admin.from("tasks").insert({
