@@ -15979,10 +15979,11 @@ async function saveSalaryDeductionRule(event) {
 }
 function parseSalaryDeductionMpesa() {
  const raw=document.getElementById('deductionMpesaMessage').value.trim(), preview=document.getElementById('deductionMpesaPreview');
- const ref=raw.match(/^([A-Z0-9]{8,12})\s+Confirmed/i)||raw.match(/(?:transaction|receipt|code|ref(?:erence)?)\s*(?:number|no\.?|:)?\s*([A-Z0-9]{8,12})/i)||raw.match(/\b([A-Z0-9]{8,12})\b(?=.*\b(?:Confirmed|sent|received|paid)\b)/i);
- const am=raw.match(/(?:Ksh|KES)\.?\s*([\d,]+(?:\.\d{1,2})?)/i)||raw.match(/\b(?:sent|received|paid)\s+Ksh\s*([\d,]+(?:\.\d{1,2})?)/i), dm=raw.match(/(?:on\s+)(\d{1,2})\/(\d{1,2})\/(\d{2,4})/i);
+ if (document.getElementById('deductionEntryMethod').value !== 'mpesa') return;
+ const ref=raw.match(/^([A-Z0-9]{8,12})\\s+Confirmed/i)||raw.match(/(?:transaction|receipt|code|ref(?:erence)?)\\s*(?:number|no\\.?|:)?\\s*([A-Z0-9]{8,12})/i)||raw.match(/\\b([A-Z0-9]{8,12})\\b(?=.*\\b(?:Confirmed|sent|received|paid)\\b)/i);
+ const am=raw.match(/(?:Ksh|KES)\\.?\\s*([\\d,]+(?:\\.\\d{1,2})?)/i)||raw.match(/\\b(?:sent|received|paid)\\s+Ksh\\s*([\\d,]+(?:\\.\\d{1,2})?)/i), dm=raw.match(/(?:on\\s+)(\\d{1,2})\\/(\\d{1,2})\\/(\\d{2,4})/i);
  const amount=am?Number(am[1].replace(/,/g,'')):NaN;
- if(!ref||!am||!Number.isFinite(amount)||amount<=0){document.getElementById('deductionAmount').value='';document.getElementById('deductionMpesaReference').value='';preview.style.display='block';preview.textContent='Could not confidently read the amount and transaction code. Paste the complete M-PESA confirmation.';updateDeductionPreview();return;}
+ if(!ref||!am||!Number.isFinite(amount)||amount<=0){document.getElementById('deductionMpesaReference').value='';preview.style.display='block';preview.textContent='Could not confidently read the amount and transaction code. Check the message or switch to manual entry.';return;}
  document.getElementById('deductionAmount').value=amount.toFixed(2);document.getElementById('deductionMpesaReference').value=ref[1].toUpperCase();
  preview.style.display='block';preview.innerHTML='<strong>Extracted successfully</strong><br>Amount: '+escapeHTML(deductionMoney(amount))+'<br>Transaction code: '+escapeHTML(ref[1].toUpperCase())+'<br>Date: '+escapeHTML(dm?dm[0]+'/'+dm[1]+'/'+dm[2]:'Not found — today will be used')+'<br><span style="color:#7fded1">Review details before recording.</span>';updateDeductionPreview();
 }
