@@ -570,7 +570,7 @@
                 const ratio=Number(c.principal_amount)>0?Math.min(1,Number(c.capital_received||0)/Number(c.principal_amount)):0;
                 totalsByCurrency[currency]=totalsByCurrency[currency]||{principal:0,net:0};
                 totalsByCurrency[currency].principal+=Number(c.capital_received||0);
-                totalsByCurrency[currency].net+=Number(c.projected_return??c.net_return??0)*ratio;
+                if(c.show_projected!==false)totalsByCurrency[currency].net+=Number(c.projected_return??c.net_return??0)*ratio;
             });
             const totalInvestedHtml=Object.entries(totalsByCurrency).map(([currency,values])=>'<span>'+cash(values.principal,currency)+'</span>').join(' · ')||cash(0,"KES");
             const projectedNetHtml=Object.entries(totalsByCurrency).map(([currency,values])=>'<span>'+cash(values.net,currency)+'</span>').join(' · ')||cash(0,"KES");
@@ -596,7 +596,7 @@
                   : "";
                 return '<article class="funding-contract"><div class="funding-contract-head"><div><span class="funding-ref">'+safe(terms.reference_code || ("FUND-"+c.id))+'</span><h3>'+safe(terms.title || "Short-term funding")+'</h3><p>'+safe(terms.funding_purpose || "Business funding")+'</p></div><span class="funding-state">'+safe(statusLabel(c.status))+'</span></div>'+
                   '<div class="funding-metrics"><div><small>Agreed principal</small><strong>'+cash(c.principal_amount,c.currency_code)+'</strong></div><div><small>Verified funds received</small><strong>'+cash(received,c.currency_code)+'</strong></div><div><small>Return rate</small><strong>'+safe(c.display_rate)+'% '+(c.return_type==="annualised_simple"?"p.a.":"total")+'</strong></div><div><small>Tenure</small><strong>'+safe(c.term_days)+' days</strong></div>'+earningsTiles+'<div><small>Maturity date</small><strong>'+dateText(c.maturity_date)+'</strong></div></div>'+
-                  '<div class="funding-calculation"><span>Gross return '+cash(gross,c.currency_code)+'</span><span>Estimated deductions '+cash(deductions,c.currency_code)+'</span><strong>Projected total at maturity '+cash(Number(c.active_capital||0)+net,c.currency_code)+'</strong></div>'+
+                  '<div class="funding-calculation">'+(c.show_projected!==false?'<span>Gross return '+cash(gross,c.currency_code)+'</span><span>Estimated deductions '+cash(deductions,c.currency_code)+'</span>':'')+(c.show_maturity_payout!==false?'<strong>Projected total at maturity '+cash(Number(c.active_capital||0)+net,c.currency_code)+'</strong>':'')+'</div>'+
                   maturityAction+
                   (c.has_signed_agreement?'<button class="btn" onclick="openFundingAgreement('+Number(c.id)+')">View signed agreement</button>':'')+
                   (c.status==="interested" ? '<button class="btn funding-primary" onclick="submitFundingCommitment('+Number(c.id)+')" '+(data.funder?.kyc_status!=="verified"?"disabled":"")+'>Submit commitment</button>' : '')+
