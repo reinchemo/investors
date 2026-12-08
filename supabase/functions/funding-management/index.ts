@@ -35,8 +35,12 @@ Deno.serve(async(req)=>{
     const configuredStart=dates.start_date?dateOnly(dates.start_date):signedDay;
     const start=configuredStart>signedDay?configuredStart:signedDay;
     const days=Math.max(1,Number(legacyDays||terms?.term_days||120));
-    let maturity=dates.maturity_date_rule==="fixed_date"&&dates.fixed_maturity_date?dateOnly(dates.fixed_maturity_date):shiftDate(start,days);
-    if(dates.maturity_date_rule==="month_end"&&!(dates.maturity_date_rule==="fixed_date")){
+    const funding=cfg.funding||{},unit=String(funding.duration_unit||"days"),value=Number(funding.duration_value||0);
+    const expectedDays=Math.round(value*({days:1,weeks:7,months:30.4375}[unit]||1));
+    const useConfiguredDuration=value>0&&Math.abs(expectedDays-days)<=1;
+    const addMonthsClamped=(day:string,months:number)=>{const original=new Date(day+"T00:00:00.000Z"),year=original.getUTCFullYear(),month=original.getUTCMonth()+months,dayOfMonth=original.getUTCDate(),lastDay=new Date(Date.UTC(year,month+1,0)).getUTCDate();return new Date(Date.UTC(year,month,Math.min(dayOfMonth,lastDay))).toISOString().slice(0,10);};
+    let maturity=dates.maturity_date_rule==="fixed_date"&&dates.fixed_maturity_date?dateOnly(dates.fixed_maturity_date):useConfiguredDuration&&unit==="months"?addMonthsClamped(start,value):useConfiguredDuration&&unit==="weeks"?shiftDate(start,value*7):shiftDate(start,days);
+    if(dates.maturity_date_rule==="month_end"){
       const next=new Date(maturity+"T00:00:00.000Z");next.setUTCMonth(next.getUTCMonth()+1,0);maturity=next.toISOString().slice(0,10);
     }
     if(maturity<start)throw new Error("Configured maturity date cannot be before the funding start date.");
