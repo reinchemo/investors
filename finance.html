@@ -6624,7 +6624,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                 period,
                 hours,
                 rate_per_hour: ratePerHour,
-                amount: Math.round((hours * ratePerHour + Number.EPSILON) * 100) / 100,
+                // amount is GENERATED ALWAYS by PostgreSQL (hours * rate_per_hour); never send it in INSERT/UPDATE payloads.
                 reason: reason || null,
                 notes: notes || null,
                 updated_at: new Date().toISOString(),
