@@ -116,7 +116,7 @@ tbody tr:last-child td{border-bottom:0}
     <div class="field"><label>Interest rate (%)</label><input name="rate" type="number" min="0" max="1000" step="0.0001"></div>
     <div class="field"><label>Rate applies per</label><select name="rate_period"><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option><option value="entire_period">Entire funding period</option></select></div>
     <div class="field"><label>Calculation method</label><select name="calculation_method"><option value="simple_interest">Simple interest</option><option value="fixed_period_return">Fixed-period return</option><option value="annualised_simple">Annualised simple interest</option></select></div>
-    <div class="field"><label>Compounding</label><select name="compounding"><option value="false">Disabled (no compounding)</option><option value="true">Enabled — requires specific approval</option></select></div>
+    <div class="field"><label>Compounding</label><select name="compounding"><option value="false">Disabled (no compounding)</option><option value="true" disabled>Unavailable — compounding is not enabled for funding contracts</option></select></div>
    </div>
    <h3 style="margin-top:22px">3. Funding & maturity dates</h3><div class="form-grid">
     <div class="field"><label>Start date (optional default)</label><input name="start_date" type="date"></div>
