@@ -13736,7 +13736,7 @@ async function openTaskModal(taskId = null) {
 
         function closeTaskModal() {
             clearTimeout(taskDraftTimer);
-            if(activeTaskDraftId) persistTaskDraft(false);
+            persistTaskDraft(false);
             document.getElementById('taskModal').classList.remove('show');
             editingTaskId = null;
         }
@@ -13850,6 +13850,21 @@ async function openTaskModal(taskId = null) {
             const assigneeStaffId = assigneeStaffIds.length ? assigneeStaffIds[0] : null;
             const assignmentMode = assigneeStaffIds.length > 1 ? 'everyone_must_complete' : 'single';
             const notificationChannels = getTaskNotificationChannels();
+            const earlyIncomplete = document.getElementById('tskSaveAsIncomplete')?.checked;
+            const earlyTicketMode = document.getElementById('tskIsCustomerTicket')?.checked;
+            const earlyMissing = !title || title.length < 3 || !assigneeStaffIds.length || !notificationChannels.length ||
+                (earlyTicketMode && (!document.getElementById('tskCustomerName').value.trim() ||
+                    !document.getElementById('tskCustomerPhone').value.trim() ||
+                    !document.getElementById('tskCustomerLocation').value.trim() ||
+                    !(document.getElementById('tskCustomerComplaint').value.trim() || description) ||
+                    !categoryCode || !Array.from(document.querySelectorAll('input[name="tskCustomerChannel"]:checked')).length));
+            if (earlyIncomplete || (!editingTaskId && earlyMissing)) {
+                await persistTaskDraft(true);
+                if (earlyIncomplete) { closeTaskModal(); return; }
+                const draftError=document.getElementById('taskError');
+                draftError.textContent='Incomplete task saved to Drafts. Resume it when all required details are ready.';
+                draftError.style.display='block';return;
+            }
             if (!notificationChannels.length) {
                 const channelBox = document.getElementById('tskNotificationChannels');
                 if (channelBox) {
