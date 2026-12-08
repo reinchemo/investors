@@ -27,6 +27,24 @@ Deno.serve(async(req)=>{
     if(error)console.error("Funding audit log failed",error);
   };
   const listTables:Record<string,string>={parties:"funding_parties",opportunities:"funding_opportunities",commitments:"funding_commitments",receipts:"funding_receipts",settlements:"funding_settlements",allocations:"funding_project_allocations",ledger:"funding_liability_ledger",documents:"funding_documents",renewals:"funding_renewal_elections"};
+  if(action==="get_configuration"){
+    if(!(await need("view")))return out({error:"Funding view permission required."},403);
+    const {data,error}=await admin.from("funding_configuration").select("configuration,updated_at,updated_by").eq("id",1).maybeSingle();
+    if(error)throw error;
+    return out({success:true,configuration:data?.configuration??null,updated_at:data?.updated_at??null});
+  }
+  if(action==="save_configuration"){
+    if(!(await need("edit")))return out({error:"Funding edit permission required."},403);
+    const configuration=body.configuration;
+    if(!configuration||typeof configuration!=="object"||Array.isArray(configuration)||JSON.stringify(configuration).length>50000)return out({error:"A valid funding configuration under 50 KB is required."},400);
+    const f=configuration.funding||{},i=configuration.interest||{},t=configuration.taxes||{};
+    const numeric=(v:unknown)=>v===null||v===""||v===undefined?null:Number(v);
+    const target=numeric(f.target_amount),min=numeric(f.minimum_contribution),max=numeric(f.maximum_contribution),duration=numeric(f.duration_value),rate=numeric(i.rate),tax=numeric(t.tax_rate),withholding=numeric(t.withholding_tax_rate);
+    if(!["KES","USD","EUR","GBP"].includes(String(f.currency||"KES"))||min===null||min<=0||(target!==null&&target<0)||(max!==null&&max<min)||!Number.isInteger(duration)||duration<1||duration>3650||rate===null||rate<0||rate>1000||!["day","week","month","entire_period"].includes(String(i.rate_period))||!["days","weeks","months"].includes(String(f.duration_unit))||tax===null||tax<0||tax>100||withholding===null||withholding<0||withholding>100)return out({error:"Check currency, amount limits, duration, interest period and tax percentages."},400);
+    const {data,error}=await admin.from("funding_configuration").upsert({id:1,configuration,updated_by:user.id,updated_at:new Date().toISOString()},{onConflict:"id"}).select("configuration,updated_at").single();
+    if(error)throw error;await audit("configuration",1,"funding_configuration_updated",null,data);
+    return out({success:true,configuration:data.configuration,updated_at:data.updated_at});
+  }
   if(action==="investor_mark_funding_notification_read"){
     const id=Number(body.id);
     if(!Number.isSafeInteger(id))return out({error:"A valid reminder is required."},400);
