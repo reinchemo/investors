@@ -838,32 +838,42 @@ Deno.serve(async (req) => {
           receipts = receiptResult.data || []; settlements = settlementResult.data || [];
         }
       }
-      const actual365=(term:number,basis:string)=>basis==="actual_360"?360:basis==="30_360"?360:365;
-      const portfolio=commitments.map((c:any)=>{
-        const snap=c.terms_snapshot||{};
+      const returnCalculations=await Promise.all(commitments.map((c:any)=>admin.rpc("funding_calculate_return",{p_principal:Number(c.principal_amount||0),p_terms:c.terms_snapshot||{},p_legacy_rate:Number(c.agreed_return_rate||0),p_legacy_days:Number(c.term_days||0),p_legacy_return_type:String(c.return_type||"fixed_total_period"),p_legacy_basis:String(c.day_count_basis||"actual_365"),p_legacy_tax:Number(c.tax_rate_snapshot||0),p_legacy_deductions:c.terms_snapshot?.other_deductions||[]})));
+      if(returnCalculations.some((x:any)=>x.error))return jsonResponse({error:"Unable to calculate your funding earnings."},500);
+      const countAccrualDays=(start:string,end:string,rules:any)=>{
+        if(!start||!end||end<start)return 0;
+        const holidays=new Set((rules.holidays||[]).map((x:any)=>typeof x==="string"?x:String(x?.date||"")));
+        const cursor=new Date(start+"T00:00:00.000Z"),finish=new Date(end+"T00:00:00.000Z");
+        if(rules.start_date_inclusive===false)cursor.setUTCDate(cursor.getUTCDate()+1);
+        if(rules.end_date_inclusive===false)finish.setUTCDate(finish.getUTCDate()-1);
+        let count=0;
+        for(let guard=0;cursor<=finish&&guard<4000;guard++){
+          const day=cursor.toISOString().slice(0,10),weekday=cursor.getUTCDay();
+          const skipWeekend=rules.weekend_treatment==="exclude"&&(weekday===0||weekday===6);
+          const skipHoliday=rules.public_holiday_treatment==="exclude"&&holidays.has(day);
+          if(!skipWeekend&&!skipHoliday)count++;
+          cursor.setUTCDate(cursor.getUTCDate()+1);
+        }
+        return count;
+      };
+      const portfolio=commitments.map((c:any,index:number)=>{
+        const snap=c.terms_snapshot||{},config=snap.configuration_snapshot||{},display=config.earnings_display||{},rules=snap.maturity_rules||config.maturity||{};
         const verifiedReceipts=receipts.filter((r:any)=>r.commitment_id===c.id&&r.verification_status==="verified");
         const capitalReceived=verifiedReceipts.reduce((sum:number,r:any)=>sum+Number(r.amount||0),0);
         const paid=settlements.filter((x:any)=>x.commitment_id===c.id&&x.status==="paid");
         const principalRepaid=paid.reduce((sum:number,x:any)=>sum+Number(x.principal_paid||0),0);
         const returnAlreadyPaid=paid.reduce((sum:number,x:any)=>sum+Number(x.return_paid||0),0);
-        const principal=Number(c.principal_amount||0);
-        const rate=Number(snap.return_rate??c.agreed_return_rate??0);
-        const term=Number(snap.term_days??c.term_days??0);
-        const returnType=snap.return_type||c.return_type||"fixed_total_period";
-        const basis=snap.day_count_basis||c.day_count_basis||"actual_365";
-        const gross=returnType==="annualised_simple" ? principal*(rate/100)*(term/actual365(term,basis)) : principal*(rate/100);
-        const taxRate=Number(snap.tax_rate??c.tax_rate_snapshot??0);
-        const tax=gross*(taxRate/100);
-        const extraDeductions=Array.isArray(snap.other_deductions)?snap.other_deductions.reduce((sum:number,item:any)=>{
-          const kind=String(item?.type||"percentage");
-          if(kind==="fixed")return sum+Math.max(0,Number(item?.amount||0));
-          return sum+gross*Math.max(0,Number(item?.rate??item?.percentage??0))/100;
-        },0):0;
-        const totalDeductions=tax+extraDeductions;
-        const net=Math.max(0,gross-totalDeductions);
+        const principal=Number(c.principal_amount||0),rate=Number(snap.return_rate??c.agreed_return_rate??0);
+        const returnType=snap.return_type||c.return_type||"fixed_total_period",basis=snap.day_count_basis||c.day_count_basis||"actual_365";
+        const calc=returnCalculations[index].data||{},gross=Number(calc.gross_return||0),totalDeductions=Number(calc.total_deductions||0);
+        const net=Number(calc.net_return||0),maturityTotal=Number(calc.maturity_payout??(principal+net));
         const activeCapital=Math.max(0,capitalReceived-principalRepaid);
-        const maturityTotal=principal+net;
-        return {...c,capital_received:capitalReceived,principal_repaid:principalRepaid,return_paid:returnAlreadyPaid,active_capital:activeCapital,return_type:returnType,day_count_basis:basis,display_rate:rate,gross_return:gross,estimated_deductions:totalDeductions,net_return:net,maturity_total:maturityTotal,verified_receipts:verifiedReceipts,settlements:paid};
+        const fullDays=Number(snap.accrual_days??calc.accrual_days??snap.term_days??c.term_days??0);
+        const start=snap.start_date||c.signed_at?.slice(0,10)||c.accepted_at?.slice(0,10),maturity=snap.maturity_date||c.maturity_date;
+        const today=new Date().toISOString().slice(0,10),asOf=maturity&&maturity<today?maturity:today;
+        const elapsed=countAccrualDays(start,asOf,rules),accrued=fullDays>0?Math.min(net,net*Math.min(fullDays,elapsed)/fullDays):0;
+        const rounding=display.rounding||"nearest_cent",roundValue=(n:number)=>rounding==="nearest_shilling"?Math.round(n):rounding==="nearest_cent"?Math.round(n*100)/100:n;
+        return {...c,capital_received:capitalReceived,principal_repaid:principalRepaid,return_paid:returnAlreadyPaid,active_capital:activeCapital,return_type:returnType,day_count_basis:basis,display_rate:rate,gross_return:gross,estimated_deductions:totalDeductions,net_return:roundValue(net),accrued_return:roundValue(accrued),projected_return:roundValue(net),maturity_total:roundValue(maturityTotal),show_accrued:display.show_accrued!==false,show_projected:display.show_projected!==false,show_maturity_payout:display.show_maturity_payout!==false,verified_receipts:verifiedReceipts,settlements:paid};
       });
       let renewalElections:any[] = [];
       let funderDocuments:any[] = [];
