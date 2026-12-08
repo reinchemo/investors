@@ -651,7 +651,7 @@
                 .sort(function(a, b) {
                     return new Date(b.check_in).getTime() - new Date(a.check_in).getTime();
                 })[0] || null;
-            const row = todayRow || openShift;
+            const row = openShift || todayRow;
 
             $("todayDate").textContent = dateInKenya();
             $("checkInTime").textContent = row ? timeText(row.check_in) : "—";
