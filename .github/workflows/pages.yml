@@ -41,7 +41,7 @@ jobs:
           python3 - <<'PY'
           import re
           from pathlib import Path
-          for page in ["admin.html"]:
+          for page in ["admin.html", "finance.html"]:
               html = Path(page).read_text(encoding="utf-8")
               scripts = re.findall(r"<script([^>]*)>(.*?)</script>", html, re.I | re.S)
               inline = 0
@@ -53,10 +53,14 @@ jobs:
                   inline += 1
               assert inline, f"No inline scripts found in {page}"
               assert 'name="viewport"' in html, f"Missing responsive viewport in {page}"
-              assert "@media (max-width: 640px)" in html, f"Missing mobile layout rules in {page}"
-              assert 'id="view-add"' in html and 'id="addAdminSave"' in html, f"Add Administrator form incomplete in {page}"
+              assert "@media (max-width: 640px)" in html or "@media(max-width:760px)" in html, f"Missing mobile layout rules in {page}"
+              if page == "admin.html":
+                  assert 'id="view-add"' in html and 'id="addAdminSave"' in html, f"Add Administrator form incomplete in {page}"
+              if page == "finance.html":
+                  assert 'id="salaryDeductionRuleForm"' in html and 'id="salaryDeductionsBody"' in html, "Salary deduction controls missing"
+                  assert "overflow-y:auto!important" in html, "Mobile full-page scrolling rules missing"
           PY
-          for script in /tmp/admin-inline-*.js; do node --check "$script"; done
+          for script in /tmp/admin-inline-*.js /tmp/finance-inline-*.js; do node --check "$script"; done
 
       - name: Install browser test dependencies
         run: |
