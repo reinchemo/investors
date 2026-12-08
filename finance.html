@@ -5739,7 +5739,8 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
             ];
             const firstErr = Validation.firstError(checks);
             if (firstErr) {
-                err.textContent = '⚠️ ' + firstErr;
+                if(!editingTaskId) await persistTaskDraft(true);
+                err.textContent = '⚠️ ' + firstErr + (!editingTaskId ? ' The incomplete task has been saved to Drafts.' : '');
                 err.style.display = 'block';
                 return;
             }
@@ -13858,7 +13859,7 @@ async function openTaskModal(taskId = null) {
                     !document.getElementById('tskCustomerPhone').value.trim() ||
                     !document.getElementById('tskCustomerLocation').value.trim() ||
                     !(document.getElementById('tskCustomerComplaint').value.trim() || description) ||
-                    !categoryCode || !Array.from(document.querySelectorAll('input[name="tskCustomerChannel"]:checked')).length));
+                    !categoryCode || !Array.from(document.querySelectorAll('input[name="tskCustomerChannel"]:checked')).length || (Array.from(document.querySelectorAll('input[name="tskCustomerChannel"]:checked')).some(x=>x.value==='email') && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(document.getElementById('tskCustomerEmail').value.trim()))));
             if (earlyIncomplete || (!editingTaskId && earlyMissing)) {
                 await persistTaskDraft(true);
                 if (earlyIncomplete) { closeTaskModal(); return; }
@@ -13906,7 +13907,8 @@ async function openTaskModal(taskId = null) {
                 return;
             }
             if (startDate && deadline && new Date(deadline) < new Date(startDate)) {
-                err.textContent = '⚠️ Deadline cannot be before start date.';
+                if(!editingTaskId) await persistTaskDraft(true);
+                err.textContent = '⚠️ Deadline cannot be before start date.' + (!editingTaskId ? ' The incomplete task has been saved to Drafts.' : '');
                 err.style.display = 'block';
                 return;
             }
