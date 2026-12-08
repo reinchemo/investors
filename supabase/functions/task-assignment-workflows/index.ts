@@ -237,7 +237,7 @@ Deno.serve(async (req: Request) => {
           `Ticket Status: ${ticketStatus.replaceAll("_", " ").toUpperCase()}`,
           "",
           `Hello ${ticketRow?.customer_name || "Customer"}, your ticket has been assigned. Our technician will coordinate with you regarding the service request.`
-        ].join("\\n");
+        ].join("\n");
         await queueTicketAssignmentUpdate({ ...ticketRow, customer_email: customerEmail }, message, {
           ticket_reference: ticketRow?.ticket_reference || taskId,
           issue_category: issueCategory, package: packageName || "Not specified",
