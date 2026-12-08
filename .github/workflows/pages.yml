@@ -57,6 +57,14 @@ jobs:
           PY
           for script in /tmp/admin-inline-*.js; do node --check "$script"; done
 
+      - name: Install browser test dependencies
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Test administrator page on desktop and mobile
+        run: node scripts/admin-smoke-test.cjs
+
       - name: Prepare complete static site
         shell: bash
         run: |
