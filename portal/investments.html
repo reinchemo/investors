@@ -589,7 +589,7 @@
                   (c.show_maturity_payout !== false ? '<div><small>Maturity payout</small><strong>'+cash(Number(c.active_capital||0)+net,c.currency_code)+'</strong></div>' : '');
                 const election = c.renewal_election || null;
                 const canElect = ["matured","overdue","partially_settled"].includes(c.status);
-                const renewalAllowed = terms.configuration_snapshot?.terms?.renewal?.allowed !== false;
+                const renewalAllowed = !terms.configuration_snapshot || terms.configuration_snapshot.terms?.renewal?.allowed === true;
                 const opportunityOptions = opportunities.map(o=>'<option value="'+Number(o.id)+'">'+safe(o.reference_code)+' · '+safe(o.title)+'</option>').join("");
                 const maturityChoices = '<option value="withdraw">Withdraw principal and return</option>' + (renewalAllowed ? '<option value="reinvest_principal">Reinvest principal only</option><option value="reinvest_principal_and_return">Reinvest principal plus return</option><option value="reinvest_partial">Reinvest part of the amount</option>' : '');
                 const reinvestmentControls = renewalAllowed ? '<div><small>New opportunity (for reinvestment)</small><select id="maturity-opportunity-'+Number(c.id)+'"><option value="">Select opportunity</option>'+opportunityOptions+'</select></div><div><small>Partial amount (only for partial reinvestment)</small><input id="maturity-amount-'+Number(c.id)+'" type="number" min="1" step="0.01" placeholder="Amount to reinvest"></div>' : '<p class="funding-hint">Renewal is disabled in the signed terms. Withdrawal remains available.</p>';
