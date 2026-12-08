@@ -41,6 +41,60 @@ Deno.serve(async (req: Request) => {
       return staff;
     };
 
+    const htmlEscape = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[ch] || ch));
+    const queueTicketAssignmentUpdate = async (ticket: any, message: string, metadata: Record<string, unknown> = {}) => {
+      if (!ticket?.customer_phone && !ticket?.customer_email) return { queued: 0 };
+      const selected = Array.isArray(ticket.customer_notification_channels) && ticket.customer_notification_channels.length
+        ? ticket.customer_notification_channels : ["whatsapp"];
+      const channels = [...new Set(selected.map((value: unknown) => String(value).toLowerCase()))]
+        .filter((value: string) => ["whatsapp", "sms", "email"].includes(value));
+      const html = `<div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;color:#1f2937;line-height:1.55">
+        <div style="background:#10243a;color:#fff;padding:18px 22px;border-radius:10px 10px 0 0">
+          <div style="font-size:12px;letter-spacing:1.5px;color:#8ddbd2;font-weight:bold">STARLINK ULTRANET</div>
+          <h2 style="margin:6px 0 0;font-size:20px">Technician assigned to your ticket</h2>
+        </div>
+        <div style="padding:20px 22px;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 10px 10px">
+          <p>Hello ${htmlEscape(ticket.customer_name || "Customer")}, your service ticket has been assigned.</p>
+          <table role="presentation" style="width:100%;border-collapse:collapse;font-size:14px">
+            ${Object.entries(metadata).filter(([key]) => ["ticket_reference","issue_category","package","location","technicians","ticket_status"].includes(key)).map(([key,value]) =>
+              `<tr><td style="padding:9px 8px;border-bottom:1px solid #edf0f3;color:#64748b;width:38%;font-weight:600">${htmlEscape(({ticket_reference:"Ticket ID",issue_category:"Issue Category",package:"Package",location:"Location",technicians:"Technician Details",ticket_status:"Ticket Status"} as Record<string,string>)[key] || key)}</td><td style="padding:9px 8px;border-bottom:1px solid #edf0f3">${htmlEscape(value)}</td></tr>`
+            ).join("")}
+          </table>
+          <p style="margin:18px 0 0">Our technician will coordinate with you regarding the service request.</p>
+          <p style="font-size:12px;color:#64748b;margin-top:18px">STARLINK Customer Support</p>
+        </div>
+      </div>`;
+      let queued = 0;
+      for (const channel of channels) {
+        const contact = channel === "email" ? ticket.customer_email : ticket.customer_phone;
+        if (!contact) {
+          console.warn(`Ticket ${ticket.id}: ${channel} selected but customer contact is missing.`);
+          continue;
+        }
+        const dedupeKey = `ticket:${ticket.id}:technician_assigned:${channel}:${String(ticket.customer_email || ticket.customer_phone)}`;
+        const { error } = await admin.from("notification_queue").upsert({
+          event_type: "ticket_technician_assigned", channel, recipient_contact: contact,
+          dedupe_key: dedupeKey,
+          payload: {
+            message, subject: `STARLINK Ticket ${ticket.ticket_reference || ticket.id} — Technician Assigned`,
+            html, task_id: ticket.id, ticket_reference: ticket.ticket_reference, ...metadata
+          },
+          status: "pending", scheduled_for: new Date().toISOString()
+        }, { onConflict: "dedupe_key", ignoreDuplicates: true });
+        if (error) console.error("Consolidated ticket assignment notification queue failed", { channel, error });
+        else queued++;
+      }
+      const { error: historyError } = await admin.from("ticket_communication_history").insert({
+        task_id: ticket.id, event_type: "technician_assigned", message,
+        recipient_contact: ticket.customer_email || ticket.customer_phone,
+        channel: channels.join(","), actor_user_id: user.id, metadata
+      });
+      if (historyError) console.error("Ticket assignment communication history insert failed", historyError);
+      return { queued };
+    };
+
     const queueCustomerUpdate = async (task: any, eventType: string, message: string, metadata: Record<string, unknown> = {}) => {
       if (!task?.customer_phone) return;
       const channels = Array.isArray(task.customer_notification_channels) && task.customer_notification_channels.length
@@ -72,7 +126,7 @@ Deno.serve(async (req: Request) => {
       if (!customerName || !customerPhone || !complaint) return reply({ error: "Customer name, primary phone and complaint are required." }, 400);
       if (customerName.length > 160 || customerPhone.length > 40 || complaint.length > 6000) return reply({ error: "Ticket details exceed the allowed length." }, 400);
       const channels = [...new Set((Array.isArray(body.customer_notification_channels) ? body.customer_notification_channels : ["whatsapp"]).map((v: unknown) => String(v).toLowerCase()))];
-      if (!channels.length || channels.some((v: string) => !["whatsapp","sms"].includes(v))) return reply({ error: "Choose SMS, WhatsApp, or both." }, 400);
+      if (!channels.length || channels.some((v: string) => !["whatsapp","sms","email"].includes(v))) return reply({ error: "Choose WhatsApp, SMS, Gmail, or a combination." }, 400);\n      const customerEmail = String(body.customer_email || "").trim();\n      if (channels.includes("email") && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(customerEmail)) return reply({ error: "A valid customer email is required when Gmail notifications are selected." }, 400);
       const id = crypto.randomUUID();
       const reference = "TKT-" + new Date().toISOString().slice(0,10).replaceAll("-","") + "-" + crypto.randomUUID().slice(0,6).toUpperCase();
       const { data: ticket, error } = await admin.from("tasks").insert({
@@ -87,23 +141,8 @@ Deno.serve(async (req: Request) => {
         ticket_opened_at: new Date().toISOString(), customer_confirmation_required: false
       }).select("*").single();
       if (error) throw error;
-      const customerAltPhone = String(body.customer_alternative_phone || "").trim();
-      const customerAccountId = String(body.customer_account_id || "").trim();
-      const customerLocation = String(body.customer_location || "").trim();
-      const confirmationMessage = [
-        `STARLINK: Your ticket ${reference} has been created.`,
-        `Client: ${customerName}.`,
-        `Contact: ${customerPhone}.`,
-        customerAltPhone ? `Alternative contact: ${customerAltPhone}.` : "",
-        customerAccountId ? `Account ID: ${customerAccountId}.` : "",
-        customerLocation ? `Service location: ${customerLocation}.` : "",
-        `Complaint: ${complaint}.`,
-        "Kindly liaise with STARLINK through this number while we assign a technician. We will send the assigned technician's name and contact once confirmed."
-      ].filter(Boolean).join(" ");
-      await queueCustomerUpdate(ticket, "ticket_created", confirmationMessage,
-        { ticket_reference: reference, customer_name: customerName, customer_phone: customerPhone,
-          customer_alternative_phone: customerAltPhone || null, customer_account_id: customerAccountId || null,
-          customer_location: customerLocation || null, complaint });
+      // Customer receives one consolidated update after technician assignment, not a
+      // preliminary confirmation plus a second assignment message.
       return reply({ success: true, task_id: id, ticket_reference: reference, ticket });
     }
 
@@ -148,7 +187,7 @@ Deno.serve(async (req: Request) => {
       }).eq("id", taskId).is("deleted_at", null);
       if (updateErr) throw updateErr;
       const { data: taskDetails, error: detailErr } = await admin.from("tasks")
-        .select("id,title,description,priority,start_date,deadline,notification_channel,notification_channels,ticket_reference,customer_name,customer_phone,customer_location,customer_complaint")
+        .select("id,title,description,category_code,subcategory,priority,status,service_status,start_date,deadline,notification_channel,notification_channels,ticket_reference,customer_name,customer_phone,customer_email,customer_location,customer_package,customer_complaint,customer_id,project_id")
         .eq("id", taskId).maybeSingle();
       if (detailErr) throw detailErr;
       const requestedChannels = Array.isArray(body.notification_channels) ? body.notification_channels : [body.notification_channel || taskDetails?.notification_channel || "whatsapp"];
@@ -157,20 +196,52 @@ Deno.serve(async (req: Request) => {
       const primaryChannel = channels[0];
       const { error: channelSaveErr } = await admin.from("tasks").update({ notification_channel: primaryChannel, notification_channels: channels }).eq("id", taskId);
       if (channelSaveErr) throw channelSaveErr;
-      const { data: customerTicket } = await admin.from("tasks")
-        .select("id,ticket_reference,customer_name,customer_phone,customer_location,customer_notification_channels")
-        .eq("id", taskId).maybeSingle();
-      if (customerTicket?.customer_phone && ids.length && newRows.length) {
-        const { data: assignedStaff } = await admin.from("staff").select("id,full_name,phone")
-          .eq("id", ids[0]).eq("status", "active").is("deleted_at", null).maybeSingle();
-        if (assignedStaff) {
-          const firstName = String(assignedStaff.full_name || "Technician").trim().split(/\\s+/)[0];
-          const customerMessage = `STARLINK: Hello ${customerTicket.customer_name || "Customer"}, your ticket ${customerTicket.ticket_reference || taskId} has been assigned to ${assignedStaff.full_name || firstName}. Kindly liaise directly with ${firstName} on ${assignedStaff.phone || "STARLINK support"} for assistance with your complaint.`;
-          await queueCustomerUpdate(customerTicket, "technician_assigned", customerMessage, {
-            technician_first_name: firstName, technician_contact: assignedStaff.phone || null,
-            staff_id: assignedStaff.id
-          });
+      const isCustomerTicket = Boolean(taskDetails?.ticket_reference);
+      if (isCustomerTicket && ids.length && newRows.length) {
+        const { data: ticketRow, error: ticketRowError } = await admin.from("tasks")
+          .select("id,ticket_reference,customer_name,customer_phone,customer_email,customer_location,customer_package,customer_notification_channels,customer_complaint,category_code,subcategory,service_status,status,customer_id,project_id")
+          .eq("id", taskId).maybeSingle();
+        if (ticketRowError) throw ticketRowError;
+        let customerEmail = ticketRow?.customer_email || null;
+        if (!customerEmail && ticketRow?.customer_id) {
+          const { data: customer } = await admin.from("customers").select("email").eq("id", ticketRow.customer_id).maybeSingle();
+          customerEmail = customer?.email || null;
         }
+        if (!customerEmail && ticketRow?.customer_phone) {
+          const { data: customer } = await admin.from("customers").select("email").eq("phone", ticketRow.customer_phone).maybeSingle();
+          customerEmail = customer?.email || null;
+        }
+        let packageName = ticketRow?.customer_package || ticketRow?.subcategory || null;
+        if (!packageName && ticketRow?.project_id) {
+          const { data: project } = await admin.from("projects").select("name").eq("id", ticketRow.project_id).maybeSingle();
+          packageName = project?.name || null;
+        }
+        const { data: assignedStaff, error: assignedStaffError } = await admin.from("staff")
+          .select("id,full_name,phone,email").in("id", ids).eq("status", "active").is("deleted_at", null);
+        if (assignedStaffError) throw assignedStaffError;
+        const technicianDetails = (assignedStaff || []).map((person: any) =>
+          `${person.full_name || "Technician"} · ${person.phone || "Contact via STARLINK"}`
+        ).join("; ") || "Not available";
+        const issueCategory = ticketRow?.category_code || ticketRow?.subcategory || taskDetails.category_code || taskDetails.title || "Service issue";
+        const ticketStatus = ticketRow?.service_status || ticketRow?.status || "assigned";
+        const location = ticketRow?.customer_location || "Not provided";
+        const message = [
+          "STARLINK ULTRANET — TECHNICIAN ASSIGNED",
+          `Ticket ID: ${ticketRow?.ticket_reference || taskId}`,
+          `Issue Category: ${issueCategory}`,
+          `Package: ${packageName || "Not specified"}`,
+          `Location: ${location}`,
+          `Technician Details: ${technicianDetails}`,
+          `Ticket Status: ${ticketStatus.replaceAll("_", " ").toUpperCase()}`,
+          "",
+          `Hello ${ticketRow?.customer_name || "Customer"}, your ticket has been assigned. Our technician will coordinate with you regarding the service request.`
+        ].join("\\n");
+        await queueTicketAssignmentUpdate({ ...ticketRow, customer_email: customerEmail }, message, {
+          ticket_reference: ticketRow?.ticket_reference || taskId,
+          issue_category: issueCategory, package: packageName || "Not specified",
+          location, technicians: technicianDetails,
+          ticket_status: ticketStatus.replaceAll("_", " ").toUpperCase()
+        });
       }
 
       // Notify every active technician on a customer ticket, not just newly-added rows.
