@@ -15980,8 +15980,8 @@ async function saveSalaryDeductionRule(event) {
 function parseSalaryDeductionMpesa() {
  const raw=document.getElementById('deductionMpesaMessage').value.trim(), preview=document.getElementById('deductionMpesaPreview');
  if (document.getElementById('deductionEntryMethod').value !== 'mpesa') return;
- const ref=raw.match(/^([A-Z0-9]{8,12})\\s+Confirmed/i)||raw.match(/(?:transaction|receipt|code|ref(?:erence)?)\\s*(?:number|no\\.?|:)?\\s*([A-Z0-9]{8,12})/i)||raw.match(/\\b([A-Z0-9]{8,12})\\b(?=.*\\b(?:Confirmed|sent|received|paid)\\b)/i);
- const am=raw.match(/(?:Ksh|KES)\\.?\\s*([\\d,]+(?:\\.\\d{1,2})?)/i)||raw.match(/\\b(?:sent|received|paid)\\s+Ksh\\s*([\\d,]+(?:\\.\\d{1,2})?)/i), dm=raw.match(/(?:on\\s+)(\\d{1,2})\\/(\\d{1,2})\\/(\\d{2,4})/i);
+ const ref=raw.match(/^([A-Z0-9]{8,12})\s+Confirmed/i)||raw.match(/(?:transaction|receipt|code|ref(?:erence)?)\s*(?:number|no\.?|:)?\s*([A-Z0-9]{8,12})/i)||raw.match(/\b([A-Z0-9]{8,12})\b(?=.*\b(?:Confirmed|sent|received|paid)\b)/i);
+ const am=raw.match(/(?:Ksh|KES)\.?\s*([\d,]+(?:\.\d{1,2})?)/i)||raw.match(/\b(?:sent|received|paid)\s+Ksh\s*([\d,]+(?:\.\d{1,2})?)/i), dm=raw.match(/(?:on\s+)(\d{1,2})\/(\d{1,2})\/(\d{2,4})/i);
  const amount=am?Number(am[1].replace(/,/g,'')):NaN;
  if(!ref||!am||!Number.isFinite(amount)||amount<=0){document.getElementById('deductionMpesaReference').value='';preview.style.display='block';preview.textContent='Could not confidently read the amount and transaction code. Check the message or switch to manual entry.';return;}
  document.getElementById('deductionAmount').value=amount.toFixed(2);document.getElementById('deductionMpesaReference').value=ref[1].toUpperCase();
@@ -16004,7 +16004,7 @@ async function submitSalaryDeduction(event) {
     if (entryMethod === 'mpesa' && (!mpesaMessage || !/^[A-Z0-9]{8,12}$/i.test(mpesaReference))) return showToast('Extract a valid M-PESA confirmation before recording.', 'error');
     if (entryMethod === 'manual' && (mpesaMessage || mpesaReference)) return showToast('Clear M-PESA fields or switch to M-PESA entry.', 'error');
     if (reason.length < 3 || reason.length > 500) return showToast('Enter a clear reason for the deduction.', 'error');
-    if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(effectivePeriod)) return showToast('Choose the effective payroll month.', 'error');
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(effectivePeriod)) return showToast('Choose the effective payroll month.', 'error');
     if (!confirm('Record ' + deductionMoney(amount) + ' for ' + employee.fullName + ' using ' + (entryMethod === 'mpesa' ? 'M-PESA confirmation' : 'manual entry') + '? Their basic salary will remain ' + deductionMoney(employee.salary) + '.')) return;
     button.disabled = true;
     button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving…';
