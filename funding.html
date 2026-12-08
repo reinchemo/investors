@@ -3,34 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Product B · Short-Term Funding | STARLINK</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2">
-const FUNDING_CONFIG_DEFAULTS={"funding":{"currency":"KES","target_amount":0,"minimum_contribution":1,"maximum_contribution":null,"duration_value":120,"duration_unit":"days"},"interest":{"rate":0,"rate_period":"entire_period","calculation_method":"fixed_period_return","compounding":false},"dates":{"start_date":null,"closing_date":null,"maturity_date_rule":"start_plus_duration"},"maturity":{"day_count_method":"actual_365","start_date_inclusive":true,"end_date_inclusive":true,"weekend_treatment":"calendar_days","public_holiday_treatment":"calendar_days","holiday_calendar":"Kenya"},"taxes":{"tax_rate":0,"withholding_tax_rate":0,"other_charges":[]},"terms":{"eligibility":{},"conditions":[],"agreement_template":"","renewal":{"allowed":false,"automatic":false,"notice_days":30}},"earnings_display":{"show_accrued":true,"show_projected":true,"show_maturity_payout":true,"rounding":"nearest_shilling","currency":"KES"},"notifications":{"channels":["email"],"reminders_days_before":[7,3,1],"on_maturity":true,"overdue_reminders":true}};
-function setConfigForm(c){
- const f=c.funding||{},i=c.interest||{},d=c.dates||{},m=c.maturity||{},t=c.taxes||{},terms=c.terms||{},e=c.earnings_display||{},n=c.notifications||{};
- const form=document.getElementById("fundingConfigForm");if(!form)return;
- const put=(name,value)=>{const el=form.elements.namedItem(name);if(el)el.value=value??"";};
- Object.entries({currency:f.currency,target_amount:f.target_amount,minimum_contribution:f.minimum_contribution,maximum_contribution:f.maximum_contribution,duration_value:f.duration_value,duration_unit:f.duration_unit,rate:i.rate,rate_period:i.rate_period,calculation_method:i.calculation_method,compounding:String(!!i.compounding),start_date:d.start_date,closing_date:d.closing_date,maturity_date_rule:d.maturity_date_rule,day_count_method:m.day_count_method,start_date_inclusive:String(m.start_date_inclusive!==false),end_date_inclusive:String(m.end_date_inclusive!==false),weekend_treatment:m.weekend_treatment,public_holiday_treatment:m.public_holiday_treatment,holiday_calendar:m.holiday_calendar,tax_rate:t.tax_rate,withholding_tax_rate:t.withholding_tax_rate,other_charges:JSON.stringify(t.other_charges||[],null,2),eligibility:JSON.stringify(terms.eligibility||{},null,2),conditions:JSON.stringify(terms.conditions||[],null,2),agreement_template:terms.agreement_template,renewal:JSON.stringify(terms.renewal||{},null,2),earnings_display:JSON.stringify(e,null,2),notifications:JSON.stringify(n,null,2)}).forEach(([k,v])=>put(k,v));
-}
-function readConfigForm(){
- const form=document.getElementById("fundingConfigForm"),v=n=>form.elements.namedItem(n).value;
- const parse=(name,fallback)=>{try{return JSON.parse(v(name)||JSON.stringify(fallback));}catch(e){throw new Error("Invalid JSON in "+name.replaceAll("_"," ")+".");}};
- const number=(name)=>v(name)===""?null:Number(v(name));
- return {funding:{currency:v("currency"),target_amount:number("target_amount"),minimum_contribution:number("minimum_contribution"),maximum_contribution:number("maximum_contribution"),duration_value:number("duration_value"),duration_unit:v("duration_unit")},interest:{rate:number("rate"),rate_period:v("rate_period"),calculation_method:v("calculation_method"),compounding:v("compounding")==="true"},dates:{start_date:v("start_date")||null,closing_date:v("closing_date")||null,maturity_date_rule:v("maturity_date_rule")},maturity:{day_count_method:v("day_count_method"),start_date_inclusive:v("start_date_inclusive")==="true",end_date_inclusive:v("end_date_inclusive")==="true",weekend_treatment:v("weekend_treatment"),public_holiday_treatment:v("public_holiday_treatment"),holiday_calendar:v("holiday_calendar")},taxes:{tax_rate:number("tax_rate"),withholding_tax_rate:number("withholding_tax_rate"),other_charges:parse("other_charges",[])},terms:{eligibility:parse("eligibility",{}),conditions:parse("conditions",[]),agreement_template:v("agreement_template"),renewal:parse("renewal",{})},earnings_display:parse("earnings_display",{}),notifications:parse("notifications",{})};
-}
-async function loadFundingConfiguration(){
- const meta=document.getElementById("fundingConfigMeta");if(!meta)return;
- try{const r=await api("get_configuration");setConfigForm(r.configuration||FUNDING_CONFIG_DEFAULTS);meta.textContent=r.updated_at?"Last saved: "+new Date(r.updated_at).toLocaleString():"No saved configuration yet · showing system defaults.";}
- catch(e){meta.textContent="Configuration could not be loaded: "+(e.message||"Unknown error");}
-}
-document.getElementById("fundingConfigForm")?.addEventListener("submit",async ev=>{
- ev.preventDefault();const button=ev.currentTarget.querySelector('button[type="submit"]');button.disabled=true;
- try{const configuration=readConfigForm();const r=await api("save_configuration",{configuration});setConfigForm(r.configuration);document.getElementById("fundingConfigMeta").textContent="Saved: "+new Date(r.updated_at).toLocaleString();msg("Funding configuration saved. It will apply to new draft opportunities; signed commitments remain unchanged.");}
- catch(e){msg(e.message||"Unable to save funding configuration.",true);}
- finally{button.disabled=false;}
-});
-document.getElementById("reloadFundingConfig")?.addEventListener("click",loadFundingConfiguration);
-loadFundingConfiguration();
-\n</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#09111f;--panel:#111d30;--panel2:#17263d;--line:rgba(148,163,184,.16);--text:#edf4ff;--muted:#8fa5bf;--cyan:#54d4e8;--blue:#7193ff;--green:#58d69a;--amber:#f0bd69;--red:#ff8290}
@@ -428,6 +401,34 @@ $("uploadDoc").addEventListener("click",async()=>{const file=$("docFile").files[
 $("processMaturities").addEventListener("click",async()=>{try{const r=await api("process_maturities");msg("Maturity processing completed for "+(r.processed?.length||0)+" commitment(s).");await load();}catch(e){msg(e.message,true);}});
 $("refresh").addEventListener("click",load);
 document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===t));document.querySelectorAll(".pane").forEach(x=>x.classList.toggle("active",x.id==="pane-"+t.dataset.pane));}));
+loadFundingConfiguration();
+const FUNDING_CONFIG_DEFAULTS={"funding":{"currency":"KES","target_amount":0,"minimum_contribution":1,"maximum_contribution":null,"duration_value":120,"duration_unit":"days"},"interest":{"rate":0,"rate_period":"entire_period","calculation_method":"fixed_period_return","compounding":false},"dates":{"start_date":null,"closing_date":null,"maturity_date_rule":"start_plus_duration"},"maturity":{"day_count_method":"actual_365","start_date_inclusive":true,"end_date_inclusive":true,"weekend_treatment":"calendar_days","public_holiday_treatment":"calendar_days","holiday_calendar":"Kenya"},"taxes":{"tax_rate":0,"withholding_tax_rate":0,"other_charges":[]},"terms":{"eligibility":{},"conditions":[],"agreement_template":"","renewal":{"allowed":false,"automatic":false,"notice_days":30}},"earnings_display":{"show_accrued":true,"show_projected":true,"show_maturity_payout":true,"rounding":"nearest_shilling","currency":"KES"},"notifications":{"channels":["email"],"reminders_days_before":[7,3,1],"on_maturity":true,"overdue_reminders":true}};
+function setConfigForm(c){
+ const f=c.funding||{},i=c.interest||{},d=c.dates||{},m=c.maturity||{},t=c.taxes||{},terms=c.terms||{},e=c.earnings_display||{},n=c.notifications||{};
+ const form=document.getElementById("fundingConfigForm");if(!form)return;
+ const put=(name,value)=>{const el=form.elements.namedItem(name);if(el)el.value=value??"";};
+ Object.entries({currency:f.currency,target_amount:f.target_amount,minimum_contribution:f.minimum_contribution,maximum_contribution:f.maximum_contribution,duration_value:f.duration_value,duration_unit:f.duration_unit,rate:i.rate,rate_period:i.rate_period,calculation_method:i.calculation_method,compounding:String(!!i.compounding),start_date:d.start_date,closing_date:d.closing_date,maturity_date_rule:d.maturity_date_rule,day_count_method:m.day_count_method,start_date_inclusive:String(m.start_date_inclusive!==false),end_date_inclusive:String(m.end_date_inclusive!==false),weekend_treatment:m.weekend_treatment,public_holiday_treatment:m.public_holiday_treatment,holiday_calendar:m.holiday_calendar,tax_rate:t.tax_rate,withholding_tax_rate:t.withholding_tax_rate,other_charges:JSON.stringify(t.other_charges||[],null,2),eligibility:JSON.stringify(terms.eligibility||{},null,2),conditions:JSON.stringify(terms.conditions||[],null,2),agreement_template:terms.agreement_template,renewal:JSON.stringify(terms.renewal||{},null,2),earnings_display:JSON.stringify(e,null,2),notifications:JSON.stringify(n,null,2)}).forEach(([k,v])=>put(k,v));
+}
+function readConfigForm(){
+ const form=document.getElementById("fundingConfigForm"),v=n=>form.elements.namedItem(n).value;
+ const parse=(name,fallback)=>{try{return JSON.parse(v(name)||JSON.stringify(fallback));}catch(e){throw new Error("Invalid JSON in "+name.replaceAll("_"," ")+".");}};
+ const number=(name)=>v(name)===""?null:Number(v(name));
+ return {funding:{currency:v("currency"),target_amount:number("target_amount"),minimum_contribution:number("minimum_contribution"),maximum_contribution:number("maximum_contribution"),duration_value:number("duration_value"),duration_unit:v("duration_unit")},interest:{rate:number("rate"),rate_period:v("rate_period"),calculation_method:v("calculation_method"),compounding:v("compounding")==="true"},dates:{start_date:v("start_date")||null,closing_date:v("closing_date")||null,maturity_date_rule:v("maturity_date_rule")},maturity:{day_count_method:v("day_count_method"),start_date_inclusive:v("start_date_inclusive")==="true",end_date_inclusive:v("end_date_inclusive")==="true",weekend_treatment:v("weekend_treatment"),public_holiday_treatment:v("public_holiday_treatment"),holiday_calendar:v("holiday_calendar")},taxes:{tax_rate:number("tax_rate"),withholding_tax_rate:number("withholding_tax_rate"),other_charges:parse("other_charges",[])},terms:{eligibility:parse("eligibility",{}),conditions:parse("conditions",[]),agreement_template:v("agreement_template"),renewal:parse("renewal",{})},earnings_display:parse("earnings_display",{}),notifications:parse("notifications",{})};
+}
+async function loadFundingConfiguration(){
+ const meta=document.getElementById("fundingConfigMeta");if(!meta)return;
+ try{const r=await api("get_configuration");setConfigForm(r.configuration||FUNDING_CONFIG_DEFAULTS);meta.textContent=r.updated_at?"Last saved: "+new Date(r.updated_at).toLocaleString():"No saved configuration yet · showing system defaults.";}
+ catch(e){meta.textContent="Configuration could not be loaded: "+(e.message||"Unknown error");}
+}
+document.getElementById("fundingConfigForm")?.addEventListener("submit",async ev=>{
+ ev.preventDefault();const button=ev.currentTarget.querySelector('button[type="submit"]');button.disabled=true;
+ try{const configuration=readConfigForm();const r=await api("save_configuration",{configuration});setConfigForm(r.configuration);document.getElementById("fundingConfigMeta").textContent="Saved: "+new Date(r.updated_at).toLocaleString();msg("Funding configuration saved. It will apply to new draft opportunities; signed commitments remain unchanged.");}
+ catch(e){msg(e.message||"Unable to save funding configuration.",true);}
+ finally{button.disabled=false;}
+});
+document.getElementById("reloadFundingConfig")?.addEventListener("click",loadFundingConfiguration);
+loadFundingConfiguration();
+\n
 load();
 </script>
 </body></html>
