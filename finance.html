@@ -13859,7 +13859,7 @@ async function openTaskModal(taskId = null) {
                     !document.getElementById('tskCustomerPhone').value.trim() ||
                     !document.getElementById('tskCustomerLocation').value.trim() ||
                     !(document.getElementById('tskCustomerComplaint').value.trim() || description) ||
-                    !categoryCode || !Array.from(document.querySelectorAll('input[name="tskCustomerChannel"]:checked')).length || (Array.from(document.querySelectorAll('input[name="tskCustomerChannel"]:checked')).some(x=>x.value==='email') && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(document.getElementById('tskCustomerEmail').value.trim()))));
+                    !categoryCode || !Array.from(document.querySelectorAll('input[name="tskCustomerChannel"]:checked')).length || (Array.from(document.querySelectorAll('input[name="tskCustomerChannel"]:checked')).some(x=>x.value==='email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(document.getElementById('tskCustomerEmail').value.trim()))));
             if (earlyIncomplete || (!editingTaskId && earlyMissing)) {
                 await persistTaskDraft(true);
                 if (earlyIncomplete) { closeTaskModal(); return; }
