@@ -26,6 +26,42 @@ Deno.serve(async(req)=>{
     const {error}=await admin.from("funding_audit_log").insert({entity_type:type,entity_id:id,action:verb,before_data:before??null,after_data:after??null,actor_id:user.id});
     if(error)console.error("Funding audit log failed",error);
   };
+
+  const dateOnly=(value:unknown)=>{const d=new Date(String(value));if(Number.isNaN(d.getTime()))throw new Error("Invalid funding date.");return d.toISOString().slice(0,10);};
+  const shiftDate=(value:string,days:number)=>{const d=new Date(value+"T00:00:00.000Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);};
+  const computeFundingSchedule=(signedAt:string,terms:any,legacyDays:number)=>{
+    const cfg=terms?.configuration_snapshot||{},dates=cfg.dates||{},m=cfg.maturity||{};
+    const signedDay=dateOnly(signedAt);
+    const configuredStart=dates.start_date?dateOnly(dates.start_date):signedDay;
+    const start=configuredStart>signedDay?configuredStart:signedDay;
+    const days=Math.max(1,Number(legacyDays||terms?.term_days||120));
+    let maturity=dates.maturity_date_rule==="fixed_date"&&dates.fixed_maturity_date?dateOnly(dates.fixed_maturity_date):shiftDate(start,days);
+    if(dates.maturity_date_rule==="month_end"&&!(dates.maturity_date_rule==="fixed_date")){
+      const next=new Date(maturity+"T00:00:00.000Z");next.setUTCMonth(next.getUTCMonth()+1,0);maturity=next.toISOString().slice(0,10);
+    }
+    if(maturity<start)throw new Error("Configured maturity date cannot be before the funding start date.");
+    const holidays=new Set((Array.isArray(m.holidays)?m.holidays:[]).map((x:any)=>typeof x==="string"?x:String(x?.date||"")).filter(Boolean));
+    const weekend=(day:string)=>{const n=new Date(day+"T00:00:00.000Z").getUTCDay();return n===0||n===6;};
+    const business=(day:string)=>!(m.weekend_treatment==="next_business_day"&&weekend(day))&&!(m.public_holiday_treatment==="next_business_day"&&holidays.has(day));
+    let guard=0;
+    while(!business(maturity)&&guard++<370)maturity=shiftDate(maturity,1);
+    if(guard>=370)throw new Error("Unable to calculate a business-day maturity date.");
+    let cursor=m.start_date_inclusive===false?shiftDate(start,1):start;
+    const last=m.end_date_inclusive===false?shiftDate(maturity,-1):maturity;
+    let accrualDays=0,iterations=0;
+    while(cursor<=last&&iterations++<4000){
+      const skipWeekend=m.weekend_treatment==="exclude"&&weekend(cursor);
+      const skipHoliday=m.public_holiday_treatment==="exclude"&&holidays.has(cursor);
+      if(!skipWeekend&&!skipHoliday)accrualDays++;
+      cursor=shiftDate(cursor,1);
+    }
+    return {start_date:start,maturity_date:maturity,accrual_days:accrualDays,day_count_basis:m.day_count_method||terms?.day_count_basis||"actual_365",start_date_inclusive:m.start_date_inclusive!==false,end_date_inclusive:m.end_date_inclusive!==false,weekend_treatment:m.weekend_treatment||"calendar_days",public_holiday_treatment:m.public_holiday_treatment||"calendar_days",holiday_calendar:m.holiday_calendar||"Kenya",holidays:[...holidays]};
+  };
+  const calculateFundingReturn=async(commit:any)=>{
+    const {data,error}=await admin.rpc("funding_calculate_return",{p_principal:Number(commit.principal_amount||0),p_terms:commit.terms_snapshot||{},p_legacy_rate:Number(commit.agreed_return_rate||0),p_legacy_days:Number(commit.term_days||0),p_legacy_return_type:String(commit.return_type||"fixed_total_period"),p_legacy_basis:String(commit.day_count_basis||"actual_365"),p_legacy_tax:Number(commit.tax_rate_snapshot||0),p_legacy_deductions:commit.deductions_snapshot||[]});
+    if(error)throw error;return data||{gross_return:0,tax_amount:0,withholding_tax_amount:0,other_charges_amount:0,net_return:0};
+  };
+
   const listTables:Record<string,string>={parties:"funding_parties",opportunities:"funding_opportunities",commitments:"funding_commitments",receipts:"funding_receipts",settlements:"funding_settlements",allocations:"funding_project_allocations",ledger:"funding_liability_ledger",documents:"funding_documents",renewals:"funding_renewal_elections"};
   if(action==="get_configuration"){
     if(!(await need("view")))return out({error:"Funding view permission required."},403);
@@ -40,7 +76,7 @@ Deno.serve(async(req)=>{
     const f=configuration.funding||{},i=configuration.interest||{},t=configuration.taxes||{};
     const numeric=(v:unknown)=>v===null||v===""||v===undefined?null:Number(v);
     const target=numeric(f.target_amount),min=numeric(f.minimum_contribution),max=numeric(f.maximum_contribution),duration=numeric(f.duration_value),rate=numeric(i.rate),tax=numeric(t.tax_rate),withholding=numeric(t.withholding_tax_rate);
-    if(!["KES","USD","EUR","GBP"].includes(String(f.currency||"KES"))||min===null||min<=0||(target!==null&&target<0)||(max!==null&&max<min)||!Number.isInteger(duration)||duration<1||duration>3650||rate===null||rate<0||rate>1000||!["day","week","month","entire_period"].includes(String(i.rate_period))||!["days","weeks","months"].includes(String(f.duration_unit))||tax===null||tax<0||tax>100||withholding===null||withholding<0||withholding>100)return out({error:"Check currency, amount limits, duration, interest period and tax percentages."},400);
+    if(!["KES","USD","EUR","GBP"].includes(String(f.currency||"KES"))||min===null||min<=0||(target!==null&&target<0)||(max!==null&&max<min)||!Number.isInteger(duration)||duration<1||duration>3650||rate===null||rate<0||rate>1000||!["day","week","month","entire_period"].includes(String(i.rate_period))||!["simple_interest","fixed_period_return","annualised_simple"].includes(String(i.calculation_method))||!["days","weeks","months"].includes(String(f.duration_unit))||tax===null||tax<0||tax>100||withholding===null||withholding<0||withholding>100||!["actual_365","actual_360","30_360"].includes(String(configuration.maturity?.day_count_method||"actual_365"))||!["calendar_days","next_business_day","exclude"].includes(String(configuration.maturity?.weekend_treatment||"calendar_days"))||!["calendar_days","next_business_day","exclude"].includes(String(configuration.maturity?.public_holiday_treatment||"calendar_days"))||!Array.isArray(configuration.maturity?.holidays||[])||((configuration.dates?.maturity_date_rule==="fixed_date")&&!configuration.dates?.fixed_maturity_date))return out({error:"Check currency, amount limits, duration, interest, date rules, holiday list and tax percentages."},400);
     const {data,error}=await admin.from("funding_configuration").upsert({id:1,configuration,updated_by:user.id,updated_at:new Date().toISOString()},{onConflict:"id"}).select("configuration,updated_at").single();
     if(error)throw error;await audit("configuration",1,"funding_configuration_updated",null,data);
     return out({success:true,configuration:data.configuration,updated_at:data.updated_at});
@@ -75,6 +111,8 @@ Deno.serve(async(req)=>{
     if(portal.funder_id){const {data,error}=await admin.from("funding_parties").select("id,kyc_status,status").eq("id",portal.funder_id).maybeSingle();if(error)throw error;party=data;}
     else {const {data,error}=await admin.from("funding_parties").select("id,kyc_status,status").eq("investor_id",portal.investor_id).maybeSingle();if(error)throw error;party=data;}
     if(!party||party.status!=="active"||party.kyc_status!=="verified")return out({error:"Your funder profile must be active with verified KYC."},409);
+    const sourceConfig=source.terms_snapshot?.configuration_snapshot||{};
+    if(sourceConfig.terms?.renewal?.allowed===false)return out({error:"Renewal is disabled by the signed funding terms."},409);
     const sourceId=Number(body.source_commitment_id),kind=String(body.election_type||"");
     if(!Number.isSafeInteger(sourceId)||!["withdraw","reinvest_principal","reinvest_principal_and_return","reinvest_partial"].includes(kind))return out({error:"Choose a valid maturity instruction."},400);
     const {data:source,error:sourceError}=await admin.from("funding_commitments").select("*").eq("id",sourceId).eq("funder_id",party.id).maybeSingle();
@@ -84,13 +122,8 @@ Deno.serve(async(req)=>{
     if(ledgerError)throw ledgerError;
     const sum=(type:string)=>(ledger||[]).filter((x:any)=>x.entry_type===type).reduce((n:number,x:any)=>n+Number(x.amount),0);
     const outstandingPrincipal=Math.max(0,sum("principal_received")-sum("principal_repaid"));
-    const terms=source.terms_snapshot||{};
-    const rate=Number(terms.return_rate??source.agreed_return_rate??0),term=Number(terms.term_days??source.term_days??0);
-    const basis=String(terms.day_count_basis??source.day_count_basis??"actual_365");
-    const denominator=basis==="actual_360"||basis==="30_360"?360:365;
-    const gross=String(terms.return_type??source.return_type)==="annualised_simple"?Number(source.principal_amount)*rate/100*term/denominator:Number(source.principal_amount)*rate/100;
-    const deductions=Number(terms.tax_rate??source.tax_rate_snapshot??0)*gross/100+(Array.isArray(terms.other_deductions)?terms.other_deductions.reduce((n:number,x:any)=>n+(x?.type==="fixed"?Number(x.amount||0):gross*Number(x?.rate??x?.percentage??0)/100),0):0);
-    const outstandingReturn=Math.max(0,gross-deductions-sum("return_paid"));
+    const returnBreakdown=await calculateFundingReturn(source);
+    const outstandingReturn=Math.max(0,Number(returnBreakdown.net_return||0)-sum("return_paid"));
     let amount:number|null=null,targetId:number|null=null;
     if(kind!=="withdraw"){
       targetId=Number(body.target_opportunity_id);
@@ -143,7 +176,7 @@ Deno.serve(async(req)=>{
     }
     if(!party)return out({error:"Linked funder profile not found."},404);
     if(party.status!=="active"&&party.status!=="draft")return out({error:"Your funder profile is suspended or closed. Contact management."},403);
-    const snapshot={opportunity_id:opp.id,reference_code:opp.reference_code,title:opp.title,funding_purpose:opp.funding_purpose,payment_instructions:opp.payment_instructions,principal_amount:principal,currency_code:opp.currency_code,return_type:opp.return_type,return_rate:Number(opp.proposed_return_rate),day_count_basis:opp.day_count_basis,term_days:Number(opp.term_days),tax_rate:opp.tax_rate,other_deductions:opp.other_deductions,terms_version:opp.terms_version,legal_approval_reference:opp.legal_approval_reference,finance_approval_reference:opp.finance_approval_reference,management_approval_reference:opp.management_approval_reference};
+    const snapshot={opportunity_id:opp.id,reference_code:opp.reference_code,title:opp.title,funding_purpose:opp.funding_purpose,payment_instructions:opp.payment_instructions,principal_amount:principal,currency_code:opp.currency_code,return_type:opp.return_type,return_rate:Number(opp.proposed_return_rate),day_count_basis:opp.day_count_basis,term_days:Number(opp.term_days),tax_rate:opp.tax_rate,withholding_tax_rate:Number(opp.configuration_snapshot?.taxes?.withholding_tax_rate||0),other_deductions:opp.other_deductions,configuration_snapshot:opp.configuration_snapshot??{},terms_version:opp.terms_version,legal_approval_reference:opp.legal_approval_reference,finance_approval_reference:opp.finance_approval_reference,management_approval_reference:opp.management_approval_reference};
     if(body.consent!==true)return out({error:"Please record your consent before submitting funding interest."},400);
     const consentRecords=[...(Array.isArray(party.consent_records)?party.consent_records:[]),{purpose:"short_term_funding_interest",consented_at:new Date().toISOString(),terms_version:opp.terms_version,actor_user_id:user.id}];
     await admin.from("funding_parties").update({consent_records:consentRecords,updated_at:new Date().toISOString()}).eq("id",party.id);
@@ -193,7 +226,7 @@ Deno.serve(async(req)=>{
     if(priorError)throw priorError;
     const already=(prior||[]).reduce((n:number,x:any)=>n+Number(x.principal_amount),0);
     if(already+amount>Number(opp.target_amount))return out({error:"The new opportunity does not have enough remaining capacity."},409);
-    const snap={opportunity_id:opp.id,reference_code:opp.reference_code,title:opp.title,funding_purpose:opp.funding_purpose,payment_instructions:opp.payment_instructions,principal_amount:amount,currency_code:opp.currency_code,return_type:opp.return_type,return_rate:Number(opp.proposed_return_rate),day_count_basis:opp.day_count_basis,term_days:Number(opp.term_days),tax_rate:opp.tax_rate,other_deductions:opp.other_deductions,early_settlement_allowed:opp.early_settlement_allowed,compounding_allowed:false,terms_version:opp.terms_version,legal_approval_reference:opp.legal_approval_reference,finance_approval_reference:opp.finance_approval_reference,renewed_from_commitment_id:source.id};
+    const snap={opportunity_id:opp.id,reference_code:opp.reference_code,title:opp.title,funding_purpose:opp.funding_purpose,payment_instructions:opp.payment_instructions,principal_amount:amount,currency_code:opp.currency_code,return_type:opp.return_type,return_rate:Number(opp.proposed_return_rate),day_count_basis:opp.day_count_basis,term_days:Number(opp.term_days),tax_rate:opp.tax_rate,withholding_tax_rate:Number(opp.configuration_snapshot?.taxes?.withholding_tax_rate||0),other_deductions:opp.other_deductions,configuration_snapshot:opp.configuration_snapshot??{},early_settlement_allowed:opp.early_settlement_allowed,compounding_allowed:false,terms_version:opp.terms_version,legal_approval_reference:opp.legal_approval_reference,finance_approval_reference:opp.finance_approval_reference,renewed_from_commitment_id:source.id};
     const {data:created,error:createError}=await admin.from("funding_commitments").insert({opportunity_id:opp.id,funder_id:before.funder_id,principal_amount:amount,currency_code:opp.currency_code,agreed_return_rate:opp.proposed_return_rate,term_days:opp.term_days,return_type:opp.return_type,day_count_basis:opp.day_count_basis,tax_rate_snapshot:opp.tax_rate,deductions_snapshot:opp.other_deductions,terms_snapshot:snap,terms_version:opp.terms_version,early_settlement_allowed:opp.early_settlement_allowed,compounding_allowed:false,status:"agreement_pending",created_by:user.id,source_renewal_election_id:id,idempotency_key:"renewal-election-"+id}).select("*").single();
     if(createError)throw createError;
     const {data,error}=await admin.from("funding_renewal_elections").update({status:"approved",approved_by:user.id,approved_at:new Date().toISOString(),new_commitment_id:created.id,decision_reason:String(body.reason||"").slice(0,1000)||null,updated_at:new Date().toISOString()}).eq("id",id).eq("status","pending_review").select("*").maybeSingle();
@@ -463,7 +496,7 @@ Deno.serve(async(req)=>{
     const {data:prior}=await admin.from("funding_commitments").select("principal_amount").eq("opportunity_id",opportunity).not("status","in",'("cancelled","rejected","interested")');
     const already=(prior||[]).reduce((s,x)=>s+Number(x.principal_amount),0);
     if(already+principal>Number(opp.target_amount))return out({error:"Total commitments cannot exceed the opportunity target amount."},400);
-    const termsSnapshot={opportunity_id:opp.id,reference_code:opp.reference_code,title:opp.title,funding_purpose:opp.funding_purpose,payment_instructions:opp.payment_instructions,principal_amount:principal,currency_code:opp.currency_code,return_type:opp.return_type,return_rate:rate,day_count_basis:opp.day_count_basis,term_days:days,tax_rate:opp.tax_rate,other_deductions:opp.other_deductions,early_settlement_allowed:opp.early_settlement_allowed,compounding_allowed:false,terms_version:opp.terms_version,legal_approval_reference:opp.legal_approval_reference,finance_approval_reference:opp.finance_approval_reference,configuration_snapshot:opp.configuration_snapshot??{}};
+    const termsSnapshot={opportunity_id:opp.id,reference_code:opp.reference_code,title:opp.title,funding_purpose:opp.funding_purpose,payment_instructions:opp.payment_instructions,principal_amount:principal,currency_code:opp.currency_code,return_type:opp.return_type,return_rate:rate,day_count_basis:opp.day_count_basis,term_days:days,tax_rate:opp.tax_rate,withholding_tax_rate:Number(opp.configuration_snapshot?.taxes?.withholding_tax_rate||0),other_deductions:opp.other_deductions,configuration_snapshot:opp.configuration_snapshot??{},early_settlement_allowed:opp.early_settlement_allowed,compounding_allowed:false,terms_version:opp.terms_version,legal_approval_reference:opp.legal_approval_reference,finance_approval_reference:opp.finance_approval_reference};
     const {data,error}=await admin.from("funding_commitments").insert({opportunity_id:opportunity,funder_id:funder,principal_amount:principal,currency_code:opp.currency_code,agreed_return_rate:rate,term_days:days,return_type:opp.return_type,day_count_basis:opp.day_count_basis,tax_rate_snapshot:opp.tax_rate,deductions_snapshot:opp.other_deductions,terms_snapshot:termsSnapshot,terms_version:opp.terms_version,early_settlement_allowed:opp.early_settlement_allowed,compounding_allowed:false,status:"agreement_pending",created_by:user.id}).select("*").single();
     if(error)throw error;await audit("commitment",data.id,"created",null,data);return out({success:true,record:data});
   }
@@ -505,10 +538,12 @@ Deno.serve(async(req)=>{
     const {data:existingVersions,error:versionError}=await admin.from("funding_agreements").select("version").eq("commitment_id",id).order("version",{ascending:false}).limit(1);
     if(versionError)throw versionError;
     const version=Number(existingVersions?.[0]?.version||0)+1;
-    const {error:agreementError}=await admin.from("funding_agreements").insert({commitment_id:id,version,terms_snapshot:before.terms_snapshot||{},document_path:documentPath,signed_by_name:String(body.signed_by_name||"").slice(0,180)||null,signed_by_identity:String(body.signed_by_identity||"").slice(0,120)||null,signed_at:signedDate.toISOString(),verified_by:user.id,verified_at:new Date().toISOString(),created_by:user.id,is_immutable:true});
+    const schedule=computeFundingSchedule(signedDate.toISOString(),before.terms_snapshot||{},Number(before.term_days));
+    const lockedTerms={...(before.terms_snapshot||{}),start_date:schedule.start_date,maturity_date:schedule.maturity_date,accrual_days:schedule.accrual_days,day_count_basis:schedule.day_count_basis,maturity_rules:schedule};
+    const {error:agreementError}=await admin.from("funding_agreements").insert({commitment_id:id,version,terms_snapshot:lockedTerms,document_path:documentPath,signed_by_name:String(body.signed_by_name||"").slice(0,180)||null,signed_by_identity:String(body.signed_by_identity||"").slice(0,120)||null,signed_at:signedDate.toISOString(),verified_by:user.id,verified_at:new Date().toISOString(),created_by:user.id,is_immutable:true});
     if(agreementError)throw agreementError;
-    const maturity=new Date(signedDate.getTime()+Number(before.term_days)*86400000).toISOString().slice(0,10);
-    const {data,error}=await admin.from("funding_commitments").update({status:"payment_pending",agreement_reference:agreement,agreement_document_path:documentPath,signed_at:signedDate.toISOString(),terms_locked_at:new Date().toISOString(),accepted_at:new Date().toISOString(),maturity_date:maturity,updated_at:new Date().toISOString()}).eq("id",id).in("status",["pending_agreement","agreement_pending","commitment_submitted"]).select("*").maybeSingle();
+    const maturity=schedule.maturity_date;
+    const {data,error}=await admin.from("funding_commitments").update({terms_snapshot:lockedTerms,status:"payment_pending",agreement_reference:agreement,agreement_document_path:documentPath,signed_at:signedDate.toISOString(),terms_locked_at:new Date().toISOString(),accepted_at:new Date().toISOString(),maturity_date:maturity,updated_at:new Date().toISOString()}).eq("id",id).in("status",["pending_agreement","agreement_pending","commitment_submitted"]).select("*").maybeSingle();
     if(error)throw error;if(!data)return out({error:"Commitment changed concurrently; refresh and retry."},409);
     await audit("commitment",id,"agreement_signed_terms_locked",before,data);return out({success:true,record:data});
   }
@@ -601,14 +636,9 @@ Deno.serve(async(req)=>{
     const returnPaid=(ledger||[]).filter(x=>x.entry_type==="return_paid").reduce((s,x)=>s+Number(x.amount),0);
     const outstandingPrincipal=Math.max(0,received-principalPaid);
     if(principal>outstandingPrincipal+0.01)return out({error:"Principal repayment exceeds outstanding principal."},409);
-    const terms=commit.terms_snapshot||{};
-    const rate=Number(terms.return_rate??commit.agreed_return_rate??0),term=Number(terms.term_days??commit.term_days??0);
-    const basis=String(terms.day_count_basis??commit.day_count_basis??"actual_365");
-    const denominator=basis==="actual_360"||basis==="30_360"?360:365;
-    const gross=String(terms.return_type??commit.return_type)==="annualised_simple"?Number(commit.principal_amount)*rate/100*term/denominator:Number(commit.principal_amount)*rate/100;
-    const tax=gross*Number(terms.tax_rate??commit.tax_rate_snapshot??0)/100;
-    const extras=Array.isArray(terms.other_deductions)?terms.other_deductions.reduce((sum:number,item:any)=>sum+(item?.type==="fixed"?Number(item.amount||0):gross*Number(item?.rate??item?.percentage??0)/100),0):0;
-    const outstandingReturn=Math.max(0,gross-tax-extras-returnPaid);
+    const returnBreakdown=await calculateFundingReturn(commit);
+    const gross=Number(returnBreakdown.gross_return||0);
+    const outstandingReturn=Math.max(0,Number(returnBreakdown.net_return||0)-returnPaid);
     if(ret>outstandingReturn+0.01)return out({error:"Return payment exceeds the remaining contractual return."},409);
     const partial=principal+0.01<outstandingPrincipal||ret+0.01<outstandingReturn;
     if(partial&&!commit.early_settlement_allowed)return out({error:"Partial settlement is not permitted by this signed agreement."},409);
@@ -663,13 +693,9 @@ Deno.serve(async(req)=>{
     const repaidPrincipal=(allLedger||[]).filter((x:any)=>x.entry_type==="principal_repaid").reduce((n:number,x:any)=>n+Number(x.amount),0);
     const returnPaidTotal=(allLedger||[]).filter((x:any)=>x.entry_type==="return_paid").reduce((n:number,x:any)=>n+Number(x.amount),0);
     const {data:commitForSettlement}=await admin.from("funding_commitments").select("*").eq("id",paid.commitment_id).single();
-    const terms=commitForSettlement?.terms_snapshot||{};
-    const rate=Number(terms.return_rate??commitForSettlement?.agreed_return_rate??0),term=Number(terms.term_days??commitForSettlement?.term_days??0);
-    const basis=String(terms.day_count_basis??commitForSettlement?.day_count_basis??"actual_365"),denominator=basis==="actual_360"||basis==="30_360"?360:365;
-    const gross=String(terms.return_type??commitForSettlement?.return_type)==="annualised_simple"?Number(commitForSettlement?.principal_amount||0)*rate/100*term/denominator:Number(commitForSettlement?.principal_amount||0)*rate/100;
-    const tax=gross*Number(terms.tax_rate??commitForSettlement?.tax_rate_snapshot??0)/100;
-    const extras=Array.isArray(terms.other_deductions)?terms.other_deductions.reduce((sum:number,item:any)=>sum+(item?.type==="fixed"?Number(item.amount||0):gross*Number(item?.rate??item?.percentage??0)/100),0):0;
-    const contractualReturn=Math.max(0,gross-tax-extras);
+    const returnBreakdown=await calculateFundingReturn(commitForSettlement);
+    const gross=Number(returnBreakdown.gross_return||0);
+    const contractualReturn=Math.max(0,Number(returnBreakdown.net_return||0));
     const fullySettled=repaidPrincipal>=receivedPrincipal-0.01&&returnPaidTotal>=contractualReturn-0.01;
     await admin.from("funding_commitments").update({status:fullySettled?"fully_settled":"partially_settled",updated_at:new Date().toISOString()}).eq("id",paid.commitment_id);
     await audit("settlement",id,"paid_and_posted",before,paid);return out({success:true,record:paid,commitment_status:fullySettled?"fully_settled":"partially_settled"});
