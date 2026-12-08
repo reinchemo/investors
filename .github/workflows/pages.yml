@@ -33,6 +33,30 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Validate inline JavaScript and mobile layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          for page in ["admin.html"]:
+              html = Path(page).read_text(encoding="utf-8")
+              scripts = re.findall(r"<script\\b([^>]*)>([\\s\\S]*?)</script>", html, re.I)
+              inline = 0
+              for attrs, source in scripts:
+                  if "src=" in attrs.lower() or not source.strip():
+                      continue
+                  path = Path(f"/tmp/{page.replace('.html','')}-inline-{inline}.js")
+                  path.write_text(source, encoding="utf-8")
+                  inline += 1
+              assert inline, f"No inline scripts found in {page}"
+              assert 'name="viewport"' in html, f"Missing responsive viewport in {page}"
+              assert "@media (max-width: 640px)" in html, f"Missing mobile layout rules in {page}"
+              assert 'id="view-add"' in html and 'id="addAdminSave"' in html, f"Add Administrator form incomplete in {page}"
+          PY
+          for script in /tmp/admin-inline-*.js; do node --check "$script"; done
+
       - name: Prepare complete static site
         shell: bash
         run: |
