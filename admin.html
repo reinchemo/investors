@@ -98,6 +98,20 @@
         .table-row-striped:hover {
             background-color: rgba(255, 255, 255, 0.05);
         }
+
+        /* Keep the admin workspace usable on narrow screens. */
+        @media (max-width: 640px) {
+            body { overflow-x: hidden; }
+            nav { min-height: 4rem; height: auto; padding: .65rem .85rem; }
+            nav > div { width: 100%; flex-wrap: wrap; justify-content: flex-end; gap: .6rem; }
+            nav a, nav button { min-height: 40px; }
+            main { padding: .75rem !important; }
+            .view-section h1 { font-size: 1.25rem; line-height: 1.5rem; }
+            #view-add .grid { min-width: 0; }
+            #view-add input, #view-add select, #view-add textarea { min-width: 0; max-width: 100%; }
+            #view-list .overflow-x-auto { -webkit-overflow-scrolling: touch; }
+            #adminPageNotice { overflow-wrap: anywhere; }
+        }
     </style>
 </head>
 
@@ -136,6 +150,8 @@
             </div>
         </div>
     </nav>
+
+    <div id="adminPageNotice" role="alert" aria-live="polite" class="hidden mx-3 md:mx-5 mt-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200"></div>
 
     <!-- MAIN CONTAINER -->
     <main class="w-full max-w-none mx-auto p-3 md:p-4 xl:p-5">
@@ -803,56 +819,82 @@
             if (viewId === 'view-list') loadUsers();
 
             if (viewId === 'view-add') {
-                document.getElementById('newAdminName').value = '';
-                document.getElementById('newAdminEmail').value = '';
-                document.getElementById('newAdminPhone').value = '';
-                document.getElementById('newAdminPassword').value = '';
-                document.getElementById('addAdminError').classList.add('hidden');
+                ['newAdminName','newAdminEmail','newAdminPhone','newAdminPassword'].forEach(id => {
+                    const field = document.getElementById(id);
+                    if (field) field.value = '';
+                });
+                const addError = document.getElementById('addAdminError');
+                if (addError) addError.classList.add('hidden');
                 populateRoleDropdown('newAdminRole');
             }
             if (viewId === 'view-role') {
                 currentRoleId = null;
-                document.getElementById('roleName').value = '';
-                document.getElementById('roleDesc').value = '';
-                document.getElementById('roleName').disabled = false;
-                document.getElementById('saveRoleBtn').innerHTML = '<i class="fas fa-save mr-2"></i> Create Role';
+                const roleName = document.getElementById('roleName');
+                const roleDesc = document.getElementById('roleDesc');
+                const saveRole = document.getElementById('saveRoleBtn');
+                if (roleName) { roleName.value = ''; roleName.disabled = false; }
+                if (roleDesc) roleDesc.value = '';
+                if (saveRole) saveRole.innerHTML = '<i class="fas fa-save mr-2"></i> Create Role';
                 buildMatrix();
             }
-            if (viewId === 'view-portal-access') loadPortalAccess();
-            if (viewId === 'view-settings') loadSettings();
+            if (viewId === 'view-portal-access') loadPortalAccess().catch(error => showAdminPageNotice('Unable to load portal access: ' + (error?.message || error)));
+            if (viewId === 'view-settings') loadSettings().catch(error => showAdminPageNotice('Unable to load settings: ' + (error?.message || error)));
             requestAnimationFrame(() => targetView.scrollIntoView({ behavior: 'smooth', block: 'start' }));
         }
 
+        function showAdminPageNotice(message, kind = 'error') {
+            const notice = document.getElementById('adminPageNotice');
+            if (!notice) return;
+            notice.className = 'mx-3 md:mx-5 mt-4 rounded-xl border px-4 py-3 text-sm ' +
+                (kind === 'warning' ? 'border-amber-500/40 bg-amber-500/10 text-amber-200' : 'border-rose-500/40 bg-rose-500/10 text-rose-200');
+            notice.textContent = message;
+            notice.classList.remove('hidden');
+        }
+
         async function checkAuth() {
-            const {
-                data: {
-                    session
-                }
-            } = await supabaseClient.auth.getSession();
+            let session;
+            try {
+                const { data, error } = await supabaseClient.auth.getSession();
+                if (error) throw error;
+                session = data?.session || null;
+            } catch (error) {
+                console.error('Unable to read administrator session:', error);
+                showAdminPageNotice('Your administrator session could not be checked. Refresh the page or sign in again. Details: ' + (error?.message || 'Session check failed.'));
+                return false;
+            }
+
             if (!session) {
                 window.location.href = 'login.html';
                 return false;
             }
 
-            const { data: userRoleRows, error: roleCheckError } = await supabaseClient
-                .from('user_roles')
-                .select('role_id, roles(is_full_admin, name)')
-                .eq('user_id', session.user.id);
-
-            if (roleCheckError) {
-                console.error('Unable to verify administrator role:', roleCheckError);
-                document.body.innerHTML = '<h1 style="text-align:center;margin-top:20vh;color:#f0a89f;">Unable to verify access</h1><p style="text-align:center;color:#7f9bb8;">Please refresh or contact the system administrator.</p>';
+            let userRoleRows;
+            try {
+                const { data, error } = await supabaseClient
+                    .from('user_roles')
+                    .select('role_id, roles(is_full_admin, name)')
+                    .eq('user_id', session.user.id);
+                if (error) throw error;
+                userRoleRows = data || [];
+            } catch (error) {
+                console.error('Unable to verify administrator role:', error);
+                showAdminPageNotice('Administrator permissions could not be verified. No access has been granted. Refresh the page or contact the system administrator. Details: ' + (error?.message || 'Role lookup failed.'));
                 return false;
             }
-            const hasFullAdminAccess = (userRoleRows || []).some(row => row.roles && row.roles.is_full_admin === true);
+
+            const hasFullAdminAccess = userRoleRows.some(row => {
+                const role = Array.isArray(row.roles) ? row.roles[0] : row.roles;
+                return role?.is_full_admin === true;
+            });
 
             if (!hasFullAdminAccess) {
-                document.body.innerHTML = '<h1 style="text-align:center; margin-top:20vh; color:#f0a89f;">Access Denied</h1><p style="text-align:center; color:#7f9bb8;">You must be a Full Administrator to view this page.</p>';
+                showAdminPageNotice('Access denied. A Full Administrator account is required to manage administrators and permissions.');
                 return false;
             }
 
             const currentEmail = session.user.email || 'Admin';
-            document.getElementById('statCurrent').textContent = currentEmail.split('@')[0];
+            const current = document.getElementById('statCurrent');
+            if (current) current.textContent = currentEmail.split('@')[0];
             return true;
         }
 
@@ -872,7 +914,10 @@
 
         function populateRoleDropdown(elementId) {
             const sel = document.getElementById(elementId);
-            sel.innerHTML = allRoles.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+            if (!sel) return;
+            const roleOptions = allRoles.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+            sel.innerHTML = roleOptions || '<option value="">No administrator roles are available</option>';
+            sel.disabled = !roleOptions;
         }
 
         function buildMatrix() {
@@ -1747,11 +1792,15 @@
         });
 
         (async() => {
-            if (await checkAuth()) {
+            try {
+                if (!(await checkAuth())) return;
                 await loadRoles();
                 await loadUsers();
                 const searchInput = document.getElementById('userSearchInput');
                 if (searchInput) searchInput.addEventListener('input', renderUsers);
+            } catch (error) {
+                console.error('Administrator workspace failed to initialize:', error);
+                showAdminPageNotice('The administrator workspace could not finish loading. Refresh the page and try again. Details: ' + (error?.message || 'Unexpected initialization error.'));
             }
         })();
     </script>
