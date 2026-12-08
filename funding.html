@@ -414,9 +414,21 @@ function readConfigForm(){
  const number=(name)=>v(name)===""?null:Number(v(name));
  return {funding:{currency:v("currency"),target_amount:number("target_amount"),minimum_contribution:number("minimum_contribution"),maximum_contribution:number("maximum_contribution"),duration_value:number("duration_value"),duration_unit:v("duration_unit")},interest:{rate:number("rate"),rate_period:v("rate_period"),calculation_method:v("calculation_method"),compounding:v("compounding")==="true"},dates:{start_date:v("start_date")||null,closing_date:v("closing_date")||null,maturity_date_rule:v("maturity_date_rule")},maturity:{day_count_method:v("day_count_method"),start_date_inclusive:v("start_date_inclusive")==="true",end_date_inclusive:v("end_date_inclusive")==="true",weekend_treatment:v("weekend_treatment"),public_holiday_treatment:v("public_holiday_treatment"),holiday_calendar:v("holiday_calendar")},taxes:{tax_rate:number("tax_rate"),withholding_tax_rate:number("withholding_tax_rate"),other_charges:parse("other_charges",[])},terms:{eligibility:parse("eligibility",{}),conditions:parse("conditions",[]),agreement_template:v("agreement_template"),renewal:parse("renewal",{})},earnings_display:parse("earnings_display",{}),notifications:parse("notifications",{})};
 }
+function applyFundingDefaultsToOpportunity(c){
+ const form=document.getElementById("opportunityForm");if(!form)return;
+ const f=c.funding||{},i=c.interest||{},d=c.dates||{},m=c.maturity||{},t=c.taxes||{},terms=c.terms||{};
+ const days=Math.max(1,Math.round(Number(f.duration_value||120)*({days:1,weeks:7,months:30.4375}[f.duration_unit]||1)));
+ const periodDays={day:1,week:7,month:30.4375,entire_period:days}[i.rate_period]||days;
+ const method=i.calculation_method==="annualised_simple"?"annualised_simple":"fixed_total_period";
+ const rawRate=Number(i.rate||0),rate=method==="annualised_simple"?(i.rate_period==="entire_period"?rawRate:rawRate*365.25/periodDays):(i.rate_period==="entire_period"?rawRate:rawRate*days/periodDays);
+ const set=(name,value)=>{const el=form.elements.namedItem(name);if(el&&value!==undefined&&value!==null&&value!=="")el.value=String(value);};
+ set("currency_code",f.currency||"KES");set("target_amount",Number(f.target_amount)>0?f.target_amount:"");set("minimum_commitment",f.minimum_contribution??1);set("maximum_commitment",f.maximum_contribution);set("term_days",days);set("return_type",method);set("proposed_return_rate",rate);set("day_count_basis",m.day_count_method||"actual_365");set("tax_rate",t.withholding_tax_rate??t.tax_rate??0);set("opens_on",d.start_date);set("closes_on",d.closing_date);
+ const eligibility=form.elements.namedItem("eligibility");if(eligibility)eligibility.value=JSON.stringify(terms.eligibility||{},null,2);
+ const deductions=form.elements.namedItem("other_deductions");if(deductions)deductions.value=JSON.stringify(t.other_charges||[],null,2);
+}
 async function loadFundingConfiguration(){
  const meta=document.getElementById("fundingConfigMeta");if(!meta)return;
- try{const r=await api("get_configuration");setConfigForm(r.configuration||FUNDING_CONFIG_DEFAULTS);meta.textContent=r.updated_at?"Last saved: "+new Date(r.updated_at).toLocaleString():"No saved configuration yet · showing system defaults.";}
+ try{const r=await api("get_configuration");setConfigForm(r.configuration||FUNDING_CONFIG_DEFAULTS);applyFundingDefaultsToOpportunity(r.configuration||FUNDING_CONFIG_DEFAULTS);meta.textContent=r.updated_at?"Last saved: "+new Date(r.updated_at).toLocaleString():"No saved configuration yet · showing system defaults.";}
  catch(e){meta.textContent="Configuration could not be loaded: "+(e.message||"Unknown error");}
 }
 document.getElementById("fundingConfigForm")?.addEventListener("submit",async ev=>{
