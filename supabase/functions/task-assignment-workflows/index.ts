@@ -228,7 +228,12 @@ Deno.serve(async (req: Request) => {
         const technicianDetails = (assignedStaff || []).map((person: any) =>
           `${person.full_name || "Technician"} · ${person.phone || "Contact via STARLINK"}`
         ).join("; ") || "Not available";
-        const issueCategory = ticketRow?.category_code || ticketRow?.subcategory || taskDetails.category_code || taskDetails.title || "Service issue";
+        let issueCategory = ticketRow?.category_code || ticketRow?.subcategory || taskDetails.category_code || taskDetails.title || "Service issue";
+        if (ticketRow?.category_code) {
+          const { data: configuredIssueCategory } = await admin.from("active_task_categories")
+            .select("name").eq("code", ticketRow.category_code).maybeSingle();
+          if (configuredIssueCategory?.name) issueCategory = configuredIssueCategory.name;
+        }
         const ticketStatus = ticketRow?.service_status || ticketRow?.status || "assigned";
         const location = ticketRow?.customer_location || "Not provided";
         const message = [
