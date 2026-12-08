@@ -15855,13 +15855,27 @@ async function loadSalaryDeductions() {
     const panel = document.getElementById('salaryDeductionsPanel');
     if (!panel || !supabaseClient) return;
     const select = document.getElementById('deductionStaffId');
-    if (select) {
+    const ruleSelect = document.getElementById('deductionRuleStaffId');
+    if (select || ruleSelect) {
         const current = select.value;
         const activeStaff = staff.filter(person => person.status === 'active');
         select.innerHTML = '<option value="">Select employee…</option>' + activeStaff.map(person =>
             '<option value="' + Number(person.id) + '">' + escapeHTML(person.fullName) + ' · ' + escapeHTML(person.employeeNumber || 'No employee #') + '</option>'
         ).join('');
-        if (current && activeStaff.some(person => String(person.id) === current)) select.value = current;
+        if (select) {
+            const current = select.value;
+            select.innerHTML = '<option value="">Select employee…</option>' + activeStaff.map(person =>
+                '<option value="' + Number(person.id) + '">' + escapeHTML(person.fullName) + ' · ' + escapeHTML(person.employeeNumber || 'No employee #') + '</option>'
+            ).join('');
+            if (current && activeStaff.some(person => String(person.id) === current)) select.value = current;
+        }
+        if (ruleSelect) {
+            const currentRule = ruleSelect.value;
+            ruleSelect.innerHTML = '<option value="">Select employee…</option>' + activeStaff.map(person =>
+                '<option value="' + Number(person.id) + '">' + escapeHTML(person.fullName) + ' · ' + escapeHTML(person.employeeNumber || 'No employee #') + '</option>'
+            ).join('');
+            if (currentRule && activeStaff.some(person => String(person.id) === currentRule)) ruleSelect.value = currentRule;
+        }
     }
     if (!window.IS_FULL_ADMIN) {
         panel.style.display = 'none';
@@ -15883,6 +15897,65 @@ async function loadSalaryDeductions() {
         const message = document.getElementById('salaryDeductionsMessage');
         if (message) message.textContent = 'Check that the salary-deduction migration and staff-management function have been deployed.';
     }
+}
+function resetDeductionRuleForm() {
+    const form = document.getElementById('salaryDeductionRuleForm');
+    if (!form) return;
+    form.reset();
+    document.getElementById('deductionRuleId').value = '';
+    document.getElementById('deductionRuleMode').textContent = 'New rule';
+    document.getElementById('saveDeductionRuleBtn').innerHTML = '<i class="fas fa-save"></i> Save deduction rule';
+    document.getElementById('cancelDeductionRuleEditBtn').style.display = 'none';
+    const now = new Date();
+    document.getElementById('deductionRulePeriod').value = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0');
+    document.getElementById('deductionRuleEndWrap').style.display = 'none';
+}
+function editSalaryDeductionRule(id) {
+    const row = salaryDeductionRows.find(item => Number(item.id) === Number(id));
+    if (!row || !row.is_admin_configured || row.status !== 'approved' || row.applied_at || row.applied_payroll_item_id) {
+        showToast('This deduction is locked or cannot be edited.', 'error'); return;
+    }
+    document.getElementById('deductionRuleId').value = row.id;
+    document.getElementById('deductionRuleStaffId').value = String(row.staff_id);
+    document.getElementById('deductionRuleReason').value = row.reason || '';
+    document.getElementById('deductionRuleBasis').value = row.amount_basis || 'fixed';
+    document.getElementById('deductionRuleAmount').value = row.amount;
+    document.getElementById('deductionRuleType').value = row.deduction_type || 'one_time';
+    document.getElementById('deductionRulePeriod').value = row.effective_period || '';
+    document.getElementById('deductionRuleEnd').value = row.ends_period || '';
+    document.getElementById('deductionRuleEndWrap').style.display = row.deduction_type === 'recurring' ? '' : 'none';
+    document.getElementById('deductionRuleMode').textContent = 'Editing #' + row.id;
+    document.getElementById('saveDeductionRuleBtn').innerHTML = '<i class="fas fa-save"></i> Update deduction rule';
+    document.getElementById('cancelDeductionRuleEditBtn').style.display = 'inline-flex';
+    document.getElementById('salaryDeductionRuleForm').scrollIntoView({behavior:'smooth',block:'center'});
+}
+async function saveSalaryDeductionRule(event) {
+    event.preventDefault();
+    const button = document.getElementById('saveDeductionRuleBtn');
+    const id = document.getElementById('deductionRuleId').value;
+    const payload = {
+        action: 'save_salary_deduction_rule',
+        id: id || null,
+        staff_id: Number(document.getElementById('deductionRuleStaffId').value),
+        reason: document.getElementById('deductionRuleReason').value.trim(),
+        amount_basis: document.getElementById('deductionRuleBasis').value,
+        amount: Number(document.getElementById('deductionRuleAmount').value),
+        deduction_type: document.getElementById('deductionRuleType').value,
+        effective_period: document.getElementById('deductionRulePeriod').value,
+        ends_period: document.getElementById('deductionRuleEnd').value || null
+    };
+    if (payload.amount_basis === 'percentage' && payload.amount > 100) return showToast('Percentage cannot exceed 100%.', 'error');
+    if (payload.deduction_type === 'one_time') payload.ends_period = null;
+    if (!payload.staff_id || !payload.reason || !payload.effective_period || !Number.isFinite(payload.amount) || payload.amount <= 0) return showToast('Complete all required deduction fields.', 'error');
+    button.disabled = true; button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving…';
+    try {
+        const {data,error}=await supabaseClient.functions.invoke('staff-management',{body:payload});
+        if(error||data?.error||!data?.success) throw new Error(data?.error||error?.message||'Could not save deduction rule.');
+        await loadSalaryDeductions();
+        resetDeductionRuleForm();
+        showToast(data.message || 'Deduction rule saved.', 'success');
+    } catch(error) { showToast('Could not save deduction rule: '+error.message,'error'); }
+    finally { button.disabled=false; button.innerHTML=id?'<i class="fas fa-save"></i> Update deduction rule':'<i class="fas fa-save"></i> Save deduction rule'; }
 }
 function parseSalaryDeductionMpesa() {
  const raw=document.getElementById('deductionMpesaMessage').value.trim(), preview=document.getElementById('deductionMpesaPreview');
@@ -15935,6 +16008,19 @@ async function submitSalaryDeduction(event) {
 }
 (function bindSalaryDeductionUI() {
     const form = document.getElementById('salaryDeductionForm');
+    const ruleForm = document.getElementById('salaryDeductionRuleForm');
+    if (ruleForm) {
+        resetDeductionRuleForm();
+        ruleForm.addEventListener('submit', saveSalaryDeductionRule);
+        document.getElementById('deductionRuleType').addEventListener('change', () => {
+            document.getElementById('deductionRuleEndWrap').style.display = document.getElementById('deductionRuleType').value === 'recurring' ? '' : 'none';
+        });
+        document.getElementById('cancelDeductionRuleEditBtn').addEventListener('click', resetDeductionRuleForm);
+        document.getElementById('salaryDeductionsBody').addEventListener('click', event => {
+            const button = event.target.closest('[data-edit-deduction]');
+            if (button) editSalaryDeductionRule(button.dataset.editDeduction);
+        });
+    }
     if (!form) return;
     const now = new Date();
     document.getElementById('deductionPeriod').value = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
