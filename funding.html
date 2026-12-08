@@ -140,11 +140,11 @@ tbody tr:last-child td{border-bottom:0}
     <div class="field"><label>Eligibility rules (JSON object)</label><textarea name="eligibility" rows="3" placeholder='{"investor_type":["individual","company"]}'></textarea></div>
     <div class="field"><label>Funding conditions (JSON array)</label><textarea name="conditions" rows="3" placeholder='["Verified KYC","Signed agreement"]'></textarea></div>
     <div class="field" style="grid-column:1/-1"><label>Agreement template / approved wording</label><textarea name="agreement_template" rows="5"></textarea></div>
-    <div class="field"><label>Renewal rules (JSON object)</label><textarea name="renewal" rows="3"></textarea></div>
+    <div class="field"><label>Renewal rules (JSON object)</label><textarea name="renewal" rows="3"></textarea><small class="muted">Use allowed and notice_days. Automatic reinvestment is disabled; every rollover requires the funder's instruction and a separate admin approval.</small></div>
    </div>
    <h3 style="margin-top:22px">6. Earnings display & notifications</h3><div class="form-grid">
-    <div class="field"><label>Earnings display rules (JSON object)</label><textarea name="earnings_display" rows="4"></textarea></div>
-    <div class="field"><label>Notification rules (JSON object)</label><textarea name="notifications" rows="4"></textarea></div>
+    <div class="field"><label>Earnings display rules (JSON object)</label><textarea name="earnings_display" rows="4"></textarea><small class="muted">Controls accrued, projected and maturity payout visibility, plus rounding: nearest_shilling, nearest_cent or none.</small></div>
+    <div class="field"><label>Notification rules (JSON object)</label><textarea name="notifications" rows="4"></textarea><small class="muted">Channels: email, sms, whatsapp. Set reminders_days_before, on_maturity and overdue_reminders. Contacts must exist on the funder profile.</small></div>
    </div>
    <div class="form-actions"><button class="btn primary" type="submit">Save configuration</button><button class="btn" type="button" id="reloadFundingConfig">Reload saved settings</button></div>
    <p class="muted small" id="fundingConfigMeta">Loading saved configuration…</p>
