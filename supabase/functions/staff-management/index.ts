@@ -146,10 +146,10 @@ Deno.serve(async (req: Request) => {
       let mpesaDate: string | null = null;
       if (entryMethod === "mpesa") {
         if (!mpesaMessage || !/^[A-Z0-9]{8,12}$/.test(mpesaReference)) return reply({ error: "For M-PESA entries, provide the confirmation message and a valid transaction code." }, 400);
-        const extracted = mpesaMessage.match(/(?:Ksh|KES)\\.?\\s*([\\d,]+(?:\\.\\d{1,2})?)/i);
+        const extracted = mpesaMessage.match(/(?:Ksh|KES)\.?\s*([\d,]+(?:\.\d{1,2})?)/i);
         const extractedAmount = extracted ? Number(extracted[1].replace(/,/g, "")) : NaN;
         if (!Number.isFinite(extractedAmount) || Math.abs(extractedAmount - amount) > 0.009) return reply({ error: "The entered amount must match the amount in the M-PESA confirmation." }, 400);
-        const dateMatch = mpesaMessage.match(/on\\s+(\\d{1,2})\\/(\\d{1,2})\\/(\\d{2,4})/i);
+        const dateMatch = mpesaMessage.match(/on\s+(\d{1,2})\/(\d{1,2})\/(\d{2,4})/i);
         if (dateMatch) {
           const year = Number(dateMatch[3].length === 2 ? "20" + dateMatch[3] : dateMatch[3]);
           const month = Number(dateMatch[2]);
