@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p _site/portal
-          cp index.html login.html finance.html admin.html communication.html _site/
+          cp index.html login.html finance.html admin.html communication.html funding.html _site/
           cp logo.jpg stamp.jpg _site/
           cp mpesa-parser.js router.js _site/
           cp portal/*.html portal/*.css _site/portal/
