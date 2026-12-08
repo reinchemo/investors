@@ -122,8 +122,12 @@ Deno.serve(async (req: Request) => {
       const customerName = String(body.customer_name || "").trim();
       const customerPhone = String(body.customer_phone || "").trim();
       const complaint = String(body.complaint || body.customer_complaint || "").trim();
+      const issueCategory = String(body.issue_category || "").trim();
       const title = String(body.title || complaint.slice(0, 100) || "Customer service ticket").trim();
-      if (!customerName || !customerPhone || !complaint) return reply({ error: "Customer name, primary phone and complaint are required." }, 400);
+      if (!customerName || !customerPhone || !complaint || !issueCategory) return reply({ error: "Customer name, primary phone, reported issue and issue category are required." }, 400);
+      const { data: configuredCategory, error: categoryError } = await admin.from("active_task_categories").select("code,name").eq("code", issueCategory).maybeSingle();
+      if (categoryError) throw categoryError;
+      if (!configuredCategory) return reply({ error: "Choose an issue category configured by an administrator." }, 400);
       if (customerName.length > 160 || customerPhone.length > 40 || complaint.length > 6000) return reply({ error: "Ticket details exceed the allowed length." }, 400);
       const channels = [...new Set((Array.isArray(body.customer_notification_channels) ? body.customer_notification_channels : ["whatsapp"]).map((v: unknown) => String(v).toLowerCase()))];
       if (!channels.length || channels.some((v: string) => !["whatsapp","sms","email"].includes(v))) return reply({ error: "Choose WhatsApp, SMS, Gmail, or a combination." }, 400);
@@ -134,7 +138,7 @@ Deno.serve(async (req: Request) => {
       const { data: ticket, error } = await admin.from("tasks").insert({
         id, title, description: complaint, instructions: complaint, priority: String(body.priority || "normal"),
         status: "draft", progress_pct: 0, created_by: user.email || user.id, source: "customer_ticket",
-        task_type: "service", customer_reference: String(body.customer_account_id || "").trim() || null,
+        task_type: "service", category_code: issueCategory, customer_reference: String(body.customer_account_id || "").trim() || null,
         ticket_reference: reference, customer_name: customerName, customer_phone: customerPhone,
         customer_alternative_phone: String(body.customer_alternative_phone || "").trim() || null,
         customer_account_id: String(body.customer_account_id || "").trim() || null,
@@ -271,7 +275,8 @@ Deno.serve(async (req: Request) => {
                 `Client: ${taskDetails.customer_name || "Not provided"}`,
                 `Client contact: ${taskDetails.customer_phone || "Not provided"}`,
                 `Location: ${taskDetails.customer_location || "Not provided"}`,
-                `Complaint: ${taskDetails.customer_complaint || taskDetails.description || "Not provided"}`,
+                `Issue Category: ${taskDetails.category_code || taskDetails.subcategory || "Not specified"}`,
+                `Reported Issue: ${taskDetails.customer_complaint || taskDetails.description || "Not provided"}`,
                 `Assigned technicians: ${teamList || "Not specified"}`,
                 `Your assignment: ${person.full_name || "Technician"}`
               ].join("\n")
