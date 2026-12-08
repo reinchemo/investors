@@ -13742,7 +13742,7 @@ async function openTaskModal(taskId = null) {
         }
 
         // Private task drafts: autosaved to Supabase and never submitted as active tasks.
-        let activeTaskDraftId = null, taskDraftTimer = null, taskDraftAttachments = [], taskDraftCache = [];
+        let activeTaskDraftId = null, taskDraftResumeId = null, taskDraftTimer = null, taskDraftAttachments = [], taskDraftCache = [];
         const TASK_DRAFT_FIELDS = ['tskIsCustomerTicket','tskCustomerName','tskCustomerPhone','tskCustomerAltPhone','tskCustomerEmail','tskCustomerPackage','tskCustomerAccount','tskCustomerLocation','tskCustomerComplaint','tskTitle','tskDescription','tskCategory','tskPriority','tskReviewer','tskLocation','tskStartDate','tskDeadline','tskInstructions','tskExpectedResult','tskNotes'];
         function captureTaskDraft() {
             const payload = {};
@@ -13762,7 +13762,7 @@ async function openTaskModal(taskId = null) {
         }
         function renderTaskDraftAttachments() {
             const el=document.getElementById('tskDraftAttachmentList');if(!el)return;
-            el.innerHTML=taskDraftAttachments.map((f,i)=>'<div style="display:flex;justify-content:space-between;padding:4px 0;color:#c7d5e6;font-size:.78rem;"><span>'+escapeHTML(f.name)+' ('+Math.ceil((f.size||0)/1024)+' KB)</span><button type="button" onclick="removeTaskDraftAttachment('+i+')">Remove</button></div>').join('');
+            el.innerHTML=taskDraftAttachments.map((f,i)=>'<div style="display:flex;justify-content:space-between;padding:4px 0;color:#c7d5e6;font-size:.78rem;"><a download="'+escapeHTML(f.name)+'" href="'+f.data+'">'+escapeHTML(f.name)+' ('+Math.ceil((f.size||0)/1024)+' KB)</a><button type="button" onclick="removeTaskDraftAttachment('+i+')">Remove</button></div>').join('');
         }
         function removeTaskDraftAttachment(i){taskDraftAttachments.splice(i,1);renderTaskDraftAttachments();scheduleTaskDraftSave();}
         async function loadTaskDrafts(){
@@ -13792,7 +13792,7 @@ async function openTaskModal(taskId = null) {
             list.innerHTML=taskDraftCache.length?taskDraftCache.map(d=>'<div style="display:flex;justify-content:space-between;gap:10px;padding:12px;border:1px solid rgba(120,200,220,.18);border-radius:10px;margin:8px 0;"><div><strong>'+escapeHTML(d.title)+'</strong><div style="color:#91a3bd;font-size:.75rem;">'+escapeHTML(formatTimestamp(d.updated_at))+'</div></div><div><button class="save" type="button" onclick="resumeTaskDraft(\''+d.id+'\')">Resume</button> <button class="cancel" type="button" onclick="deleteTaskDraft(\''+d.id+'\')">Delete</button></div></div>').join(''):'<p>No saved drafts yet.</p>';
             m.classList.add('show');
         }
-        async function resumeTaskDraft(id){const d=taskDraftCache.find(x=>x.id===id);if(!d)return;document.getElementById('taskDraftsModal').classList.remove('show');await openTaskModal();activeTaskDraftId=id;applyTaskDraft(d.payload||{});document.getElementById('taskModalTitle').innerHTML='<i class="fas fa-edit"></i> Resume Draft';document.getElementById('taskSave').textContent='Submit Task';}
+        async function resumeTaskDraft(id){const d=taskDraftCache.find(x=>x.id===id);if(!d)return;document.getElementById('taskDraftsModal').classList.remove('show');taskDraftResumeId=id;await openTaskModal();activeTaskDraftId=id;applyTaskDraft(d.payload||{});document.getElementById('taskModalTitle').innerHTML='<i class="fas fa-edit"></i> Resume Draft';document.getElementById('taskSave').textContent='Submit Task';}
         async function deleteTaskDraft(id){if(!confirm('Delete this saved draft?'))return;const {error}=await supabaseClient.from('task_drafts').delete().eq('id',id);if(error){showToast('Draft delete failed: '+error.message,'error');return;}if(activeTaskDraftId===id)activeTaskDraftId=null;await openTaskDrafts();showToast('Draft deleted.','success');}
         function bindTaskDraftAutosave(){
             const modal=document.getElementById('taskModal');if(!modal||modal.dataset.draftBound)return;modal.dataset.draftBound='true';
