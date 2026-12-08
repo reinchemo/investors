@@ -283,7 +283,7 @@ Deno.serve(async (req: Request) => {
           if (portalUserId) {
             const { error: portalErr } = await admin.from("notifications").insert({
               recipient_user_id: portalUserId, kind: "task_assigned",
-              severity: taskDetails.priority === "urgent" ? "urgent" : "info",
+              severity: taskDetails.priority === "urgent" ? "warning" : "info",
               title: isCustomerTicket ? `Ticket assigned: ${taskDetails.ticket_reference}` : "New task assigned",
               body: isCustomerTicket ? message : `You have been assigned "${taskDetails.title}".${taskDetails.deadline ? ` Deadline: ${taskDetails.deadline}.` : ""} Open My Tasks for details.`,
               link_view: "tasks", link_ref: taskId,
