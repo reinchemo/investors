@@ -2364,6 +2364,11 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
     <div class="modal-overlay" id="taskModal">
         <div class="modal-card wide" style="max-width: 800px;">
             <h3 id="taskModalTitle"><i class="fas fa-plus-circle"></i> New Task</h3>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0 14px;">
+                <button type="button" class="cancel" id="taskDraftsButton" onclick="openTaskDrafts()"><i class="fas fa-folder-open"></i> Drafts (0)</button>
+                <small id="taskDraftSaveStatus" style="color:#7fded1;">Incomplete work is saved automatically</small>
+            </div>
+            <label style="display:flex;align-items:center;gap:10px;margin:8px 0 12px;"><input type="checkbox" id="tskSaveAsIncomplete" style="width:17px;height:17px;accent-color:#5fc7bc;"> Save as incomplete draft (do not submit)</label>
 
             <label style="display:flex;align-items:center;gap:10px;margin:8px 0 10px;"><input type="checkbox" id="tskIsCustomerTicket" style="width:17px;height:17px;accent-color:#5fc7bc;"> Create as customer service ticket (enable client notifications)</label>
             <div id="tskCustomerTicketFields" style="display:block;border:1px solid rgba(95,199,188,.3);border-radius:12px;padding:14px;margin-bottom:14px;background:rgba(15,26,46,.45);">
@@ -2454,8 +2459,14 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
 
             <label>Notes</label>
             <textarea id="tskNotes" placeholder="Internal notes..." maxlength="500"></textarea>
+            <label>Draft attachments (saved with this draft)</label>
+            <input type="file" id="tskDraftAttachments" multiple>
+            <div id="tskDraftAttachmentList" style="margin:6px 0 12px;"></div>
 
             <div class="modal-error" id="taskError"></div>
+            <div class="modal-overlay" id="taskDraftsModal" style="z-index:10020;">
+                <div class="modal-card wide"><h3><i class="fas fa-folder-open"></i> Saved Task Drafts</h3><div id="taskDraftsList"></div><div class="modal-actions"><button type="button" class="cancel" onclick="document.getElementById('taskDraftsModal').classList.remove('show')">Close</button></div></div>
+            </div>
 
             <div class="modal-actions">
                 <button class="cancel" id="taskCancel">Cancel</button>
@@ -13718,11 +13729,14 @@ async function openTaskModal(taskId = null) {
                 setVal('tskNotes', '');
             }
 
+            if(!taskId&&!activeTaskDraftId) await loadTaskDrafts();
             document.getElementById('taskModal').classList.add('show');
             setTimeout(() => document.getElementById('tskTitle').focus(), 100);
         }
 
         function closeTaskModal() {
+            clearTimeout(taskDraftTimer);
+            if(activeTaskDraftId) persistTaskDraft(false);
             document.getElementById('taskModal').classList.remove('show');
             editingTaskId = null;
         }
@@ -13820,6 +13834,22 @@ async function openTaskModal(taskId = null) {
                 return;
             }
             const wasEditing = !!editingTaskId;
+            const incompleteRequested = document.getElementById('tskSaveAsIncomplete')?.checked;
+            const requiredMissing = !title || title.length < 3 || !assigneeStaffIds.length || !notificationChannels.length ||
+                (document.getElementById('tskIsCustomerTicket')?.checked && (
+                    !document.getElementById('tskCustomerName').value.trim() ||
+                    !document.getElementById('tskCustomerPhone').value.trim() ||
+                    !document.getElementById('tskCustomerLocation').value.trim() ||
+                    !(document.getElementById('tskCustomerComplaint').value.trim() || description) ||
+                    !categoryCode || !Array.from(document.querySelectorAll('input[name="tskCustomerChannel"]:checked')).length
+                ));
+            if (incompleteRequested || (!wasEditing && requiredMissing)) {
+                await persistTaskDraft(true);
+                if (incompleteRequested) { closeTaskModal(); return; }
+                err.textContent = 'Incomplete task saved to Drafts. Resume it when all required details are ready.';
+                err.style.display = 'block';
+                return;
+            }
             if (!wasEditing && document.getElementById('tskIsCustomerTicket')?.checked) {
                 const customerName = document.getElementById('tskCustomerName').value.trim();
                 const customerPhone = document.getElementById('tskCustomerPhone').value.trim();
@@ -13856,6 +13886,7 @@ async function openTaskModal(taskId = null) {
                         err.style.display = 'block'; return;
                     }
                 }
+                if(activeTaskDraftId){await supabaseClient.from('task_drafts').delete().eq('id',activeTaskDraftId);activeTaskDraftId=null;await loadTaskDrafts();}
                 showToast('Customer ticket created: ' + ticketResult.ticket_reference, 'success');
                 await fetchTasksFromCloud(); closeTaskModal(); renderTasks(); return;
             }
@@ -13911,6 +13942,7 @@ async function openTaskModal(taskId = null) {
                     });
                     if (assignmentError) { err.textContent = '⚠️ Task created, but staff assignment failed: ' + assignmentError.message; err.style.display = 'block'; return; }
                 }
+                if(activeTaskDraftId){await supabaseClient.from('task_drafts').delete().eq('id',activeTaskDraftId);activeTaskDraftId=null;await loadTaskDrafts();}
                 showToast('✅ Task created: ' + newId, 'success');
             }
 
