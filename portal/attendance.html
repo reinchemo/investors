@@ -603,7 +603,16 @@
             );
 
             if (result.error) {
-                const message = result.data && result.data.error;
+                let message = result.data && result.data.error;
+                // FunctionsHttpError does not populate result.data for non-2xx
+                // responses; read the Edge Function's JSON body so users see
+                // the real reason (e.g. an existing open shift), not a generic SDK error.
+                if (!message && result.error.context && typeof result.error.context.clone === "function") {
+                    try {
+                        const serverBody = await result.error.context.clone().json();
+                        message = serverBody && (serverBody.error || serverBody.message);
+                    } catch (_) { /* retain the SDK fallback below */ }
+                }
                 throw new Error(message || result.error.message || "Attendance request failed.");
             }
 
@@ -627,26 +636,41 @@
                 day: "2-digit"
             }).format(new Date());
 
-            const row = attendanceRows.find(function(x) {
+            const todayRow = attendanceRows.find(function(x) {
                 return x.date === today;
             });
+            const yesterday = new Date(Date.parse(today + "T00:00:00+03:00") - 86400000)
+                .toISOString().slice(0, 10);
+            // Keep an overnight shift visible after midnight. The backend permits
+            // check-out of a shift started yesterday, but the old UI only looked
+            // at today's row and disabled the check-out button.
+            const openShift = attendanceRows
+                .filter(function(x) {
+                    return x.check_in && !x.check_out && x.date >= yesterday && x.date <= today;
+                })
+                .sort(function(a, b) {
+                    return new Date(b.check_in).getTime() - new Date(a.check_in).getTime();
+                })[0] || null;
+            const row = todayRow || openShift;
 
             $("todayDate").textContent = dateInKenya();
             $("checkInTime").textContent = row ? timeText(row.check_in) : "—";
             $("checkOutTime").textContent = row ? timeText(row.check_out) : "—";
 
             $("todayStatus").textContent = row ?
-                (row.check_in ? "Status: " + String(row.status || "pending").replace(/_/g, " ") :
-                    "Status: " + String(row.status || "approved").replace(/_/g, " ") + " — onboarding presence recorded; no actual clock times were captured.") :
+                (openShift && openShift.date !== today
+                    ? "Open shift from " + dateText(openShift.date) + " — check out to close it."
+                    : (row.check_in ? "Status: " + String(row.status || "pending").replace(/_/g, " ") :
+                        "Status: " + String(row.status || "approved").replace(/_/g, " ") + " — onboarding presence recorded; no actual clock times were captured.")) :
                 "No attendance recorded for today yet.";
 
-            // Any existing row for today (including the approved onboarding baseline)
-            // means the employee must not create a duplicate check-in.
+            // A shift from yesterday may still be open after midnight. Prevent a
+            // second check-in, but keep check-out available to close that shift.
             const formerEmployee = attendanceEmployment &&
                 (String(attendanceEmployment.status || "").toLowerCase() !== "active" ||
                  (attendanceEmployment.end_date && attendanceEmployment.end_date < today));
-            $("checkInBtn").disabled = formerEmployee || !!row;
-            $("checkOutBtn").disabled = formerEmployee || !(row && row.check_in) || !!(row && row.check_out);
+            $("checkInBtn").disabled = formerEmployee || !!todayRow || !!openShift;
+            $("checkOutBtn").disabled = formerEmployee || !openShift;
             if (formerEmployee) {
                 $("todayStatus").textContent = "Employment ended " + dateText(attendanceEmployment.end_date) + ". Attendance submissions are disabled.";
                 ["lateAttendanceForm", "correctionForm"].forEach(id => {
