@@ -13631,6 +13631,7 @@ function setTaskNotificationChannels(channels) {
     container.querySelectorAll('input[name="tskNotificationChannel"]').forEach(el => { el.checked = selected.has(el.value); });
 }
 async function openTaskModal(taskId = null) {
+            if(!taskId){activeTaskDraftId=taskDraftResumeId||null;taskDraftResumeId=null;}
             editingTaskId = taskId;
             const err = document.getElementById('taskError');
             if (err) err.style.display = 'none';
