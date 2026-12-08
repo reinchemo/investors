@@ -134,7 +134,7 @@ Deno.serve(async(req)=>{
     if(sourceError)throw sourceError;
     if(!source||!["matured","overdue","partially_settled"].includes(source.status))return out({error:"Maturity instructions are available only for matured funding or an outstanding matured balance."},409);
     const sourceConfig=source.terms_snapshot?.configuration_snapshot||{};
-    if(sourceConfig.terms?.renewal?.allowed===false)return out({error:"Renewal is disabled by the signed funding terms."},409);
+    if(sourceConfig.terms?.renewal?.allowed===false&&kind!=="withdraw")return out({error:"Reinvestment is disabled by the signed funding terms; withdrawal remains available."},409);
     const {data:ledger,error:ledgerError}=await admin.from("funding_liability_ledger").select("entry_type,amount").eq("commitment_id",sourceId);
     if(ledgerError)throw ledgerError;
     const sum=(type:string)=>(ledger||[]).filter((x:any)=>x.entry_type===type).reduce((n:number,x:any)=>n+Number(x.amount),0);
@@ -238,6 +238,8 @@ Deno.serve(async(req)=>{
       admin.from("funding_opportunities").select("*").eq("id",before.target_opportunity_id).maybeSingle()
     ]);
     if(!source||!["matured","overdue","partially_settled"].includes(source.status))return out({error:"Source funding is no longer eligible for renewal."},409);
+    const approvedSourceConfig=source.terms_snapshot?.configuration_snapshot||{};
+    if(approvedSourceConfig.terms?.renewal?.allowed===false&&before.election_type!=="withdraw")return out({error:"Reinvestment is disabled by the signed funding terms."},409);
     const today=new Date().toISOString().slice(0,10);
     if(!opp||opp.status!=="open"||!opp.legal_gate_cleared_at||!opp.terms_approved_at||opp.opens_on&&opp.opens_on>today||opp.closes_on&&opp.closes_on<today)return out({error:"The selected new opportunity is no longer open and approved."},409);
     const amount=Number(before.requested_amount);
