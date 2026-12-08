@@ -41,14 +41,24 @@ const { pathToFileURL } = require('url');
           })
         };
       });
-      await page.route('https://**/*', route => route.abort());
+      await page.route('**/*', route => {
+        if (route.request().url().includes('cdn.jsdelivr.net/npm/@supabase/supabase-js')) return route.abort();
+        return route.continue();
+      });
       await page.goto(pathToFileURL(path.resolve('admin.html')).href, { waitUntil: 'load' });
+      await page.waitForTimeout(800);
       await page.waitForFunction(() => document.getElementById('statCurrent')?.textContent === 'test-admin');
       await page.getByRole('button', { name: /Add New Administrator/i }).click();
       await page.waitForFunction(() => document.getElementById('view-add')?.classList.contains('active'));
       if (!(await page.locator('#newAdminEmail').isVisible())) throw new Error(viewport.name + ': Add Administrator email field is not visible');
       if (!(await page.locator('#addAdminSave').isVisible())) throw new Error(viewport.name + ': Save Administrator button is not visible');
-      const dimensions = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
+      const dimensions = await page.evaluate(() => {
+        const overflowing = [...document.querySelectorAll('body *')].map(el => {
+          const rect = el.getBoundingClientRect();
+          return { tag: el.tagName, id: el.id, className: String(el.className || '').slice(0,100), left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width) };
+        }).filter(el => el.width > 0 && (el.left < -2 || el.right > document.documentElement.clientWidth + 2)).slice(0,12);
+        return { width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth, overflowing };
+      });
       if (dimensions.scrollWidth > dimensions.width + 2) throw new Error(viewport.name + ': Add Administrator view causes horizontal overflow ' + JSON.stringify(dimensions));
       await page.getByRole('button', { name: /Create Role/i }).click();
       await page.waitForFunction(() => document.getElementById('view-role')?.classList.contains('active'));
