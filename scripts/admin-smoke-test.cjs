@@ -60,6 +60,8 @@ const { pathToFileURL } = require('url');
         return { width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth, overflowing };
       });
       if (dimensions.scrollWidth > dimensions.width + 2) throw new Error(viewport.name + ': Add Administrator view causes horizontal overflow ' + JSON.stringify(dimensions));
+      await page.getByRole('button', { name: /Back to Users/i }).click();
+      await page.waitForFunction(() => document.getElementById('view-list')?.classList.contains('active'));
       await page.getByRole('button', { name: /Create Role/i }).click();
       await page.waitForFunction(() => document.getElementById('view-role')?.classList.contains('active'));
       const permissionRows = await page.locator('#matrixBody tr').count();
