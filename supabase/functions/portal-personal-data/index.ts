@@ -472,7 +472,6 @@ Deno.serve(async (req) => {
           hours,
           reason,
           rate_per_hour: 0,
-          amount: null,
           status: "pending",
           created_by: user.id,
         })
