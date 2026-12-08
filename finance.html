@@ -2373,7 +2373,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                 <div class="modal-row"><div><label>Primary contact *</label><input id="tskCustomerPhone" maxlength="40" placeholder="07xx xxx xxx"></div><div><label>Alternative contact</label><input id="tskCustomerAltPhone" maxlength="40" placeholder="Optional"></div></div>
                 <div class="modal-row"><div><label>Customer Gmail / Email</label><input id="tskCustomerEmail" type="email" maxlength="254" placeholder="customer@gmail.com"></div><div><label>Service package</label><input id="tskCustomerPackage" maxlength="120" placeholder="e.g. Home Fibre 20 Mbps"></div></div>
                 <div class="modal-row"><div><label>Account ID</label><input id="tskCustomerAccount" maxlength="100" placeholder="Customer account ID"></div><div><label>Service location *</label><input id="tskCustomerLocation" maxlength="250" placeholder="Estate, building, landmark"></div></div>
-                <label>Complaint details *</label><textarea id="tskCustomerComplaint" maxlength="6000" placeholder="Describe the customer's complaint..."></textarea>
+                <label>Reported issue details *</label><textarea id="tskCustomerComplaint" maxlength="6000" placeholder="Describe the customer's reported issue..."></textarea>
                 <label>Customer update channels *</label>
                 <div style="display:flex;gap:18px;flex-wrap:wrap;padding:8px 0;">
                     <label><input type="checkbox" name="tskCustomerChannel" value="whatsapp" checked> WhatsApp</label>
@@ -2390,7 +2390,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
 
             <div class="modal-row">
                 <div>
-                    <label>Category</label>
+                    <label id="tskCategoryLabel">Category</label>
                     <select id="tskCategory"></select>
                 </div>
                 <div>
@@ -13492,7 +13492,29 @@ function openTxnModal(txn = null) {
             });
         }
 
-             function populateTaskDropdowns() {
+             function suggestTicketIssueCategory() {
+            const input = document.getElementById('tskCustomerComplaint');
+            const select = document.getElementById('tskCategory');
+            const hint = document.getElementById('tskIssueCategorySuggestion');
+            if (!input || !select || select.dataset.manualSelection === 'true') return;
+            const issue = input.value.toLowerCase().replace(/[^a-z0-9\\s]/g, ' ');
+            const words = issue.split(/\\s+/).filter(word => word.length > 2);
+            const stop = new Set(['the','and','for','with','from','this','that','have','has','not','working','please','customer','issue','problem']);
+            const tokens = words.filter(word => !stop.has(word));
+            const aliases = { router:['router','wifi','wi-fi','wireless','extension','signal','range'], internet:['internet','offline','connectivity','connection','browsing','slow','speed'], fibre:['fibre','fiber','cable','optical','pon','los'], installation:['install','installation','new connection','setup'], billing:['bill','billing','payment','invoice','mpesa','recharge'], outage:['outage','down','disconnected','interruption','no service'], password:['password','login','credentials','username'], tv:['tv','television','decoder','iptv'] };
+            let best = null, bestScore = 0;
+            Array.from(select.options).filter(option => option.value).forEach(option => {
+                const haystack = ((option.textContent || '') + ' ' + option.value).toLowerCase();
+                let score = tokens.reduce((total, word) => total + (haystack.includes(word) ? 3 : 0), 0);
+                Object.entries(aliases).forEach(([key, variants]) => {
+                    if (variants.some(term => issue.includes(term)) && (haystack.includes(key) || variants.some(term => haystack.includes(term)))) score += 5;
+                });
+                if (score > bestScore) { bestScore = score; best = option; }
+            });
+            if (best && bestScore > 0) { select.value = best.value; if (hint) hint.textContent = 'Suggested issue category: ' + best.textContent + '. You can select another category if needed.'; }
+            else if (hint) hint.textContent = 'No close category match found. Please select the most appropriate configured category.';
+        }
+        function populateTaskDropdowns() {
             const catSel = document.getElementById('tskCategory');
             if (catSel) {
                 catSel.innerHTML = '<option value="">— Select category —</option>' +
@@ -13611,15 +13633,34 @@ async function openTaskModal(taskId = null) {
 
             const ticketModeToggle = document.getElementById('tskIsCustomerTicket');
             const ticketFieldsBox = document.getElementById('tskCustomerTicketFields');
+            const issueCategoryLabel = document.getElementById('tskCategoryLabel');
+            const issueDescriptionInput = document.getElementById('tskCustomerComplaint');
+            const issueCategorySelect = document.getElementById('tskCategory');
+            const syncIssueCategoryMode = () => {
+                if (issueCategoryLabel) issueCategoryLabel.textContent = ticketModeToggle?.checked ? 'Issue Category' : 'Category';
+            };
+            if (issueDescriptionInput) issueDescriptionInput.oninput = suggestTicketIssueCategory;
+            if (issueCategorySelect) issueCategorySelect.onchange = () => {
+                if (ticketModeToggle?.checked) {
+                    issueCategorySelect.dataset.manualSelection = 'true';
+                    const hint = document.getElementById('tskIssueCategorySuggestion');
+                    if (hint) hint.textContent = 'Issue category selected manually: ' + (issueCategorySelect.selectedOptions[0]?.textContent || 'Not selected') + '.';
+                }
+            };
+            syncIssueCategoryMode();
             if (ticketModeToggle) {
                 ticketModeToggle.checked = false;
                 ticketModeToggle.onchange = () => {
                     if (ticketFieldsBox) ticketFieldsBox.style.display = 'block';
+                    syncIssueCategoryMode();
                     if (ticketModeToggle.checked) document.getElementById('tskCustomerName')?.focus();
                 };
             }
             if (ticketFieldsBox) ticketFieldsBox.style.display = 'block';
             ['tskCustomerName','tskCustomerPhone','tskCustomerAltPhone','tskCustomerEmail','tskCustomerPackage','tskCustomerAccount','tskCustomerLocation','tskCustomerComplaint'].forEach(id => { const node = document.getElementById(id); if (node) node.value = ''; });
+            if (issueCategorySelect) issueCategorySelect.dataset.manualSelection = 'false';
+            const issueHint = document.getElementById('tskIssueCategorySuggestion');
+            if (issueHint) issueHint.textContent = 'Issue category will be suggested from the reported issue. You can change it manually.';
             document.querySelectorAll('input[name="tskCustomerChannel"]').forEach(node => { node.checked = node.value === 'whatsapp'; });
             populateTaskDropdowns();
             const assigneeSearch = document.getElementById('tskAssigneeSearch');
