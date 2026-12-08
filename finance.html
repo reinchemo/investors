@@ -13773,7 +13773,7 @@ async function openTaskModal(taskId = null) {
         async function persistTaskDraft(showMessage=false){
             if(!supabaseClient)return;
             const payload=captureTaskDraft();
-            const hasContent=Object.entries(payload).some(([k,v])=>k==='attachments'?v.length>0:Array.isArray(v)?v.length>0:typeof v==='boolean'?v:String(v??'').trim()!=='');
+            const hasContent=TASK_DRAFT_FIELDS.some(id=>{const v=payload[id];if(typeof v==='boolean')return v;if(id==='tskPriority')return v&&v!=='normal';if(id==='tskStartDate')return !!v&&v!==todayISO();return String(v??'').trim()!=='';}) || payload.assigneeStaffIds.length>0 || payload.notificationChannels.length>0 || payload.customerNotificationChannels.length>0 || payload.attachments.length>0;
             if(!hasContent)return;
             const {data:{user}}=await supabaseClient.auth.getUser();if(!user)return;
             const title=String(payload.tskTitle||payload.tskCustomerName||'Untitled draft').trim().slice(0,200)||'Untitled draft';
@@ -15435,6 +15435,8 @@ async function queueNotification(eventType, channel, recipientContact, payload) 
             if (taskCancel) taskCancel.addEventListener('click', closeTaskModal);
             const taskSave = document.getElementById('taskSave');
             if (taskSave) taskSave.addEventListener('click', saveTask);
+            bindTaskDraftAutosave();
+            loadTaskDrafts();
             const taskModal = document.getElementById('taskModal');
             if (taskModal) taskModal.addEventListener('click', function(e) { if (e.target === this) closeTaskModal(); });
             const taskDetailClose = document.getElementById('taskDetailClose');
