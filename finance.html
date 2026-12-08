@@ -3327,11 +3327,21 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                             <option value="">Loading employees…</option>
                         </select>
                         <div id="deductionSalaryPreview" style="font-size:.72rem;color:#8fa9c4;margin-top:7px;">Select an employee to view their current basic salary.</div>
-                        <label style="display:block;font-size:.72rem;color:#9bb4ce;margin:10px 0 6px;">Paste M-PESA message</label>
-                        <textarea id="deductionMpesaMessage" rows="4" required placeholder="Paste the complete M-PESA confirmation message here…" style="width:100%;padding:11px;border-radius:9px;background:#101e31;color:#e8eef7;border:1px solid rgba(120,200,220,.22);resize:vertical;"></textarea>
-                        <button type="button" id="parseDeductionMpesaBtn" class="btn btn-ghost" style="width:100%;margin-top:8px;justify-content:center;"><i class="fas fa-wand-magic-sparkles"></i> Extract amount & transaction details</button>
-                        <div id="deductionMpesaPreview" style="display:none;margin-top:9px;padding:10px;border:1px solid rgba(95,199,188,.25);border-radius:9px;background:rgba(95,199,188,.07);font-size:.72rem;color:#c8d9e9;"></div>
-                        <input id="deductionAmount" type="hidden" required><input id="deductionMpesaReference" type="hidden">
+                        <label style="display:block;font-size:.72rem;color:#9bb4ce;margin:10px 0 6px;">Entry method</label>
+                        <select id="deductionEntryMethod" style="width:100%;padding:11px;border-radius:9px;background:#101e31;color:#e8eef7;border:1px solid rgba(120,200,220,.22);">
+                            <option value="manual">Manual amount (no M-PESA required)</option>
+                            <option value="mpesa">M-PESA confirmation</option>
+                        </select>
+                        <label style="display:block;font-size:.72rem;color:#9bb4ce;margin:10px 0 6px;">Deduction amount (KSh)</label>
+                        <input id="deductionAmount" type="number" min="0.01" max="100000000" step="0.01" required inputmode="decimal" placeholder="Enter deduction amount" style="width:100%;padding:11px;border-radius:9px;background:#101e31;color:#e8eef7;border:1px solid rgba(120,200,220,.22);">
+                        <div id="deductionMpesaFields" style="display:none;margin-top:10px;padding:12px;border:1px solid rgba(120,200,220,.16);border-radius:10px;background:rgba(255,255,255,.02);">
+                            <label style="display:block;font-size:.72rem;color:#9bb4ce;margin:0 0 6px;">Paste M-PESA message</label>
+                            <textarea id="deductionMpesaMessage" rows="4" placeholder="Paste the complete M-PESA confirmation message here…" style="width:100%;padding:11px;border-radius:9px;background:#101e31;color:#e8eef7;border:1px solid rgba(120,200,220,.22);resize:vertical;"></textarea>
+                            <button type="button" id="parseDeductionMpesaBtn" class="btn btn-ghost" style="width:100%;margin-top:8px;justify-content:center;"><i class="fas fa-wand-magic-sparkles"></i> Extract amount & transaction details</button>
+                            <div id="deductionMpesaPreview" style="display:none;margin-top:9px;padding:10px;border:1px solid rgba(95,199,188,.25);border-radius:9px;background:rgba(95,199,188,.07);font-size:.72rem;color:#c8d9e9;"></div>
+                            <input id="deductionMpesaReference" type="hidden">
+                            <p style="font-size:.65rem;color:#829bb5;margin-top:8px;">M-PESA mode requires a valid confirmation, unique transaction code and matching amount. Manual mode does not require these fields.</p>
+                        </div>
                         <label style="display:block;font-size:.72rem;color:#9bb4ce;margin:12px 0 6px;">Reason</label>
                         <textarea id="deductionReason" rows="3" maxlength="500" required placeholder="Explain why this deduction is being recorded…" style="width:100%;padding:11px;border-radius:9px;background:#101e31;color:#e8eef7;border:1px solid rgba(120,200,220,.22);resize:vertical;"></textarea>
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
