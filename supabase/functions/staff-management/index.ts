@@ -76,11 +76,55 @@ Deno.serve(async (req: Request) => {
     if (action === "list_salary_deductions") {
       const { data, error } = await admin
         .from("staff_salary_deductions")
-        .select("id,staff_id,amount,reason,deduction_type,effective_period,status,created_at,created_by,applied_at,applied_payroll_item_id")
+        .select("id,staff_id,amount,amount_basis,is_admin_configured,ends_period,reason,deduction_type,effective_period,status,created_at,created_by,applied_at,applied_payroll_item_id")
         .order("created_at", { ascending: false })
         .limit(500);
       if (error) throw error;
       return reply({ success: true, deductions: data || [] });
+    }
+
+    if (action === "save_salary_deduction_rule") {
+      const id = body.id == null || body.id === "" ? null : Number(body.id);
+      const staffId = Number(body.staff_id);
+      const amount = Number(body.amount);
+      const amountBasis = String(body.amount_basis || "fixed");
+      const deductionType = String(body.deduction_type || "one_time");
+      const effectivePeriod = String(body.effective_period || "");
+      const endsPeriod = String(body.ends_period || "") || null;
+      const reason = String(body.reason || "").trim();
+      if (!Number.isSafeInteger(staffId) || staffId <= 0) return reply({ error: "Select a valid employee." }, 400);
+      if (!Number.isFinite(amount) || amount <= 0 || amount > (amountBasis === "percentage" ? 100 : 100000000)) return reply({ error: amountBasis === "percentage" ? "Percentage must be greater than 0 and no more than 100." : "Enter a valid fixed amount." }, 400);
+      if (!["fixed", "percentage"].includes(amountBasis)) return reply({ error: "Choose fixed amount or percentage." }, 400);
+      if (!["one_time", "recurring"].includes(deductionType)) return reply({ error: "Choose one-time or recurring." }, 400);
+      if (!/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(effectivePeriod)) return reply({ error: "Choose a valid effective month." }, 400);
+      if (endsPeriod && (!/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(endsPeriod) || endsPeriod < effectivePeriod)) return reply({ error: "The end month must be the same as or later than the effective month." }, 400);
+      if (deductionType === "one_time" && endsPeriod) return reply({ error: "One-time deductions do not need an end month." }, 400);
+      if (reason.length < 3 || reason.length > 500) return reply({ error: "Enter a reason between 3 and 500 characters." }, 400);
+      const { data: employee, error: employeeError } = await admin.from("staff")
+        .select("id,status").eq("id", staffId).is("deleted_at", null).maybeSingle();
+      if (employeeError) throw employeeError;
+      if (!employee || employee.status !== "active") return reply({ error: "Only active employees can have a new deduction rule." }, 404);
+      const values = { staff_id: staffId, amount, amount_basis: amountBasis, is_admin_configured: true,
+        ends_period: endsPeriod, reason, deduction_type: deductionType, effective_period: effectivePeriod };
+      if (id !== null) {
+        if (!Number.isSafeInteger(id) || id <= 0) return reply({ error: "Invalid deduction record." }, 400);
+        const { data: existing, error: existingError } = await admin.from("staff_salary_deductions")
+          .select("id,status,applied_at,applied_payroll_item_id,is_admin_configured").eq("id", id).maybeSingle();
+        if (existingError) throw existingError;
+        if (!existing || !existing.is_admin_configured) return reply({ error: "This record is not an editable admin deduction rule." }, 404);
+        if (existing.status !== "approved" || existing.applied_at || existing.applied_payroll_item_id) return reply({ error: "Processed or cancelled deductions cannot be edited. Create a new rule for future payroll instead." }, 409);
+        const { data, error } = await admin.from("staff_salary_deductions").update(values)
+          .eq("id", id).eq("status", "approved").is("applied_at", null).is("applied_payroll_item_id", null)
+          .select("id,staff_id,amount,amount_basis,is_admin_configured,ends_period,reason,deduction_type,effective_period,status").maybeSingle();
+        if (error) throw error;
+        if (!data) return reply({ error: "The deduction changed or was processed. Refresh and try again." }, 409);
+        return reply({ success: true, deduction: data, message: "Deduction rule updated. Basic salary and processed payroll were not changed." });
+      }
+      const { data, error } = await admin.from("staff_salary_deductions").insert({
+        ...values, status: "approved", created_by: callerId, mpesa_reference: null, finance_transaction_id: null
+      }).select("id,staff_id,amount,amount_basis,is_admin_configured,ends_period,reason,deduction_type,effective_period,status,created_at").single();
+      if (error) throw error;
+      return reply({ success: true, deduction: data, message: "Deduction rule saved for future payroll. Basic salary and Finance ledger were not changed." });
     }
 
     if (action === "create_salary_deduction") {
