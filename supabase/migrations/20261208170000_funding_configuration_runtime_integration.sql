@@ -31,7 +31,9 @@ DECLARE
   v_net numeric := 0;
   v_items jsonb := COALESCE(v_terms->'other_deductions', v_config->'taxes'->'other_charges', p_legacy_deductions, '[]'::jsonb);
   v_item jsonb;
-  v_rounding text := COALESCE(v_config->'earnings_display'->>'rounding', 'nearest_cent');
+  v_rounding text := CASE WHEN COALESCE(p_terms, '{}'::jsonb) ? 'accrual_days'
+    THEN COALESCE(v_config->'earnings_display'->>'rounding', 'nearest_shilling')
+    ELSE 'nearest_cent' END;
 BEGIN
   IF COALESCE(p_principal,0) < 0 OR v_rate < 0 OR v_days < 0 THEN
     RAISE EXCEPTION 'Funding calculation inputs cannot be negative';
