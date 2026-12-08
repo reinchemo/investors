@@ -639,7 +639,7 @@
             const todayRow = attendanceRows.find(function(x) {
                 return x.date === today;
             });
-            const yesterday = new Date(Date.parse(today + "T00:00:00+03:00") - 86400000)
+            const yesterday = new Date(Date.parse(today + "T00:00:00Z") - 86400000)
                 .toISOString().slice(0, 10);
             // Keep an overnight shift visible after midnight. The backend permits
             // check-out of a shift started yesterday, but the old UI only looked
