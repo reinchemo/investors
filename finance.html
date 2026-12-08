@@ -15991,6 +15991,7 @@ async function submitSalaryDeduction(event) {
     event.preventDefault();
     const employee = selectedDeductionStaff();
     const amount = Number(document.getElementById('deductionAmount').value);
+    const entryMethod = document.getElementById('deductionEntryMethod').value;
     const mpesaMessage = document.getElementById('deductionMpesaMessage').value.trim();
     const mpesaReference = document.getElementById('deductionMpesaReference').value.trim();
     const reason = document.getElementById('deductionReason').value.trim();
@@ -15999,15 +16000,17 @@ async function submitSalaryDeduction(event) {
     const button = document.getElementById('saveSalaryDeductionBtn');
     const message = document.getElementById('salaryDeductionsMessage');
     if (!employee) return showToast('Select an employee first.', 'error');
-    if (!mpesaMessage || !mpesaReference || !Number.isFinite(amount) || amount <= 0) return showToast('Paste a valid M-PESA confirmation and extract its details first.', 'error');
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 100000000) return showToast('Enter a valid deduction amount greater than zero.', 'error');
+    if (entryMethod === 'mpesa' && (!mpesaMessage || !/^[A-Z0-9]{8,12}$/i.test(mpesaReference))) return showToast('Extract a valid M-PESA confirmation before recording.', 'error');
+    if (entryMethod === 'manual' && (mpesaMessage || mpesaReference)) return showToast('Clear M-PESA fields or switch to M-PESA entry.', 'error');
     if (reason.length < 3 || reason.length > 500) return showToast('Enter a clear reason for the deduction.', 'error');
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(effectivePeriod)) return showToast('Choose the effective payroll month.', 'error');
-    if (!confirm('Record ' + deductionMoney(amount) + ' for ' + employee.fullName + '? Their basic salary will remain ' + deductionMoney(employee.salary) + '.')) return;
+    if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(effectivePeriod)) return showToast('Choose the effective payroll month.', 'error');
+    if (!confirm('Record ' + deductionMoney(amount) + ' for ' + employee.fullName + ' using ' + (entryMethod === 'mpesa' ? 'M-PESA confirmation' : 'manual entry') + '? Their basic salary will remain ' + deductionMoney(employee.salary) + '.')) return;
     button.disabled = true;
     button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving…';
     try {
         const { data, error } = await supabaseClient.functions.invoke('staff-management', {
-            body: { action: 'create_salary_deduction', staff_id: employee.id, amount, reason, deduction_type: deductionType, effective_period: effectivePeriod, mpesa_message: mpesaMessage, mpesa_reference: mpesaReference }
+            body: { action: 'create_salary_deduction', staff_id: employee.id, amount, reason, deduction_type: deductionType, effective_period: effectivePeriod, entry_method: entryMethod, mpesa_message: entryMethod === 'mpesa' ? mpesaMessage : '', mpesa_reference: entryMethod === 'mpesa' ? mpesaReference : '' }
         });
         if (error || data?.error || !data?.success) throw new Error(data?.error || error?.message || 'Unable to record deduction.');
         await loadSalaryDeductions();
@@ -16045,6 +16048,15 @@ async function submitSalaryDeduction(event) {
     if (!form) return;
     const now = new Date();
     document.getElementById('deductionPeriod').value = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+    document.getElementById('deductionEntryMethod').addEventListener('change', () => {
+        const isMpesa = document.getElementById('deductionEntryMethod').value === 'mpesa';
+        document.getElementById('deductionMpesaFields').style.display = isMpesa ? 'block' : 'none';
+        if (!isMpesa) {
+            document.getElementById('deductionMpesaMessage').value = '';
+            document.getElementById('deductionMpesaReference').value = '';
+            document.getElementById('deductionMpesaPreview').style.display = 'none';
+        } else if (document.getElementById('deductionMpesaMessage').value.trim()) parseSalaryDeductionMpesa();
+    });
     document.getElementById('deductionStaffId').addEventListener('change', updateDeductionPreview);
     document.getElementById('deductionAmount').addEventListener('input', updateDeductionPreview);
     document.getElementById('parseDeductionMpesaBtn').addEventListener('click', parseSalaryDeductionMpesa);
