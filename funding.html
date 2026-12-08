@@ -429,7 +429,7 @@ function applyFundingDefaultsToOpportunity(c){
  const method=i.calculation_method==="annualised_simple"?"annualised_simple":"fixed_total_period";
  const rawRate=Number(i.rate||0),rate=method==="annualised_simple"?(i.rate_period==="entire_period"?rawRate:rawRate*365.25/periodDays):(i.rate_period==="entire_period"?rawRate:rawRate*days/periodDays);
  const set=(name,value)=>{const el=form.elements.namedItem(name);if(el&&value!==undefined&&value!==null&&value!=="")el.value=String(value);};
- set("currency_code",f.currency||"KES");set("target_amount",Number(f.target_amount)>0?f.target_amount:"");set("minimum_commitment",f.minimum_contribution??1);set("maximum_commitment",f.maximum_contribution);set("term_days",days);set("return_type",method);set("proposed_return_rate",rate);set("day_count_basis",m.day_count_method||"actual_365");set("tax_rate",t.withholding_tax_rate??t.tax_rate??0);set("opens_on",d.start_date);set("closes_on",d.closing_date);
+ set("currency_code",f.currency||"KES");set("target_amount",Number(f.target_amount)>0?f.target_amount:"");set("minimum_commitment",f.minimum_contribution??1);set("maximum_commitment",f.maximum_contribution);set("term_days",days);set("return_type",method);set("proposed_return_rate",rate);set("day_count_basis",m.day_count_method||"actual_365");set("tax_rate",t.tax_rate??0);set("opens_on",d.start_date);set("closes_on",d.closing_date);
  const eligibility=form.elements.namedItem("eligibility");if(eligibility)eligibility.value=JSON.stringify(terms.eligibility||{},null,2);
  const deductions=form.elements.namedItem("other_deductions");if(deductions)deductions.value=JSON.stringify(t.other_charges||[],null,2);
 }
