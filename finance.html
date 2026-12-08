@@ -14726,7 +14726,18 @@ async function openTaskModal(taskId = null) {
             const session = sessionResult.data && sessionResult.data.session;
             if (sessionResult.error || !session) throw new Error("Your session has expired. Sign in again.");
             const result = await supabaseClient.functions.invoke("personal-portal-attendance", { body: Object.assign({ action }, payload) });
-            if (result.error) throw new Error((result.data && result.data.error) || result.error.message || "Attendance request failed.");
+            if (result.error) {
+                let message = result.data && result.data.error;
+                // Supabase invoke leaves data null for non-2xx responses. Extract
+                // the Edge Function JSON body instead of showing only its generic error.
+                if (!message && result.error.context && typeof result.error.context.clone === "function") {
+                    try {
+                        const serverBody = await result.error.context.clone().json();
+                        message = serverBody && (serverBody.error || serverBody.message);
+                    } catch (_) { /* keep the SDK fallback */ }
+                }
+                throw new Error(message || result.error.message || "Attendance request failed.");
+            }
             if (result.data && result.data.error) throw new Error(result.data.error);
             return result.data || {};
         }
