@@ -824,7 +824,7 @@ Deno.serve(async (req) => {
       let receipts:any[] = [];
       let settlements:any[] = [];
       if (funder) {
-        const commitResult = await admin.from("funding_commitments").select("id,opportunity_id,principal_amount,currency_code,agreed_return_rate,term_days,maturity_date,status,agreement_reference,signed_at,terms_locked_at,terms_snapshot,return_type,day_count_basis,tax_rate_snapshot,created_at,accepted_at,agreement_document_path")
+        const commitResult = await admin.from("funding_commitments").select("id,opportunity_id,principal_amount,currency_code,agreed_return_rate,term_days,maturity_date,status,agreement_reference,signed_at,terms_locked_at,terms_snapshot,return_type,day_count_basis,tax_rate_snapshot,deductions_snapshot,created_at,accepted_at,agreement_document_path")
           .eq("funder_id",funder.id).order("created_at",{ascending:false}).limit(500);
         if (commitResult.error) return jsonResponse({ error: "Unable to load your funding commitments." }, 500);
         commitments = commitResult.data || [];
@@ -838,7 +838,7 @@ Deno.serve(async (req) => {
           receipts = receiptResult.data || []; settlements = settlementResult.data || [];
         }
       }
-      const returnCalculations=await Promise.all(commitments.map((c:any)=>admin.rpc("funding_calculate_return",{p_principal:Number(c.principal_amount||0),p_terms:c.terms_snapshot||{},p_legacy_rate:Number(c.agreed_return_rate||0),p_legacy_days:Number(c.term_days||0),p_legacy_return_type:String(c.return_type||"fixed_total_period"),p_legacy_basis:String(c.day_count_basis||"actual_365"),p_legacy_tax:Number(c.tax_rate_snapshot||0),p_legacy_deductions:c.terms_snapshot?.other_deductions||[]})));
+      const returnCalculations=await Promise.all(commitments.map((c:any)=>admin.rpc("funding_calculate_return",{p_principal:Number(c.principal_amount||0),p_terms:c.terms_snapshot||{},p_legacy_rate:Number(c.agreed_return_rate||0),p_legacy_days:Number(c.term_days||0),p_legacy_return_type:String(c.return_type||"fixed_total_period"),p_legacy_basis:String(c.day_count_basis||"actual_365"),p_legacy_tax:Number(c.tax_rate_snapshot||0),p_legacy_deductions:c.terms_snapshot?.other_deductions||c.deductions_snapshot||[]})));
       if(returnCalculations.some((x:any)=>x.error))return jsonResponse({error:"Unable to calculate your funding earnings."},500);
       const countAccrualDays=(start:string,end:string,rules:any)=>{
         if(!start||!end||end<start)return 0;
