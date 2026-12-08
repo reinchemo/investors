@@ -13741,6 +13741,67 @@ async function openTaskModal(taskId = null) {
             editingTaskId = null;
         }
 
+        // Private task drafts: autosaved to Supabase and never submitted as active tasks.
+        let activeTaskDraftId = null, taskDraftTimer = null, taskDraftAttachments = [], taskDraftCache = [];
+        const TASK_DRAFT_FIELDS = ['tskIsCustomerTicket','tskCustomerName','tskCustomerPhone','tskCustomerAltPhone','tskCustomerEmail','tskCustomerPackage','tskCustomerAccount','tskCustomerLocation','tskCustomerComplaint','tskTitle','tskDescription','tskCategory','tskPriority','tskReviewer','tskLocation','tskStartDate','tskDeadline','tskInstructions','tskExpectedResult','tskNotes'];
+        function captureTaskDraft() {
+            const payload = {};
+            TASK_DRAFT_FIELDS.forEach(id => { const el=document.getElementById(id); if(el) payload[id]=el.type==='checkbox'?el.checked:el.value; });
+            payload.assigneeStaffIds=getSelectedTaskAssigneeIds();
+            payload.notificationChannels=getTaskNotificationChannels();
+            payload.customerNotificationChannels=Array.from(document.querySelectorAll('input[name="tskCustomerChannel"]:checked')).map(x=>x.value);
+            payload.attachments=taskDraftAttachments;
+            return payload;
+        }
+        function applyTaskDraft(payload) {
+            TASK_DRAFT_FIELDS.forEach(id=>{const el=document.getElementById(id);if(el&&payload[id]!==undefined){if(el.type==='checkbox')el.checked=!!payload[id];else el.value=payload[id]??'';}});
+            setTaskAssigneeSelection(payload.assigneeStaffIds||[]);
+            setTaskNotificationChannels(payload.notificationChannels||[]);
+            document.querySelectorAll('input[name="tskCustomerChannel"]').forEach(el=>el.checked=(payload.customerNotificationChannels||[]).includes(el.value));
+            taskDraftAttachments=Array.isArray(payload.attachments)?payload.attachments:[];renderTaskDraftAttachments();
+        }
+        function renderTaskDraftAttachments() {
+            const el=document.getElementById('tskDraftAttachmentList');if(!el)return;
+            el.innerHTML=taskDraftAttachments.map((f,i)=>'<div style="display:flex;justify-content:space-between;padding:4px 0;color:#c7d5e6;font-size:.78rem;"><span>'+escapeHTML(f.name)+' ('+Math.ceil((f.size||0)/1024)+' KB)</span><button type="button" onclick="removeTaskDraftAttachment('+i+')">Remove</button></div>').join('');
+        }
+        function removeTaskDraftAttachment(i){taskDraftAttachments.splice(i,1);renderTaskDraftAttachments();scheduleTaskDraftSave();}
+        async function loadTaskDrafts(){
+            const {data,error}=await supabaseClient.from('task_drafts').select('id,title,payload,updated_at').order('updated_at',{ascending:false}).limit(100);
+            if(error){console.error('Draft load failed',error);return [];}taskDraftCache=data||[];updateTaskDraftCount();return taskDraftCache;
+        }
+        function updateTaskDraftCount(){const b=document.getElementById('taskDraftsButton');if(b)b.innerHTML='<i class="fas fa-folder-open"></i> Drafts ('+taskDraftCache.length+')';}
+        async function persistTaskDraft(showMessage=false){
+            if(!supabaseClient)return;
+            const payload=captureTaskDraft();
+            const hasContent=Object.entries(payload).some(([k,v])=>k==='attachments'?v.length>0:Array.isArray(v)?v.length>0:typeof v==='boolean'?v:String(v??'').trim()!=='');
+            if(!hasContent)return;
+            const {data:{user}}=await supabaseClient.auth.getUser();if(!user)return;
+            const title=String(payload.tskTitle||payload.tskCustomerName||'Untitled draft').trim().slice(0,200)||'Untitled draft';
+            const row={user_id:user.id,title,payload,updated_at:new Date().toISOString()};
+            const result=activeTaskDraftId
+                ? await supabaseClient.from('task_drafts').update(row).eq('id',activeTaskDraftId).select('id').single()
+                : await supabaseClient.from('task_drafts').insert(row).select('id').single();
+            if(result.error){console.error('Draft save failed',result.error);const e=document.getElementById('taskError');if(e){e.textContent='Draft save failed: '+result.error.message;e.style.display='block';}return;}
+            activeTaskDraftId=result.data.id;await loadTaskDrafts();
+            const s=document.getElementById('taskDraftSaveStatus');if(s)s.textContent='Draft saved automatically';
+            if(showMessage)showToast('Draft saved. No task or notification was created.','success');
+        }
+        function scheduleTaskDraftSave(){clearTimeout(taskDraftTimer);const s=document.getElementById('taskDraftSaveStatus');if(s)s.textContent='Saving draft…';taskDraftTimer=setTimeout(()=>persistTaskDraft(false),700);}
+        async function openTaskDrafts(){
+            await loadTaskDrafts();const m=document.getElementById('taskDraftsModal'),list=document.getElementById('taskDraftsList');if(!m||!list)return;
+            list.innerHTML=taskDraftCache.length?taskDraftCache.map(d=>'<div style="display:flex;justify-content:space-between;gap:10px;padding:12px;border:1px solid rgba(120,200,220,.18);border-radius:10px;margin:8px 0;"><div><strong>'+escapeHTML(d.title)+'</strong><div style="color:#91a3bd;font-size:.75rem;">'+escapeHTML(formatTimestamp(d.updated_at))+'</div></div><div><button class="save" type="button" onclick="resumeTaskDraft(\''+d.id+'\')">Resume</button> <button class="cancel" type="button" onclick="deleteTaskDraft(\''+d.id+'\')">Delete</button></div></div>').join(''):'<p>No saved drafts yet.</p>';
+            m.classList.add('show');
+        }
+        async function resumeTaskDraft(id){const d=taskDraftCache.find(x=>x.id===id);if(!d)return;document.getElementById('taskDraftsModal').classList.remove('show');await openTaskModal();activeTaskDraftId=id;applyTaskDraft(d.payload||{});document.getElementById('taskModalTitle').innerHTML='<i class="fas fa-edit"></i> Resume Draft';document.getElementById('taskSave').textContent='Submit Task';}
+        async function deleteTaskDraft(id){if(!confirm('Delete this saved draft?'))return;const {error}=await supabaseClient.from('task_drafts').delete().eq('id',id);if(error){showToast('Draft delete failed: '+error.message,'error');return;}if(activeTaskDraftId===id)activeTaskDraftId=null;await openTaskDrafts();showToast('Draft deleted.','success');}
+        function bindTaskDraftAutosave(){
+            const modal=document.getElementById('taskModal');if(!modal||modal.dataset.draftBound)return;modal.dataset.draftBound='true';
+            modal.addEventListener('input',e=>{if(e.target.closest('#taskModal'))scheduleTaskDraftSave();});
+            modal.addEventListener('change',e=>{if(e.target.closest('#taskModal'))scheduleTaskDraftSave();});
+            const input=document.getElementById('tskDraftAttachments');
+            if(input)input.addEventListener('change',async()=>{for(const file of Array.from(input.files||[])){if(file.size>2*1024*1024){showToast(file.name+' exceeds 2 MB.','error');continue;}if(taskDraftAttachments.reduce((n,x)=>n+(x.size||0),0)+file.size>6*1024*1024){showToast('Draft attachments limited to 6 MB total.','error');break;}const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});taskDraftAttachments.push({name:file.name,type:file.type,size:file.size,data});}input.value='';renderTaskDraftAttachments();scheduleTaskDraftSave();});
+        }
+
         async function invokeTaskWorkflowWithSessionRetry(body) {
             let sessionResult = await supabaseClient.auth.getSession();
             let session = sessionResult?.data?.session || null;
