@@ -3279,7 +3279,48 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                     <span id="deductionAdminStatus" class="status-pill active">Admin controls</span>
                 </div>
                 <div style="display:grid;grid-template-columns:minmax(260px,.95fr) minmax(320px,1.4fr);gap:18px;align-items:start;">
-                    <form id="salaryDeductionForm" style="padding:16px;border:1px solid rgba(120,200,220,.16);border-radius:13px;background:rgba(255,255,255,.025);">
+                    <div class="deduction-rule-card" style="margin:0 0 18px;padding:16px;border:1px solid rgba(95,199,188,.25);border-radius:13px;background:rgba(95,199,188,.045);">
+  <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+    <div><h3 style="font:700 .9rem 'Space Grotesk',sans-serif;color:#dce8f5;">Deduction rate controls</h3><p style="font-size:.68rem;color:#8fa9c4;margin-top:4px;">Configure fixed amounts or a percentage of basic pay. Changes apply only to future payroll drafts.</p></div>
+    <span id="deductionRuleMode" class="status-pill pending">New rule</span>
+  </div>
+  <form id="salaryDeductionRuleForm" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">
+    <input id="deductionRuleId" type="hidden">
+    <div style="grid-column:1/-1"><label class="deduction-field-label">Employee</label><select id="deductionRuleStaffId" required class="deduction-field"><option value="">Loading employees…</option></select></div>
+    <div style="grid-column:1/-1"><label class="deduction-field-label">Reason / description</label><input id="deductionRuleReason" class="deduction-field" maxlength="500" minlength="3" required placeholder="e.g. Staff loan repayment"></div>
+    <div><label class="deduction-field-label">Rate basis</label><select id="deductionRuleBasis" class="deduction-field"><option value="fixed">Fixed amount (KSh)</option><option value="percentage">Percentage of basic pay (%)</option></select></div>
+    <div><label class="deduction-field-label">Rate / amount</label><input id="deductionRuleAmount" class="deduction-field" type="number" min=".01" step=".01" required placeholder="e.g. 1500 or 5"></div>
+    <div><label class="deduction-field-label">Frequency</label><select id="deductionRuleType" class="deduction-field"><option value="one_time">One-time</option><option value="recurring">Recurring monthly</option></select></div>
+    <div><label class="deduction-field-label">Effective month</label><input id="deductionRulePeriod" class="deduction-field" type="month" required></div>
+    <div id="deductionRuleEndWrap" style="display:none;grid-column:1/-1"><label class="deduction-field-label">Last month (optional)</label><input id="deductionRuleEnd" class="deduction-field" type="month"><small style="color:#8fa9c4">Leave blank for an ongoing monthly deduction.</small></div>
+    <div style="grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;">
+      <button id="saveDeductionRuleBtn" type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Save deduction rule</button>
+      <button id="cancelDeductionRuleEditBtn" type="button" class="btn btn-ghost" style="display:none;">Cancel edit</button>
+    </div>
+    <p style="grid-column:1/-1;font-size:.65rem;line-height:1.5;color:#829bb5;">Basic salary is never changed. Percentage rules calculate against the employee’s basic pay for the selected payroll month. Processed and cancelled deductions cannot be edited.</p>
+  </form>
+</div>
+<style>
+.deduction-field-label{display:block;font-size:.68rem;color:#9bb4ce;margin:0 0 5px}
+.deduction-field{width:100%;min-width:0;padding:10px;border-radius:9px;background:#101e31;color:#e8eef7;border:1px solid rgba(120,200,220,.22);font:inherit;font-size:.78rem}
+#salaryDeductionsPanel .table-wrap{min-width:0}
+@media(max-width:760px){
+ #salaryDeductionsPanel{padding:12px!important}
+ #salaryDeductionsPanel>div[style*="grid-template-columns"]{grid-template-columns:minmax(0,1fr)!important}
+ #salaryDeductionRuleForm{grid-template-columns:minmax(0,1fr)!important}
+ #salaryDeductionRuleForm>div{grid-column:1/-1!important}
+ #salaryDeductionsPanel .table-wrap{max-height:none!important;overflow-x:auto!important;overflow-y:visible!important;-webkit-overflow-scrolling:touch}
+ #salaryDeductionsPanel table{min-width:720px}
+}
+@media(max-width:760px){
+ html,body{height:auto!important;min-height:100%!important;overflow-y:auto!important}
+ body.starlink-shell{display:block!important;overflow-y:auto!important}
+ .starlink-shell-main{min-height:100dvh!important;height:auto!important;overflow:visible!important}
+ .starlink-module-frame{height:auto!important;min-height:calc(100dvh - 100px)!important;overflow:visible!important}
+ .dashboard{height:auto!important;max-height:none!important;overflow:visible!important}
+}
+</style>
+<form id="salaryDeductionForm" style="padding:16px;border:1px solid rgba(120,200,220,.16);border-radius:13px;background:rgba(255,255,255,.025);">
                         <h3 style="font:700 .9rem 'Space Grotesk',sans-serif;margin-bottom:13px;color:#dce8f5;">Record a deduction</h3>
                         <label style="display:block;font-size:.72rem;color:#9bb4ce;margin:10px 0 6px;">Employee</label>
                         <select id="deductionStaffId" required style="width:100%;padding:11px;border-radius:9px;background:#101e31;color:#e8eef7;border:1px solid rgba(120,200,220,.22);">
@@ -3308,8 +3349,8 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                         </div>
                         <div class="table-wrap" style="max-height:430px;overflow:auto;">
                             <table class="data-table" style="min-width:650px;">
-                                <thead><tr><th>Employee</th><th>Reason</th><th>Amount</th><th>Type</th><th>Period</th><th>Status</th></tr></thead>
-                                <tbody id="salaryDeductionsBody"><tr><td colspan="6" class="empty-row">Loading deductions…</td></tr></tbody>
+                                <thead><tr><th>Employee</th><th>Reason</th><th>Rate</th><th>Basis</th><th>Frequency</th><th>Effective</th><th>Status</th><th>Controls</th></tr></thead>
+                                <tbody id="salaryDeductionsBody"><tr><td colspan="8" class="empty-row">Loading deductions…</td></tr></tbody>
                             </table>
                         </div>
                         <div id="salaryDeductionsMessage" style="font-size:.72rem;color:#8fa9c4;margin-top:9px;" role="status"></div>
@@ -15792,19 +15833,22 @@ function renderSalaryDeductions() {
     const body = document.getElementById('salaryDeductionsBody');
     if (!body) return;
     if (!salaryDeductionRows.length) {
-        body.innerHTML = '<tr><td colspan="6"><div class="empty-row">No salary deductions recorded yet. Use the form to test with one employee.</div></td></tr>';
+        body.innerHTML = '<tr><td colspan="8"><div class="empty-row">No salary deductions recorded yet.</div></td></tr>';
         return;
     }
     body.innerHTML = salaryDeductionRows.map(row => {
         const employee = staff.find(person => Number(person.id) === Number(row.staff_id));
         const employeeName = employee ? employee.fullName : ('Employee #' + row.staff_id);
         const employeeNo = employee?.employeeNumber || '';
+        const rate = row.amount_basis === 'percentage' ? Number(row.amount).toLocaleString('en-KE') + '%' : deductionMoney(row.amount);
+        const editable = row.is_admin_configured && row.status === 'approved' && !row.applied_at && !row.applied_payroll_item_id;
+        const controls = editable ? '<button type="button" class="btn btn-ghost" data-edit-deduction="' + Number(row.id) + '" style="font-size:.68rem;min-height:32px;padding:5px 9px;"><i class="fas fa-pen"></i> Edit</button>' : '<span style="font-size:.65rem;color:#829bb5;">' + (row.applied_at || row.applied_payroll_item_id ? 'Processed · locked' : 'History only') + '</span>';
         return '<tr><td><strong>' + escapeHTML(employeeName) + '</strong><div style="font-size:.65rem;color:#829bb5;">' + escapeHTML(employeeNo) + '</div></td>' +
             '<td style="max-width:180px;white-space:normal;">' + escapeHTML(row.reason || '') + '</td>' +
-            '<td style="text-align:right;white-space:nowrap;">' + deductionMoney(row.amount) + '</td>' +
+            '<td style="white-space:nowrap;">' + escapeHTML(rate) + '</td><td>' + escapeHTML(row.amount_basis === 'percentage' ? 'Percentage' : 'Fixed') + '</td>' +
             '<td>' + escapeHTML(String(row.deduction_type || 'one_time').replace('_', ' ')) + '</td>' +
-            '<td>' + escapeHTML(row.effective_period || '—') + '</td>' +
-            '<td><span class="status-pill ' + (row.status === 'applied' ? 'active' : row.status === 'cancelled' ? 'inactive' : 'pending') + '">' + escapeHTML(row.status || 'approved') + '</span></td></tr>';
+            '<td>' + escapeHTML(row.effective_period || '—') + (row.ends_period ? ' – ' + escapeHTML(row.ends_period) : '') + '</td>' +
+            '<td><span class="status-pill ' + (row.status === 'applied' ? 'active' : row.status === 'cancelled' ? 'inactive' : 'pending') + '">' + escapeHTML(row.status || 'approved') + '</span></td><td>' + controls + '</td></tr>';
     }).join('');
 }
 async function loadSalaryDeductions() {
@@ -15825,7 +15869,7 @@ async function loadSalaryDeductions() {
     }
     panel.style.display = '';
     const body = document.getElementById('salaryDeductionsBody');
-    if (body) body.innerHTML = '<tr><td colspan="6" class="empty-row">Loading deductions…</td></tr>';
+    if (body) body.innerHTML = '<tr><td colspan="8" class="empty-row">Loading deductions…</td></tr>';
     try {
         const { data, error } = await supabaseClient.functions.invoke('staff-management', { body: { action: 'list_salary_deductions' } });
         if (error || data?.error) throw new Error(data?.error || error?.message || 'Unable to load deductions.');
@@ -15835,7 +15879,7 @@ async function loadSalaryDeductions() {
         const message = document.getElementById('salaryDeductionsMessage');
         if (message) message.textContent = salaryDeductionRows.length + ' deduction record(s) loaded.';
     } catch (error) {
-        if (body) body.innerHTML = '<tr><td colspan="6" class="empty-row">Could not load deductions: ' + escapeHTML(error.message) + '</td></tr>';
+        if (body) body.innerHTML = '<tr><td colspan="8" class="empty-row">Could not load deductions: ' + escapeHTML(error.message) + '</td></tr>';
         const message = document.getElementById('salaryDeductionsMessage');
         if (message) message.textContent = 'Check that the salary-deduction migration and staff-management function have been deployed.';
     }
