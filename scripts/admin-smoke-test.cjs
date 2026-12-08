@@ -45,7 +45,7 @@ const { pathToFileURL } = require('url');
         if (route.request().url().includes('cdn.jsdelivr.net/npm/@supabase/supabase-js')) return route.abort();
         return route.continue();
       });
-      await page.goto(pathToFileURL(path.resolve('admin.html')).href, { waitUntil: 'load' });
+      await page.goto(pathToFileURL(path.resolve('admin.html')).href, { waitUntil: 'domcontentloaded', timeout: 15000 });
       await page.waitForTimeout(800);
       await page.waitForFunction(() => document.getElementById('statCurrent')?.textContent === 'test-admin');
       await page.getByRole('button', { name: /Add New Administrator/i }).click();
