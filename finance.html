@@ -15870,7 +15870,7 @@ function renderSalaryDeductions() {
         const editable = row.is_admin_configured && row.status === 'approved' && !row.applied_at && !row.applied_payroll_item_id;
         const controls = editable ? '<button type="button" class="btn btn-ghost" data-edit-deduction="' + Number(row.id) + '" style="font-size:.68rem;min-height:32px;padding:5px 9px;"><i class="fas fa-pen"></i> Edit</button>' : '<span style="font-size:.65rem;color:#829bb5;">' + (row.applied_at || row.applied_payroll_item_id ? 'Processed · locked' : 'History only') + '</span>';
         return '<tr><td><strong>' + escapeHTML(employeeName) + '</strong><div style="font-size:.65rem;color:#829bb5;">' + escapeHTML(employeeNo) + '</div></td>' +
-            '<td style="max-width:180px;white-space:normal;">' + escapeHTML(row.reason || '') + '</td>' +
+            '<td style="max-width:180px;white-space:normal;">' + escapeHTML(row.reason || '') + '<div style="font-size:.62rem;color:#829bb5;margin-top:4px;">' + (row.entry_method === 'mpesa' ? 'M-PESA · ' + escapeHTML(row.mpesa_reference || 'Reference unavailable') : 'Manual entry') + '</div></td>' +
             '<td style="white-space:nowrap;">' + escapeHTML(rate) + '</td><td>' + escapeHTML(row.amount_basis === 'percentage' ? 'Percentage' : 'Fixed') + '</td>' +
             '<td>' + escapeHTML(String(row.deduction_type || 'one_time').replace('_', ' ')) + '</td>' +
             '<td>' + escapeHTML(row.effective_period || '—') + (row.ends_period ? ' – ' + escapeHTML(row.ends_period) : '') + '</td>' +
