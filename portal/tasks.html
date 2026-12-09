@@ -594,6 +594,23 @@
             });
         }
 
+        function formatScheduledWorkDate(value) {
+            if (!value) return "Not scheduled";
+            const date=String(value).slice(0,10), parsed=new Date(date+"T00:00:00Z");
+            if(isNaN(parsed.getTime())||parsed.toISOString().slice(0,10)!==date)return "Not scheduled";
+            const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Nairobi",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+            const p={};parts.forEach(x=>p[x.type]=x.value);
+            const today=p.year+"-"+p.month+"-"+p.day;
+            const diff=Math.round((parsed.getTime()-new Date(today+"T00:00:00Z").getTime())/86400000);
+            const d=parsed.getUTCDate(),suffix=d%100>=11&&d%100<=13?"th":d%10===1?"st":d%10===2?"nd":d%10===3?"rd":"th";
+            const exact=d+suffix+" "+new Intl.DateTimeFormat("en-GB",{month:"long",timeZone:"UTC"}).format(parsed)+" "+parsed.getUTCFullYear();
+            if(diff===0)return "Today – "+exact;
+            if(diff===1)return "Tomorrow – "+exact;
+            if(diff>=2&&diff<=6)return new Intl.DateTimeFormat("en-GB",{weekday:"long",timeZone:"UTC"}).format(parsed)+" – "+exact;
+            if(diff>=7&&diff<=13)return "Next Week – "+exact;
+            return exact;
+        }
+
         function isOverdue(task) {
             if (!task.deadline) return false;
 
@@ -742,6 +759,7 @@
                             <p>
                                 ${escapeHTML(task.priority || "Normal")} priority
                                 · Due: ${escapeHTML(formatDate(task.deadline))}
+                                · Scheduled: ${escapeHTML(formatScheduledWorkDate(task.scheduled_work_date))}
                                 · ${escapeHTML(normalise(task.assignment_mode))}
                             </p>
                         </div>
@@ -1256,6 +1274,10 @@
                     <i class="fa-regular fa-clock"></i>
                     Deadline: ${escapeHTML(formatDate(task.deadline))}
                 </span>
+                <span>
+                    <i class="fa-solid fa-calendar-check"></i>
+                    Scheduled Work Date: ${escapeHTML(formatScheduledWorkDate(task.scheduled_work_date))}
+                </span>
 
                 <span class="tag ${statusClass}">
                     ${escapeHTML(overdue ? "Overdue" : task.status)}
@@ -1280,6 +1302,7 @@
                 <div><strong>ALTERNATIVE CONTACT</strong><p>${escapeHTML(task.customer_alternative_phone || '—')}</p></div>
                 <div><strong>ACCOUNT ID</strong><p>${escapeHTML(task.customer_account_id || '—')}</p></div>
                 <div style="grid-column:1/-1"><strong>SERVICE LOCATION</strong><p>${escapeHTML(task.customer_location || '—')}</p></div>
+                <div style="grid-column:1/-1"><strong>SCHEDULED WORK DATE</strong><p style="color:#45dfd0;font-weight:700;">${escapeHTML(formatScheduledWorkDate(task.scheduled_work_date))}</p></div>
                 <div style="grid-column:1/-1"><strong>COMPLAINT</strong><p>${escapeHTML(task.customer_complaint || task.description || '—')}</p></div>
                 <div><strong>SERVICE STATUS</strong><p>${escapeHTML((task.service_status || 'not_started').replaceAll('_',' '))}</p></div>
             </div>
