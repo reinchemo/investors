@@ -5329,6 +5329,23 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
         function todayISO() {
             return new Date().toISOString().split('T')[0];
         }
+        function formatScheduledWorkDate(value) {
+            if (!value) return 'Not scheduled';
+            const date = String(value).slice(0,10);
+            const parsed = new Date(date + 'T00:00:00Z');
+            if (isNaN(parsed.getTime()) || parsed.toISOString().slice(0,10) !== date) return 'Not scheduled';
+            const parts = new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Nairobi',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+            const p = {}; parts.forEach(x => p[x.type] = x.value);
+            const today = p.year+'-'+p.month+'-'+p.day;
+            const diff = Math.round((parsed.getTime()-new Date(today+'T00:00:00Z').getTime())/86400000);
+            const d = parsed.getUTCDate(), suffix = d%100>=11&&d%100<=13?'th':d%10===1?'st':d%10===2?'nd':d%10===3?'rd':'th';
+            const exact = d+suffix+' '+new Intl.DateTimeFormat('en-GB',{month:'long',timeZone:'UTC'}).format(parsed)+' '+parsed.getUTCFullYear();
+            if(diff===0)return 'Today – '+exact;
+            if(diff===1)return 'Tomorrow – '+exact;
+            if(diff>=2&&diff<=6)return new Intl.DateTimeFormat('en-GB',{weekday:'long',timeZone:'UTC'}).format(parsed)+' – '+exact;
+            if(diff>=7&&diff<=13)return 'Next Week – '+exact;
+            return exact;
+        }
 
         function formatTimestamp(iso) {
             if (!iso) return '—';
@@ -13315,7 +13332,7 @@ function openTxnModal(txn = null) {
                     priority: r.priority, status: r.status, progressPct: r.progress_pct,
                     createdBy: r.created_by, assigneeStaffId: r.assignee_staff_id,
                     assignedStaff: [], reviewerStaffId: r.reviewer_staff_id,
-                    startDate: r.start_date, deadline: r.deadline, completedAt: r.completed_at,
+                    startDate: r.start_date, deadline: r.deadline, scheduledWorkDate: r.scheduled_work_date, completedAt: r.completed_at,
                     locationId: r.location_id, customerId: r.customer_id, projectId: r.project_id,
                     investorId: r.investor_id, transactionId: r.transaction_id, assetId: r.asset_id,
                     instructions: r.instructions, expectedResult: r.expected_result,
@@ -13486,7 +13503,7 @@ function openTxnModal(txn = null) {
                                     t.priority === 'normal' ? 'posted' : 'draft';
                 return `<tr style="${rowStyle}">
                     <td class="id-cell">${escapeHTML(t.id)}</td>
-                    <td><a href="#" class="task-title-link" data-id="${escapeHTML(t.id)}" style="color:inherit; text-decoration:none; font-weight:600; border-bottom:1px dotted #5fc7bc;">${escapeHTML(t.title)}</a></td>
+                    <td><a href="#" class="task-title-link" data-id="${escapeHTML(t.id)}" style="color:inherit; text-decoration:none; font-weight:600; border-bottom:1px dotted #5fc7bc;">${escapeHTML(t.title)}</a>${t.scheduledWorkDate ? `<div style="font-size:.72rem;color:#7fded1;margin-top:4px;"><i class="fas fa-calendar-check"></i> Scheduled: ${escapeHTML(formatScheduledWorkDate(t.scheduledWorkDate))}</div>` : ""}</td>
                     <td>${escapeHTML(getTaskCategoryName(t.categoryCode))}</td>
                     <td>${getTaskAssigneeNames(t).length ? getTaskAssigneeNames(t).map(name => `<span class="status-pill" style="display:inline-block;margin:2px 4px 2px 0;white-space:normal;">${escapeHTML(name)}</span>`).join('') : '—'}</td>
                     <td><span class="status-pill ${priorityPill}">${escapeHTML(t.priority)}</span></td>
