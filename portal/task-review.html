@@ -443,6 +443,21 @@
             });
         }
 
+        function formatScheduledWorkDate(value) {
+            if(!value)return "Not scheduled";
+            const date=String(value).slice(0,10),parsed=new Date(date+"T00:00:00Z");
+            if(isNaN(parsed.getTime())||parsed.toISOString().slice(0,10)!==date)return "Not scheduled";
+            const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Nairobi",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()),p={};
+            parts.forEach(x=>p[x.type]=x.value);
+            const today=p.year+"-"+p.month+"-"+p.day,diff=Math.round((parsed.getTime()-new Date(today+"T00:00:00Z").getTime())/86400000);
+            const d=parsed.getUTCDate(),suffix=d%100>=11&&d%100<=13?"th":d%10===1?"st":d%10===2?"nd":d%10===3?"rd":"th";
+            const exact=d+suffix+" "+new Intl.DateTimeFormat("en-GB",{month:"long",timeZone:"UTC"}).format(parsed)+" "+parsed.getUTCFullYear();
+            if(diff===0)return "Today – "+exact;if(diff===1)return "Tomorrow – "+exact;
+            if(diff>=2&&diff<=6)return new Intl.DateTimeFormat("en-GB",{weekday:"long",timeZone:"UTC"}).format(parsed)+" – "+exact;
+            if(diff>=7&&diff<=13)return "Next Week – "+exact;return exact;
+        }
+        setInterval(()=>document.querySelectorAll("[data-scheduled-date]").forEach(node=>{const value=node.getAttribute("data-scheduled-date");if(value)node.textContent="Scheduled Work Date: "+formatScheduledWorkDate(value);}),60000);
+
         function isOverdue(task) {
             if (!task.deadline) return false;
 
@@ -768,6 +783,10 @@
                 <span>
                     <i class="fa-regular fa-clock"></i>
                     Deadline: ${escapeHTML(formatDate(task.deadline))}
+                </span>
+                <span data-scheduled-date="${escapeHTML(task.scheduled_work_date || '')}">
+                    <i class="fa-solid fa-calendar-check"></i>
+                    Scheduled Work Date: ${escapeHTML(formatScheduledWorkDate(task.scheduled_work_date))}
                 </span>
 
                 <span>
