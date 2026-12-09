@@ -264,7 +264,7 @@ Deno.serve(async (req: Request) => {
         ].join("\\n");
         await queueTicketAssignmentUpdate({ ...ticketRow, customer_email: customerEmail }, customerMessage, {
           ticket_reference: ticketRow?.ticket_reference || taskId,
-          service, location, scheduled_date: scheduledDate, technicians: technicianDetails
+          service, location, scheduled_date: scheduledDate, technicians: technicianNames
         });
       }
 
