@@ -13731,6 +13731,10 @@ async function openTaskModal(taskId = null) {
                 setVal('tskLocation', t.locationId);
                 setVal('tskStartDate', t.startDate);
                 setVal('tskDeadline', t.deadline);
+                setVal('tskScheduledWorkDate', t.scheduledWorkDate);
+                if(ticketModeToggle){ticketModeToggle.checked=!!t.ticketReference;syncIssueCategoryMode();}
+                if(ticketFieldsBox)ticketFieldsBox.style.display=t.ticketReference?'block':'none';
+                setVal('tskCustomerName',t.customerName);setVal('tskCustomerPhone',t.customerPhone);setVal('tskCustomerAltPhone',t.customerAlternativePhone);setVal('tskCustomerAccount',t.customerAccountId);setVal('tskCustomerLocation',t.customerLocation);setVal('tskCustomerComplaint',t.customerComplaint);
                 setVal('tskInstructions', t.instructions);
                 setVal('tskExpectedResult', t.expectedResult);
                 setVal('tskNotes', t.notes);
@@ -14162,7 +14166,7 @@ async function openTaskModal(taskId = null) {
                     <div><div style="font-size:0.65rem; color:#7f9bb8; text-transform:uppercase; letter-spacing:0.08em;">Assignee</div><div>${escapeHTML(getStaffName(t.assigneeStaffId))}</div></div>
                     <div><div style="font-size:0.65rem; color:#7f9bb8; text-transform:uppercase; letter-spacing:0.08em;">Location</div><div>${escapeHTML(getLocationName(t.locationId))}</div></div>
                     <div><div style="font-size:0.65rem; color:#7f9bb8; text-transform:uppercase; letter-spacing:0.08em;">Start</div><div>${escapeHTML(t.startDate || '—')}</div></div>
-                    <div><div style="font-size:0.65rem; color:#7f9bb8; text-transform:uppercase; letter-spacing:0.08em;">Deadline</div><div>${escapeHTML(t.deadline || '—')}</div></div>
+                    <div><div style="font-size:0.65rem; color:#7f9bb8; text-transform:uppercase; letter-spacing:0.08em;">Deadline</div><div>${escapeHTML(t.deadline || '—')}</div></div>\n                    <div><div style="font-size:0.65rem; color:#7f9bb8; text-transform:uppercase; letter-spacing:0.08em;">Scheduled Work Date</div><div style="color:#7fded1;">${escapeHTML(formatScheduledWorkDate(t.scheduledWorkDate))}</div></div>
                     <div><div style="font-size:0.65rem; color:#7f9bb8; text-transform:uppercase; letter-spacing:0.08em;">Created by</div><div>${escapeHTML(t.createdBy || '—')} · ${escapeHTML(new Date(t.createdAt).toLocaleString())}</div></div>
                     <div><div style="font-size:0.65rem; color:#7f9bb8; text-transform:uppercase; letter-spacing:0.08em;">Progress</div><div>${t.progressPct}%</div></div>
                     ${t.ticketReference ? `<div style="grid-column:1/-1;border:1px solid rgba(95,199,188,.28);border-radius:10px;padding:12px;background:rgba(15,26,46,.45);"><strong style="color:#7fded1;">CUSTOMER TICKET · ${escapeHTML(t.ticketReference)}</strong><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;"><div><small>Customer</small><div>${escapeHTML(t.customerName || '—')}</div></div><div><small>Primary contact</small><div>${escapeHTML(t.customerPhone || '—')}</div></div><div><small>Alternative contact</small><div>${escapeHTML(t.customerAlternativePhone || '—')}</div></div><div><small>Account ID</small><div>${escapeHTML(t.customerAccountId || '—')}</div></div><div style="grid-column:1/-1"><small>Service location</small><div>${escapeHTML(t.customerLocation || '—')}</div></div><div><small>Issue Category</small><div>${escapeHTML(taskCategories.find(category => category.code === t.categoryCode)?.name || t.categoryCode || "—")}</div></div><div style="grid-column:1/-1"><small>Reported Issue</small><div>${escapeHTML(t.customerComplaint || t.description || '—')}</div></div><div><small>Service status</small><div>${escapeHTML((t.serviceStatus || 'not_started').replaceAll('_',' '))}</div></div></div></div>` : ''}
