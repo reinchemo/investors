@@ -137,6 +137,8 @@
         </div>
     </nav>
 
+    <div id="adminPageNotice" role="alert" aria-live="polite" class="hidden mx-3 md:mx-5 mt-4 rounded-xl border px-4 py-3 text-sm"></div>
+
     <!-- MAIN CONTAINER -->
     <main class="max-w-[1400px] mx-auto p-4 md:p-8">
 
@@ -769,31 +771,49 @@
         }
 
         async function checkAuth() {
-            const {
-                data: {
-                    session
-                }
-            } = await supabaseClient.auth.getSession();
+            let session;
+            try {
+                const { data, error } = await supabaseClient.auth.getSession();
+                if (error) throw error;
+                session = data?.session || null;
+            } catch (error) {
+                console.error('Unable to read administrator session:', error);
+                showAdminPageNotice('Your administrator session could not be checked. Refresh the page or sign in again. Details: ' + (error?.message || 'Session check failed.'));
+                return false;
+            }
+
             if (!session) {
                 window.location.href = 'login.html';
                 return false;
             }
 
-            const {
-                data: ur
-            } = await supabaseClient
-                .from('user_roles')
-                .select('role_id, roles(is_full_admin, name)')
-                .eq('user_id', session.user.id)
-                .maybeSingle();
+            let userRoleRows;
+            try {
+                const { data, error } = await supabaseClient
+                    .from('user_roles')
+                    .select('role_id, roles(is_full_admin, name)')
+                    .eq('user_id', session.user.id);
+                if (error) throw error;
+                userRoleRows = data || [];
+            } catch (error) {
+                console.error('Unable to verify administrator role:', error);
+                showAdminPageNotice('Administrator permissions could not be verified. No access has been granted. Refresh the page or contact the system administrator. Details: ' + (error?.message || 'Role lookup failed.'));
+                return false;
+            }
 
-            if (!ur || !ur.roles || !ur.roles.is_full_admin) {
-                document.body.innerHTML = '<h1 style="text-align:center; margin-top:20vh; color:#f0a89f;">Access Denied</h1><p style="text-align:center; color:#7f9bb8;">You must be a Full Administrator to view this page.</p>';
+            const hasFullAdminAccess = userRoleRows.some(row => {
+                const role = Array.isArray(row.roles) ? row.roles[0] : row.roles;
+                return role?.is_full_admin === true;
+            });
+
+            if (!hasFullAdminAccess) {
+                showAdminPageNotice('Access denied. A Full Administrator account is required to manage administrators and permissions.');
                 return false;
             }
 
             const currentEmail = session.user.email || 'Admin';
-            document.getElementById('statCurrent').textContent = currentEmail.split('@')[0];
+            const current = document.getElementById('statCurrent');
+            if (current) current.textContent = currentEmail.split('@')[0];
             return true;
         }
 
@@ -1303,11 +1323,15 @@
         });
 
         (async() => {
-            if (await checkAuth()) {
+            try {
+                if (!(await checkAuth())) return;
                 await loadRoles();
                 await loadUsers();
                 const searchInput = document.getElementById('userSearchInput');
                 if (searchInput) searchInput.addEventListener('input', renderUsers);
+            } catch (error) {
+                console.error('Administrator workspace failed to initialize:', error);
+                showAdminPageNotice('The administrator workspace could not finish loading. Refresh the page and try again. Details: ' + (error?.message || 'Unexpected initialization error.'));
             }
         })();
     </script>
