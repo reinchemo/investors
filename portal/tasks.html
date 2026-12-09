@@ -594,6 +594,13 @@
             });
         }
 
+        setInterval(() => {
+            document.querySelectorAll('[data-scheduled-date]').forEach(node => {
+                const value=node.getAttribute('data-scheduled-date');
+                if(value) node.textContent='Scheduled Work Date: '+formatScheduledWorkDate(value);
+            });
+        }, 60000);
+
         function formatScheduledWorkDate(value) {
             if (!value) return "Not scheduled";
             const date=String(value).slice(0,10), parsed=new Date(date+"T00:00:00Z");
@@ -1274,7 +1281,7 @@
                     <i class="fa-regular fa-clock"></i>
                     Deadline: ${escapeHTML(formatDate(task.deadline))}
                 </span>
-                <span>
+                <span data-scheduled-date="${escapeHTML(task.scheduled_work_date || '')}">
                     <i class="fa-solid fa-calendar-check"></i>
                     Scheduled Work Date: ${escapeHTML(formatScheduledWorkDate(task.scheduled_work_date))}
                 </span>
@@ -1302,7 +1309,7 @@
                 <div><strong>ALTERNATIVE CONTACT</strong><p>${escapeHTML(task.customer_alternative_phone || '—')}</p></div>
                 <div><strong>ACCOUNT ID</strong><p>${escapeHTML(task.customer_account_id || '—')}</p></div>
                 <div style="grid-column:1/-1"><strong>SERVICE LOCATION</strong><p>${escapeHTML(task.customer_location || '—')}</p></div>
-                <div style="grid-column:1/-1"><strong>SCHEDULED WORK DATE</strong><p style="color:#45dfd0;font-weight:700;">${escapeHTML(formatScheduledWorkDate(task.scheduled_work_date))}</p></div>
+                <div style="grid-column:1/-1"><strong>SCHEDULED WORK DATE</strong><p data-scheduled-date="${escapeHTML(task.scheduled_work_date || '')}" style="color:#45dfd0;font-weight:700;">${escapeHTML(formatScheduledWorkDate(task.scheduled_work_date))}</p></div>
                 <div style="grid-column:1/-1"><strong>COMPLAINT</strong><p>${escapeHTML(task.customer_complaint || task.description || '—')}</p></div>
                 <div><strong>SERVICE STATUS</strong><p>${escapeHTML((task.service_status || 'not_started').replaceAll('_',' '))}</p></div>
             </div>
