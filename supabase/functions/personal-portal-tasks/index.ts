@@ -322,7 +322,6 @@ Deno.serve(async (req) => {
         .from("tasks")
         .update(updateValues)
         .eq("id", taskId)
-        .eq("id", taskId)
         .eq("status", task.status)
         .is("deleted_at", null)
         .select("id, title, status, progress_pct, updated_at")
