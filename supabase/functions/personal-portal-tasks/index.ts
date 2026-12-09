@@ -88,12 +88,20 @@ Deno.serve(async (req) => {
     // EMPLOYEE: LIST ONLY THE SIGNED-IN EMPLOYEE'S TASKS
     if (action === "list_tasks") {
       const { data: assignmentRows, error: assignmentError } = await admin
-        .from("task_assignments").select("task_id").eq("staff_id", staffId);
+        .from("task_assignments").select("task_id, staff_id").eq("staff_id", staffId);
       if (assignmentError) throw assignmentError;
       const taskIds = [...new Set((assignmentRows || []).map((row: any) => String(row.task_id)))];
+      const allAssignments = taskIds.length ? await admin.from("task_assignments")
+        .select("task_id, staff_id").in("task_id", taskIds) : { data: [], error: null };
+      if (allAssignments.error) throw allAssignments.error;
+      const assignedStaffIds = [...new Set((allAssignments.data || []).map((row: any) => row.staff_id).filter(Boolean))];
+      const staffLookup = assignedStaffIds.length ? await admin.from("staff")
+        .select("id, full_name").in("id", assignedStaffIds) : { data: [], error: null };
+      if (staffLookup.error) throw staffLookup.error;
+      const staffNames = new Map((staffLookup.data || []).map((person: any) => [String(person.id), person.full_name]));
       const { data: primaryTasks, error: tasksError } = await admin
         .from("tasks")
-        .select("id, title, description, priority, status, progress_pct, start_date, deadline, instructions, expected_result, notes, created_at, updated_at, ticket_reference, customer_name, customer_phone, customer_alternative_phone, customer_account_id, customer_location, customer_complaint, service_status")
+        .select("id, title, description, priority, status, progress_pct, start_date, deadline, instructions, expected_result, notes, created_at, updated_at, ticket_reference, customer_name, customer_phone, customer_alternative_phone, customer_account_id, customer_location, customer_complaint, service_status, scheduled_work_date")
         .eq("assignee_staff_id", staffId).is("deleted_at", null)
         .order("created_at", { ascending: false }).limit(300);
       if (tasksError) throw tasksError;
@@ -101,7 +109,7 @@ Deno.serve(async (req) => {
       if (taskIds.length) {
         const { data: additionalTasks, error: additionalError } = await admin
           .from("tasks")
-          .select("id, title, description, priority, status, progress_pct, start_date, deadline, instructions, expected_result, notes, created_at, updated_at, ticket_reference, customer_name, customer_phone, customer_alternative_phone, customer_account_id, customer_location, customer_complaint, service_status")
+          .select("id, title, description, priority, status, progress_pct, start_date, deadline, instructions, expected_result, notes, created_at, updated_at, ticket_reference, customer_name, customer_phone, customer_alternative_phone, customer_account_id, customer_location, customer_complaint, service_status, scheduled_work_date")
           .in("id", taskIds).is("deleted_at", null)
           .order("created_at", { ascending: false }).limit(300);
         if (additionalError) throw additionalError;
@@ -109,7 +117,19 @@ Deno.serve(async (req) => {
         for (const task of [...assignedTasks, ...(additionalTasks || [])]) byId.set(String(task.id), task);
         assignedTasks = [...byId.values()].sort((a: any, b: any) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
       }
-      return response({ success: true, tasks: assignedTasks });
+      const assignmentsByTask = new Map<string, string[]>();
+      for (const row of allAssignments.data || []) {
+        const key = String(row.task_id);
+        const names = assignmentsByTask.get(key) || [];
+        const name = staffNames.get(String(row.staff_id));
+        if (name && !names.includes(name)) names.push(name);
+        assignmentsByTask.set(key, names);
+      }
+      const enrichedTasks = assignedTasks.map((item: any) => ({
+        ...item,
+        assigned_technicians: assignmentsByTask.get(String(item.id)) || [],
+      }));
+      return response({ success: true, tasks: enrichedTasks, technician_name: staff.full_name });
     }
 
     // All task actions require a task ID and ownership verification.
@@ -148,6 +168,44 @@ Deno.serve(async (req) => {
         success: true,
         comments: data || [],
       });
+    }
+
+    // EMPLOYEE: SAVE INSTALLATION CHECKLIST SNAPSHOT
+    if (action === "update_checklist") {
+      const allowed = ["site_survey", "cable_routing", "router_setup", "pppoe_wifi", "connectivity_test", "customer_handover"];
+      const items = body.items;
+      if (!Array.isArray(items) || items.length > allowed.length ||
+          items.some((item: any) => !item || !allowed.includes(String(item.key)) || typeof item.done !== "boolean")) {
+        return response({ error: "Invalid installation checklist." }, 400);
+      }
+      const snapshot = allowed.map((key) => ({
+        key,
+        done: items.some((item: any) => item.key === key && item.done),
+      }));
+      const { error } = await admin.from("task_comments").insert({
+        task_id: taskId,
+        author: staff.full_name,
+        body: JSON.stringify(snapshot),
+        kind: "installation_checklist",
+      });
+      if (error) throw error;
+      return response({ success: true, items: snapshot });
+    }
+
+    // EMPLOYEE: RECORD UPLOADED PHOTO EVIDENCE
+    if (action === "add_evidence") {
+      const filePath = String(body.file_path || "").trim();
+      if (!filePath || !filePath.startsWith(user.id + "/" + taskId + "/") || filePath.length > 500) {
+        return response({ error: "Invalid evidence file reference." }, 400);
+      }
+      const { error } = await admin.from("task_comments").insert({
+        task_id: taskId,
+        author: staff.full_name,
+        body: filePath,
+        kind: "task_evidence",
+      });
+      if (error) throw error;
+      return response({ success: true });
     }
 
     // EMPLOYEE: ADD A TASK COMMENT
