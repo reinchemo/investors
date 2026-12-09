@@ -562,7 +562,7 @@ Deno.serve(async (req: Request) => {
       const lifecycle = String(body.lifecycle || "");
       if (!["escalated", "resolved", "closed"].includes(lifecycle)) return reply({ error: "Invalid ticket lifecycle action." }, 400);
       const { data: ticket, error: ticketError } = await admin.from("tasks")
-        .select("id,ticket_reference,customer_name,customer_phone,customer_location,customer_notification_channels,ticket_resolved_at,ticket_closed_at")
+        .select("id,ticket_reference,customer_name,customer_phone,customer_location,customer_notification_channels,scheduled_work_date,ticket_resolved_at,ticket_closed_at")
         .eq("id", taskId).is("deleted_at", null).maybeSingle();
       if (ticketError || !ticket || !ticket.ticket_reference) return reply({ error: "Customer ticket not found." }, 404);
       if (lifecycle === "closed" && !ticket.ticket_resolved_at) return reply({ error: "Resolve the ticket before closing it." }, 409);
