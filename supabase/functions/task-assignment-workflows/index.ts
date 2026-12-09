@@ -68,7 +68,7 @@ Deno.serve(async (req: Request) => {
       if (diff >= 7 && diff <= 13) return `Next Week – ${exact}`;
       return exact;
     };
-    const queueTicketAssignmentUpdate = async (ticket: any, message: string, metadata: Record<string, unknown> = {}) => {
+    const queueTicketAssignmentUpdate = async (ticket: any, message: string, metadata: Record<string, unknown> = {}, eventType = "ticket_technician_assigned") => {
       if (!ticket?.customer_phone && !ticket?.customer_email) return { queued: 0 };
       const selected = Array.isArray(ticket.customer_notification_channels) && ticket.customer_notification_channels.length
         ? ticket.customer_notification_channels : ["whatsapp"];
@@ -77,10 +77,10 @@ Deno.serve(async (req: Request) => {
       const html = `<div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;color:#1f2937;line-height:1.55">
         <div style="background:#10243a;color:#fff;padding:18px 22px;border-radius:10px 10px 0 0">
           <div style="font-size:12px;letter-spacing:1.5px;color:#8ddbd2;font-weight:bold">STARLINK ULTRANET</div>
-          <h2 style="margin:6px 0 0;font-size:20px">Technician assigned to your ticket</h2>
+          <h2 style="margin:6px 0 0;font-size:20px">${eventType === "ticket_schedule_updated" ? "Scheduled work date updated" : "Technician assigned to your ticket"}</h2>
         </div>
         <div style="padding:20px 22px;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 10px 10px">
-          <p>Hello ${htmlEscape(ticket.customer_name || "Customer")}, your service ticket has been assigned.</p>
+          <p>Hello ${htmlEscape(ticket.customer_name || "Customer")}, ${eventType === "ticket_schedule_updated" ? "the scheduled work date for your service ticket has been updated." : "your service ticket has been assigned."}</p>
           <table role="presentation" style="width:100%;border-collapse:collapse;font-size:14px">
             ${Object.entries(metadata).filter(([key]) => ["ticket_reference","issue_category","package","location","technicians","ticket_status","scheduled_work_date"].includes(key)).map(([key,value]) =>
               `<tr><td style="padding:9px 8px;border-bottom:1px solid #edf0f3;color:#64748b;width:38%;font-weight:600">${htmlEscape(({ticket_reference:"Ticket ID",issue_category:"Issue Category",package:"Package",location:"Location",technicians:"Technician Details",ticket_status:"Ticket Status",scheduled_work_date:"Scheduled Work Date"} as Record<string,string>)[key] || key)}</td><td style="padding:9px 8px;border-bottom:1px solid #edf0f3">${htmlEscape(value)}</td></tr>`
@@ -97,12 +97,12 @@ Deno.serve(async (req: Request) => {
           console.warn(`Ticket ${ticket.id}: ${channel} selected but customer contact is missing.`);
           continue;
         }
-        const dedupeKey = `ticket:${ticket.id}:technician_assigned:${channel}:${String(ticket.customer_email || ticket.customer_phone)}`;
+        const dedupeKey = `ticket:${ticket.id}:${eventType}:${channel}:${String(ticket.customer_email || ticket.customer_phone)}`;
         const { error } = await admin.from("notification_queue").upsert({
-          event_type: "ticket_technician_assigned", channel, recipient_contact: contact,
+          event_type: eventType, channel, recipient_contact: contact,
           dedupe_key: dedupeKey,
           payload: {
-            message, subject: `STARLINK Ticket ${ticket.ticket_reference || ticket.id} — Technician Assigned`,
+            message, subject: `STARLINK Ticket ${ticket.ticket_reference || ticket.id} — ${eventType === "ticket_schedule_updated" ? "Scheduled Date Updated" : "Technician Assigned"}`,
             html, task_id: ticket.id, ticket_reference: ticket.ticket_reference, ...metadata
           },
           status: "pending", scheduled_for: new Date().toISOString()
@@ -111,7 +111,7 @@ Deno.serve(async (req: Request) => {
         else queued++;
       }
       const { error: historyError } = await admin.from("ticket_communication_history").insert({
-        task_id: ticket.id, event_type: "technician_assigned", message,
+        task_id: ticket.id, event_type: eventType, message,
         recipient_contact: ticket.customer_email || ticket.customer_phone,
         channel: channels.join(","), actor_user_id: user.id, metadata
       });
@@ -206,7 +206,8 @@ Deno.serve(async (req: Request) => {
       if (task.ticket_reference && ids.length && !scheduledWorkDateForAssignment) {
         return reply({ error: "Confirm the customer's installation date before assigning this service ticket." }, 400);
       }
-      if (requestedDate && requestedDate !== task.scheduled_work_date) {
+      const scheduleChanged = Boolean(requestedDate && requestedDate !== task.scheduled_work_date);
+      if (scheduleChanged) {
         const { error: scheduleError } = await admin.from("tasks").update({ scheduled_work_date: requestedDate, updated_at: new Date().toISOString(), updated_by: user.email || user.id }).eq("id", taskId);
         if (scheduleError) throw scheduleError;
       }
@@ -246,7 +247,7 @@ Deno.serve(async (req: Request) => {
       const { error: channelSaveErr } = await admin.from("tasks").update({ notification_channel: primaryChannel, notification_channels: channels }).eq("id", taskId);
       if (channelSaveErr) throw channelSaveErr;
       const isCustomerTicket = Boolean(taskDetails?.ticket_reference);
-      if (isCustomerTicket && ids.length && newRows.length) {
+      if (isCustomerTicket && ids.length && (newRows.length || scheduleChanged)) {
         const { data: ticketRow, error: ticketRowError } = await admin.from("tasks")
           .select("id,ticket_reference,customer_name,customer_phone,customer_email,customer_location,customer_package,customer_notification_channels,customer_complaint,category_code,subcategory,service_status,status,scheduled_work_date,customer_id,project_id")
           .eq("id", taskId).maybeSingle();
@@ -280,7 +281,7 @@ Deno.serve(async (req: Request) => {
         const ticketStatus = ticketRow?.service_status || ticketRow?.status || "assigned";
         const location = ticketRow?.customer_location || "Not provided";
         const message = [
-          "STARLINK ULTRANET — TECHNICIAN ASSIGNED",
+          scheduleChanged ? "STARLINK ULTRANET — SCHEDULED WORK DATE UPDATED" : "STARLINK ULTRANET — TECHNICIAN ASSIGNED",
           `Ticket ID: ${ticketRow?.ticket_reference || taskId}`,
           `Issue Category: ${issueCategory}`,
           `Package: ${packageName || "Not specified"}`,
@@ -289,7 +290,9 @@ Deno.serve(async (req: Request) => {
           `Technician Details: ${technicianDetails}`,
           `Ticket Status: ${ticketStatus.replaceAll("_", " ").toUpperCase()}`,
           "",
-          `Hello ${ticketRow?.customer_name || "Customer"}, your ticket has been assigned. Our technician will coordinate with you regarding the service request.`
+          scheduleChanged
+            ? `Hello ${ticketRow?.customer_name || "Customer"}, your confirmed service date has been updated. Please use the scheduled date above.`
+            : `Hello ${ticketRow?.customer_name || "Customer"}, your ticket has been assigned. Our technician will coordinate with you regarding the service request.`
         ].join("\n");
         await queueTicketAssignmentUpdate({ ...ticketRow, customer_email: customerEmail }, message, {
           ticket_reference: ticketRow?.ticket_reference || taskId,
@@ -297,7 +300,7 @@ Deno.serve(async (req: Request) => {
           location, technicians: technicianDetails,
           scheduled_work_date: formatScheduledWorkDate(ticketRow?.scheduled_work_date),
           ticket_status: ticketStatus.replaceAll("_", " ").toUpperCase()
-        });
+        }, scheduleChanged ? "ticket_schedule_updated" : "ticket_technician_assigned");
       }
 
       // Notify every active technician on a customer ticket, not just newly-added rows.
@@ -527,7 +530,7 @@ Deno.serve(async (req: Request) => {
       if (!data) return reply({ error: "Task not found." }, 404);
       await admin.from("task_comments").insert({ task_id: taskId, author: user.email || "Management", body: `Service status changed to ${status}.`, kind: "service_status" });
       const { data: customerTicket } = await admin.from("tasks")
-        .select("id,ticket_reference,customer_name,customer_phone,customer_location,customer_notification_channels,assignee_staff_id")
+        .select("id,ticket_reference,customer_name,customer_phone,customer_location,customer_notification_channels,scheduled_work_date,assignee_staff_id")
         .eq("id", taskId).maybeSingle();
       if (customerTicket?.customer_phone) {
         const { data: technician } = customerTicket.assignee_staff_id
