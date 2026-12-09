@@ -5329,6 +5329,16 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
         function todayISO() {
             return new Date().toISOString().split('T')[0];
         }
+        setInterval(() => {
+            document.querySelectorAll('[data-scheduled-date]').forEach(node => {
+                const value=node.getAttribute('data-scheduled-date');
+                if(value) {
+                    const prefix=node.textContent.includes('Scheduled:')?'Scheduled: ':'';
+                    node.textContent=prefix+formatScheduledWorkDate(value);
+                }
+            });
+        }, 60000);
+
         function formatScheduledWorkDate(value) {
             if (!value) return 'Not scheduled';
             const date = String(value).slice(0,10);
@@ -10041,12 +10051,12 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                 return;
             }
             const snap = operationsReportSnapshot;
-            const rows = [['Section','Employee / Period','Status','Assigned','In Progress','Awaiting Review','Approved','Completed','Rejected','Overdue','Attendance Records','Leave Requests','Leave Days','Overtime Entries','Overtime Hours','Overtime Amount','Gross','Deductions','Net']];
+            const rows = [['Section','Employee / Period','Status','Assigned','In Progress','Awaiting Review','Approved','Completed','Rejected','Overdue','Scheduled Work Dates','Attendance Records','Leave Requests','Leave Days','Overtime Entries','Overtime Hours','Overtime Amount','Gross','Deductions','Net']];
             const taskGroups = {};
             snap.tasks.forEach(task => {
                 const key = task.assigneeStaffId ? String(task.assigneeStaffId) : 'Unassigned';
-                if (!taskGroups[key]) taskGroups[key] = { assigned:0, inProgress:0, review:0, approved:0, completed:0, rejected:0, overdue:0 };
-                const g = taskGroups[key]; g.assigned++;
+                if (!taskGroups[key]) taskGroups[key] = { assigned:0, inProgress:0, review:0, approved:0, completed:0, rejected:0, overdue:0, scheduledDates:[] };
+                const g = taskGroups[key]; g.assigned++; if(task.scheduledWorkDate)g.scheduledDates.push(formatScheduledWorkDate(task.scheduledWorkDate));
                 if (task.status === 'in_progress') g.inProgress++;
                 if (task.status === 'awaiting_review') g.review++;
                 if (task.status === 'approved') g.approved++;
@@ -10054,7 +10064,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                 if (task.status === 'rejected') g.rejected++;
                 if (task.deadline && task.deadline < todayISO() && !['approved','completed','cancelled','rejected'].includes(task.status)) g.overdue++;
             });
-            Object.keys(taskGroups).forEach(name => { const g=taskGroups[name]; rows.push(['Tasks',name,'',g.assigned,g.inProgress,g.review,g.approved,g.completed,g.rejected,g.overdue,'','','','']); });
+            Object.keys(taskGroups).forEach(name => { const g=taskGroups[name]; rows.push(['Tasks',name,'',g.assigned,g.inProgress,g.review,g.approved,g.completed,g.rejected,g.overdue,[...new Set(g.scheduledDates)].join('; '),'','','','']); });
             const attendance = {};
             snap.attendance.forEach(row => { const key=String(row.staff_id); attendance[key]=(attendance[key]||0)+1; });
             Object.keys(attendance).forEach(name => rows.push(['Attendance','Staff #'+name,'', '', '', '', '', '', '', '',attendance[name],'','','']));
@@ -14166,7 +14176,7 @@ async function openTaskModal(taskId = null) {
                     <div><div style="font-size:0.65rem; color:#7f9bb8; text-transform:uppercase; letter-spacing:0.08em;">Assignee</div><div>${escapeHTML(getStaffName(t.assigneeStaffId))}</div></div>
                     <div><div style="font-size:0.65rem; color:#7f9bb8; text-transform:uppercase; letter-spacing:0.08em;">Location</div><div>${escapeHTML(getLocationName(t.locationId))}</div></div>
                     <div><div style="font-size:0.65rem; color:#7f9bb8; text-transform:uppercase; letter-spacing:0.08em;">Start</div><div>${escapeHTML(t.startDate || '—')}</div></div>
-                    <div><div style="font-size:0.65rem; color:#7f9bb8; text-transform:uppercase; letter-spacing:0.08em;">Deadline</div><div>${escapeHTML(t.deadline || '—')}</div></div>\n                    <div><div style="font-size:0.65rem; color:#7f9bb8; text-transform:uppercase; letter-spacing:0.08em;">Scheduled Work Date</div><div style="color:#7fded1;">${escapeHTML(formatScheduledWorkDate(t.scheduledWorkDate))}</div></div>
+                    <div><div style="font-size:0.65rem; color:#7f9bb8; text-transform:uppercase; letter-spacing:0.08em;">Deadline</div><div>${escapeHTML(t.deadline || '—')}</div></div>\n                    <div><div style="font-size:0.65rem; color:#7f9bb8; text-transform:uppercase; letter-spacing:0.08em;">Scheduled Work Date</div><div data-scheduled-date="${escapeHTML(t.scheduledWorkDate || '')}" style="color:#7fded1;">${escapeHTML(formatScheduledWorkDate(t.scheduledWorkDate))}</div></div>
                     <div><div style="font-size:0.65rem; color:#7f9bb8; text-transform:uppercase; letter-spacing:0.08em;">Created by</div><div>${escapeHTML(t.createdBy || '—')} · ${escapeHTML(new Date(t.createdAt).toLocaleString())}</div></div>
                     <div><div style="font-size:0.65rem; color:#7f9bb8; text-transform:uppercase; letter-spacing:0.08em;">Progress</div><div>${t.progressPct}%</div></div>
                     ${t.ticketReference ? `<div style="grid-column:1/-1;border:1px solid rgba(95,199,188,.28);border-radius:10px;padding:12px;background:rgba(15,26,46,.45);"><strong style="color:#7fded1;">CUSTOMER TICKET · ${escapeHTML(t.ticketReference)}</strong><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;"><div><small>Customer</small><div>${escapeHTML(t.customerName || '—')}</div></div><div><small>Primary contact</small><div>${escapeHTML(t.customerPhone || '—')}</div></div><div><small>Alternative contact</small><div>${escapeHTML(t.customerAlternativePhone || '—')}</div></div><div><small>Account ID</small><div>${escapeHTML(t.customerAccountId || '—')}</div></div><div style="grid-column:1/-1"><small>Service location</small><div>${escapeHTML(t.customerLocation || '—')}</div></div><div><small>Issue Category</small><div>${escapeHTML(taskCategories.find(category => category.code === t.categoryCode)?.name || t.categoryCode || "—")}</div></div><div style="grid-column:1/-1"><small>Reported Issue</small><div>${escapeHTML(t.customerComplaint || t.description || '—')}</div></div><div><small>Service status</small><div>${escapeHTML((t.serviceStatus || 'not_started').replaceAll('_',' '))}</div></div></div></div>` : ''}
