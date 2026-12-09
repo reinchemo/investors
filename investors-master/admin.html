@@ -137,6 +137,8 @@
         </div>
     </nav>
 
+    <div id="adminPageNotice" role="alert" aria-live="polite" class="hidden mx-3 md:mx-5 mt-4 rounded-xl border px-4 py-3 text-sm"></div>
+
     <!-- MAIN CONTAINER -->
     <main class="max-w-[1400px] mx-auto p-4 md:p-8">
 
@@ -152,7 +154,7 @@
                     <p class="text-sm text-gray-500 mt-1">Manage system administrators and their access levels</p>
                 </div>
                 <div class="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
-                    <button onclick="switchView('view-role')" class="flex-1 md:flex-none px-4 py-2 bg-transparent border border-indigo-500 text-indigo-400 hover:bg-indigo-500/10 text-sm font-medium rounded-lg transition">
+                    <button type="button" onclick="openRoleCreator()" class="flex-1 md:flex-none px-4 py-2 bg-transparent border border-indigo-500 text-indigo-400 hover:bg-indigo-500/10 text-sm font-medium rounded-lg transition">
                         <i class="fas fa-shield-alt mr-2"></i> Create Role
                     </button>
                     <button onclick="switchView('view-add')" class="flex-1 md:flex-none px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition shadow-lg shadow-blue-500/30">
@@ -451,7 +453,7 @@
                 </button>
             </div>
 
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 <div class="lg:col-span-4 space-y-6">
                     <div class="bg-[#181c2e] border border-gray-800 rounded-xl overflow-hidden shadow-xl">
                         <div class="bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-4">
@@ -479,22 +481,24 @@
                         <div class="bg-[#1e2235] px-6 py-4 border-b border-gray-800">
                             <h3 class="font-semibold text-yellow-500"><i class="fas fa-lock mr-2"></i> Permissions Matrix</h3>
                         </div>
-                        <div class="overflow-x-auto flex-1">
-                            <table class="w-full text-left text-sm text-gray-300">
+                        <div class="overflow-x-auto flex-1 min-w-0" role="region" aria-label="Role permissions matrix" tabindex="0">
+                            <table class="w-full min-w-[850px] text-left text-sm text-gray-300">
                                 <thead class="text-xs uppercase bg-[#22273c] text-gray-500 font-semibold border-b border-gray-700">
                                     <tr>
-                                        <th class="px-6 py-3 w-1/3">Module</th>
-                                        <th class="px-4 py-3 text-center"><i class="far fa-eye mr-1"></i> View</th>
-                                        <th class="px-4 py-3 text-center"><i class="fas fa-plus mr-1"></i> Create</th>
-                                        <th class="px-4 py-3 text-center"><i class="fas fa-pen mr-1"></i> Edit</th>
-                                        <th class="px-4 py-3 text-center"><i class="fas fa-trash mr-1"></i> Delete</th>
+                                        <th class="px-4 py-3 w-1/4">Module</th>
+                                        <th class="px-3 py-3 text-center">View</th>
+                                        <th class="px-3 py-3 text-center">Create</th>
+                                        <th class="px-3 py-3 text-center">Edit</th>
+                                        <th class="px-3 py-3 text-center">Delete</th>
+                                        <th class="px-3 py-3 text-center">Approve</th>
+                                        <th class="px-3 py-3 text-center">Export</th>
                                     </tr>
                                 </thead>
                                 <tbody id="matrixBody" class="divide-y divide-gray-800/50"></tbody>
                             </table>
                         </div>
                         <div id="roleError" class="hidden m-4 p-3 bg-red-500/10 border border-red-500/30 text-red-400 text-sm rounded-lg"></div>
-                        <div class="p-6 bg-[#1e2235] border-t border-gray-800 flex justify-between">
+                        <div class="px-4 py-3 bg-[#1e2235] border-t border-gray-800 flex justify-between">
                             <button onclick="switchView('view-list')" class="px-5 py-2.5 bg-gray-700/50 hover:bg-gray-700 text-white font-medium rounded-lg transition">Cancel</button>
                             <button id="saveRoleBtn" onclick="saveRole()" class="px-6 py-2.5 bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-white font-medium rounded-lg transition shadow-lg shadow-teal-500/30"><i class="fas fa-save mr-2"></i> Create Role</button>
                         </div>
@@ -635,7 +639,8 @@
             "Approvals", "Locations", "Staff", "Payroll", "Assets", "Reports",
             "Tasks", "Attendance", "Stock", "Customers", "Projects", "Categories",
             "Recurring", "Budgets", "Overtime", "Leave", "System Health",
-            "Capitalization Table", "Share Ledger", "Dividend Declaration", "Distributions", "Reserve"
+            "Capitalization Table", "Share Ledger", "Dividend Declaration", "Distributions",
+            "Reserve", "Audit Log", "Funding"
         ];
 
         const ROW_COLORS = [
@@ -697,58 +702,118 @@
             window.location.href = 'login.html';
         }
 
-        function switchView(viewId) {
-            document.querySelectorAll('.view-section').forEach(v => v.classList.remove('active'));
-            document.getElementById(viewId).classList.add('active');
-            document.getElementById('profileDropdown').classList.remove('open');
+        function showAdminPageNotice(message) {
+            let notice = document.getElementById('adminPageNotice');
+            if (!notice) {
+                notice = document.createElement('div');
+                notice.id = 'adminPageNotice';
+                notice.setAttribute('role', 'alert');
+                notice.className = 'mx-3 md:mx-5 mt-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-200';
+                const main = document.querySelector('main');
+                if (main) main.parentNode.insertBefore(notice, main);
+            }
+            notice.textContent = message;
+            notice.classList.remove('hidden');
+        }
 
+        window.openRoleCreator = function openRoleCreator() {
+            const roleView = document.getElementById('view-role');
+            const errorBox = document.getElementById('roleError');
+            if (!roleView) {
+                showAdminPageNotice('The Create Role form is missing. Please refresh the Admin Roles page.');
+                return;
+            }
+            try {
+                currentRoleId = null;
+                document.querySelectorAll('.view-section').forEach(view => {
+                    view.classList.remove('active');
+                    view.style.display = 'none';
+                });
+                roleView.hidden = false;
+                roleView.style.display = 'block';
+                roleView.classList.add('active');
+                const name = document.getElementById('roleName');
+                const description = document.getElementById('roleDesc');
+                const saveButton = document.getElementById('saveRoleBtn');
+                if (name) { name.value = ''; name.disabled = false; }
+                if (description) description.value = '';
+                if (saveButton) { saveButton.disabled = false; saveButton.innerHTML = '<i class="fas fa-save mr-2"></i> Create Role'; }
+                if (errorBox) { errorBox.classList.add('hidden'); errorBox.textContent = ''; }
+                buildMatrix();
+                const matrix = document.getElementById('matrixBody');
+                if (!matrix || matrix.children.length !== MODULES.length) throw new Error('The permissions matrix did not finish rendering. Please retry.');
+                requestAnimationFrame(() => roleView.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+            } catch (error) {
+                console.error('Unable to open Create Role form:', error);
+                if (errorBox) { errorBox.textContent = error?.message || 'Unable to load role permissions.'; errorBox.classList.remove('hidden'); }
+                roleView.hidden = false;
+                roleView.style.display = 'block';
+                roleView.classList.add('active');
+            }
+        };
+
+        function switchView(viewId) {
+            if (viewId === 'view-role') { window.openRoleCreator(); return; }
+            const targetView = document.getElementById(viewId);
+            if (!targetView) { showAdminPageNotice('This Admin Roles section could not be found. Refresh the page and try again.'); return; }
+            document.querySelectorAll('.view-section').forEach(v => { v.classList.remove('active'); v.style.display = ''; });
+            targetView.classList.add('active');
+            const profileDropdown = document.getElementById('profileDropdown');
+            if (profileDropdown) profileDropdown.classList.remove('open');
+            if (viewId === 'view-list') loadUsers();
             if (viewId === 'view-add') {
-                document.getElementById('newAdminName').value = '';
-                document.getElementById('newAdminEmail').value = '';
-                document.getElementById('newAdminPhone').value = '';
-                document.getElementById('newAdminPassword').value = '';
-                document.getElementById('addAdminError').classList.add('hidden');
+                ['newAdminName','newAdminEmail','newAdminPhone','newAdminPassword'].forEach(id => { const field=document.getElementById(id); if(field) field.value=''; });
+                const addError=document.getElementById('addAdminError'); if(addError) addError.classList.add('hidden');
                 populateRoleDropdown('newAdminRole');
             }
-            if (viewId === 'view-role') {
-                currentRoleId = null;
-                document.getElementById('roleName').value = '';
-                document.getElementById('roleDesc').value = '';
-                document.getElementById('roleName').disabled = false;
-                document.getElementById('saveRoleBtn').innerHTML = '<i class="fas fa-save mr-2"></i> Create Role';
-                buildMatrix();
-            }
-            if (viewId === 'view-settings') {
-                loadSettings();
-            }
+            if (viewId === 'view-settings') loadSettings();
+            requestAnimationFrame(() => targetView.scrollIntoView({ behavior: 'smooth', block: 'start' }));
         }
 
         async function checkAuth() {
-            const {
-                data: {
-                    session
-                }
-            } = await supabaseClient.auth.getSession();
+            let session;
+            try {
+                const { data, error } = await supabaseClient.auth.getSession();
+                if (error) throw error;
+                session = data?.session || null;
+            } catch (error) {
+                console.error('Unable to read administrator session:', error);
+                showAdminPageNotice('Your administrator session could not be checked. Refresh the page or sign in again. Details: ' + (error?.message || 'Session check failed.'));
+                return false;
+            }
+
             if (!session) {
                 window.location.href = 'login.html';
                 return false;
             }
 
-            const {
-                data: ur
-            } = await supabaseClient
-                .from('user_roles')
-                .select('role_id, roles(is_full_admin, name)')
-                .eq('user_id', session.user.id)
-                .maybeSingle();
+            let userRoleRows;
+            try {
+                const { data, error } = await supabaseClient
+                    .from('user_roles')
+                    .select('role_id, roles(is_full_admin, name)')
+                    .eq('user_id', session.user.id);
+                if (error) throw error;
+                userRoleRows = data || [];
+            } catch (error) {
+                console.error('Unable to verify administrator role:', error);
+                showAdminPageNotice('Administrator permissions could not be verified. No access has been granted. Refresh the page or contact the system administrator. Details: ' + (error?.message || 'Role lookup failed.'));
+                return false;
+            }
 
-            if (!ur || !ur.roles || !ur.roles.is_full_admin) {
-                document.body.innerHTML = '<h1 style="text-align:center; margin-top:20vh; color:#f0a89f;">Access Denied</h1><p style="text-align:center; color:#7f9bb8;">You must be a Full Administrator to view this page.</p>';
+            const hasFullAdminAccess = userRoleRows.some(row => {
+                const role = Array.isArray(row.roles) ? row.roles[0] : row.roles;
+                return role?.is_full_admin === true;
+            });
+
+            if (!hasFullAdminAccess) {
+                showAdminPageNotice('Access denied. A Full Administrator account is required to manage administrators and permissions.');
                 return false;
             }
 
             const currentEmail = session.user.email || 'Admin';
-            document.getElementById('statCurrent').textContent = currentEmail.split('@')[0];
+            const current = document.getElementById('statCurrent');
+            if (current) current.textContent = currentEmail.split('@')[0];
             return true;
         }
 
@@ -773,17 +838,19 @@
 
         function buildMatrix() {
             const body = document.getElementById('matrixBody');
-            body.innerHTML = MODULES.map((m, index) => {
+            if (!body) throw new Error('The permissions matrix container is missing.');
+            const actions = [
+                ['can_view', 'View'], ['can_create', 'Create'], ['can_edit', 'Edit'],
+                ['can_delete', 'Delete'], ['can_approve', 'Approve'], ['can_export', 'Export']
+            ];
+            body.innerHTML = MODULES.map((moduleName, index) => {
                 const colorClass = ROW_COLORS[index % ROW_COLORS.length];
-                return `
-                <tr class="${colorClass} hover:bg-white/5 transition">
-                    <td class="px-6 py-3 font-medium text-gray-200">${m}</td>
-                    <td class="px-4 py-3 text-center"><input type="checkbox" class="w-4 h-4 accent-blue-500 cursor-pointer" data-module="${m}" data-action="can_view"></td>
-                    <td class="px-4 py-3 text-center"><input type="checkbox" class="w-4 h-4 accent-blue-500 cursor-pointer" data-module="${m}" data-action="can_create"></td>
-                    <td class="px-4 py-3 text-center"><input type="checkbox" class="w-4 h-4 accent-blue-500 cursor-pointer" data-module="${m}" data-action="can_edit"></td>
-                    <td class="px-4 py-3 text-center"><input type="checkbox" class="w-4 h-4 accent-blue-500 cursor-pointer" data-module="${m}" data-action="can_delete"></td>
-                </tr>
-                `;
+                const cells = actions.map(([action, label]) =>
+                    `<td class="px-3 py-3 text-center"><label class="inline-flex items-center justify-center min-w-8 min-h-8 cursor-pointer" aria-label="${label} permission for ${moduleName}"><input type="checkbox" class="w-4 h-4 accent-blue-500 cursor-pointer" data-module="${moduleName}" data-action="${action}"></label></td>`
+                ).join('');
+                return `<tr class="${colorClass} hover:bg-white/5 transition">
+                    <td class="px-4 py-3 font-medium text-gray-200 whitespace-nowrap">${moduleName}</td>${cells}
+                </tr>`;
             }).join('');
         }
 
@@ -795,59 +862,85 @@
             const name = document.getElementById('roleName').value.trim();
             const desc = document.getElementById('roleDesc').value.trim();
             const errBox = document.getElementById('roleError');
-            if (!name) {
-                errBox.textContent = 'Role name is required.';
+            const btn = document.getElementById('saveRoleBtn');
+
+            const showRoleError = (message) => {
+                errBox.textContent = message;
                 errBox.classList.remove('hidden');
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-save mr-2"></i> Create Role';
+            };
+
+            if (!name) {
+                showRoleError('Role name is required.');
+                document.getElementById('roleName').focus();
                 return;
             }
 
-            const btn = document.getElementById('saveRoleBtn');
             btn.disabled = true;
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Saving...';
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Saving role…';
             errBox.classList.add('hidden');
 
-            let roleId = currentRoleId;
-            if (!roleId) {
-                const {
-                    data,
-                    error
-                } = await supabaseClient.from('roles').insert({
-                    name,
-                    description: desc
-                }).select('id').single();
-                if (error) {
-                    errBox.textContent = error.message;
-                    errBox.classList.remove('hidden');
-                    btn.disabled = false;
-                    btn.innerHTML = '<i class="fas fa-save mr-2"></i> Create Role';
-                    return;
+            try {
+                let roleId = currentRoleId;
+                if (!roleId) {
+                    const { data, error } = await supabaseClient
+                        .from('roles')
+                        .insert({ name, description: desc })
+                        .select('id')
+                        .single();
+                    if (error) throw new Error('Could not create role: ' + error.message);
+                    roleId = data.id;
+                } else {
+                    const { error } = await supabaseClient
+                        .from('roles')
+                        .update({ name, description: desc })
+                        .eq('id', roleId);
+                    if (error) throw new Error('Could not update role: ' + error.message);
                 }
-                roleId = data.id;
-            } else {
-                await supabaseClient.from('roles').update({
-                    name,
-                    description: desc
-                }).eq('id', roleId);
+
+                const permissionsByModule = {};
+                document.querySelectorAll('#matrixBody input[type="checkbox"]:checked').forEach(cb => {
+                    const moduleName = cb.dataset.module;
+                    if (!permissionsByModule[moduleName]) {
+                        permissionsByModule[moduleName] = {
+                            role_id: roleId,
+                            module: moduleName,
+                            can_view: false,
+                            can_create: false,
+                            can_edit: false,
+                            can_delete: false,
+                            can_approve: false,
+                            can_export: false
+                        };
+                    }
+                    permissionsByModule[moduleName][cb.dataset.action] = true;
+                });
+
+                const { error: deleteError } = await supabaseClient
+                    .from('role_permissions')
+                    .delete()
+                    .eq('role_id', roleId);
+                if (deleteError) throw new Error('Role saved, but old permissions could not be replaced: ' + deleteError.message);
+
+                const permissionRows = Object.values(permissionsByModule);
+                if (permissionRows.length) {
+                    const { error: permissionError } = await supabaseClient
+                        .from('role_permissions')
+                        .insert(permissionRows);
+                    if (permissionError) throw new Error('Role saved, but permissions could not be saved: ' + permissionError.message);
+                }
+
+                await loadRoles();
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-check mr-2"></i> Role saved';
+                errBox.textContent = 'Role and permissions saved successfully.';
+                errBox.className = 'm-4 p-3 bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-sm rounded-lg';
+                setTimeout(() => switchView('view-list'), 700);
+            } catch (err) {
+                console.error('Role save failed:', err);
+                showRoleError(err.message || 'An unexpected error occurred while saving the role.');
             }
-
-            const permsByModule = {};
-            document.querySelectorAll('#matrixBody input[type="checkbox"]:checked').forEach(cb => {
-                const mod = cb.dataset.module;
-                if (!permsByModule[mod]) permsByModule[mod] = {
-                    role_id: roleId,
-                    module: mod
-                };
-                permsByModule[mod][cb.dataset.action] = true;
-            });
-
-            await supabaseClient.from('role_permissions').delete().eq('role_id', roleId);
-            const permRows = Object.values(permsByModule);
-            if (permRows.length > 0) await supabaseClient.from('role_permissions').insert(permRows);
-
-            btn.disabled = false;
-            btn.innerHTML = '<i class="fas fa-save mr-2"></i> Create Role';
-            switchView('view-list');
-            loadRoles();
         }
 
         window.filterUsers = function(type) {
@@ -1230,11 +1323,15 @@
         });
 
         (async() => {
-            if (await checkAuth()) {
+            try {
+                if (!(await checkAuth())) return;
                 await loadRoles();
                 await loadUsers();
                 const searchInput = document.getElementById('userSearchInput');
                 if (searchInput) searchInput.addEventListener('input', renderUsers);
+            } catch (error) {
+                console.error('Administrator workspace failed to initialize:', error);
+                showAdminPageNotice('The administrator workspace could not finish loading. Refresh the page and try again. Details: ' + (error?.message || 'Unexpected initialization error.'));
             }
         })();
     </script>
