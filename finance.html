@@ -16090,7 +16090,9 @@ function renderSalaryDeductions() {
         const employeeNo = employee?.employeeNumber || '';
         const rate = row.amount_basis === 'percentage' ? Number(row.amount).toLocaleString('en-KE') + '%' : deductionMoney(row.amount);
         const editable = row.is_admin_configured && row.status === 'approved' && !row.applied_at && !row.applied_payroll_item_id;
-        const controls = editable ? '<button type="button" class="btn btn-ghost" data-edit-deduction="' + Number(row.id) + '" style="font-size:.68rem;min-height:32px;padding:5px 9px;"><i class="fas fa-pen"></i> Edit</button>' : '<span style="font-size:.65rem;color:#829bb5;">' + (row.applied_at || row.applied_payroll_item_id ? 'Processed · locked' : 'History only') + '</span>';
+        const editControl = editable ? '<button type="button" class="btn btn-ghost" data-edit-deduction="' + Number(row.id) + '" style="font-size:.68rem;min-height:32px;padding:5px 9px;"><i class="fas fa-pen"></i> Edit</button>' : '<span style="font-size:.65rem;color:#829bb5;">' + (row.applied_at || row.applied_payroll_item_id ? 'Processed · locked' : 'History only') + '</span>';
+        const deleteControl = '<button type="button" class="btn btn-ghost" data-delete-deduction="' + Number(row.id) + '" style="font-size:.68rem;min-height:32px;padding:5px 9px;color:#ff8d96;border-color:rgba(255,100,120,.28);"><i class="fas fa-trash"></i> Delete</button>';
+        const controls = '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' + editControl + deleteControl + '</div>';
         return '<tr><td><strong>' + escapeHTML(employeeName) + '</strong><div style="font-size:.65rem;color:#829bb5;">' + escapeHTML(employeeNo) + '</div></td>' +
             '<td style="max-width:180px;white-space:normal;">' + escapeHTML(row.reason || '') + '<div style="font-size:.62rem;color:#829bb5;margin-top:4px;">' + (row.entry_method === 'mpesa' ? 'M-PESA · ' + escapeHTML(row.mpesa_reference || 'Reference unavailable') : 'Manual entry') + '</div></td>' +
             '<td style="white-space:nowrap;">' + escapeHTML(rate) + '</td><td>' + escapeHTML(row.amount_basis === 'percentage' ? 'Percentage' : 'Fixed') + '</td>' +
@@ -16170,6 +16172,35 @@ function editSalaryDeductionRule(id) {
     document.getElementById('saveDeductionRuleBtn').innerHTML = '<i class="fas fa-save"></i> Update deduction rule';
     document.getElementById('cancelDeductionRuleEditBtn').style.display = 'inline-flex';
     document.getElementById('salaryDeductionRuleForm').scrollIntoView({behavior:'smooth',block:'center'});
+}
+async function deleteSalaryDeduction(id, button) {
+    const row = salaryDeductionRows.find(item => Number(item.id) === Number(id));
+    if (!row) return showToast('This deduction is no longer available. Refresh the list and try again.', 'error');
+    const employee = staff.find(person => Number(person.id) === Number(row.staff_id));
+    const employeeName = employee?.fullName || ('Employee #' + row.staff_id);
+    const reason = window.prompt('Why are you deleting this deduction for ' + employeeName + '? This reason is retained in the audit log.');
+    if (reason === null) return;
+    if (reason.trim().length < 3) return showToast('Enter a deletion reason of at least 3 characters.', 'error');
+    const processed = Boolean(row.applied_at || row.applied_payroll_item_id);
+    const warning = processed
+        ? '\n\nThis deduction has already been applied to payroll. Its historical payslip/payment will NOT be changed; only the separate deduction entry will be removed from the portal and active list.'
+        : '\n\nIt will no longer be included in future payroll calculations and will be removed from the employee portal.';
+    if (!window.confirm('Delete this deduction for ' + employeeName + '?' + warning)) return;
+    if (button) { button.disabled = true; button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Deleting…'; }
+    try {
+        const { data, error } = await supabaseClient.functions.invoke('staff-management', {
+            body: { action: 'delete_salary_deduction', deduction_id: Number(id), reason: reason.trim() }
+        });
+        if (error || !data?.success) throw new Error(data?.error || error?.message || 'Unable to delete deduction.');
+        salaryDeductionRows = salaryDeductionRows.filter(item => Number(item.id) !== Number(id));
+        renderSalaryDeductions();
+        const message = document.getElementById('salaryDeductionsMessage');
+        if (message) message.textContent = 'Deduction deleted. Employee portal and active deduction list have been updated.';
+        showToast('Deduction deleted and removed from the employee portal.', 'success');
+    } catch (error) {
+        if (button) { button.disabled = false; button.innerHTML = '<i class="fas fa-trash"></i> Delete'; }
+        showToast('Could not delete deduction: ' + error.message, 'error');
+    }
 }
 async function saveSalaryDeductionRule(event) {
     event.preventDefault();
@@ -16263,8 +16294,10 @@ async function submitSalaryDeduction(event) {
         });
         document.getElementById('cancelDeductionRuleEditBtn').addEventListener('click', resetDeductionRuleForm);
         document.getElementById('salaryDeductionsBody').addEventListener('click', event => {
-            const button = event.target.closest('[data-edit-deduction]');
-            if (button) editSalaryDeductionRule(button.dataset.editDeduction);
+            const deleteButton = event.target.closest('[data-delete-deduction]');
+            if (deleteButton) { deleteSalaryDeduction(deleteButton.dataset.deleteDeduction, deleteButton); return; }
+            const editButton = event.target.closest('[data-edit-deduction]');
+            if (editButton) editSalaryDeductionRule(editButton.dataset.editDeduction);
         });
     }
     if (!form) return;
