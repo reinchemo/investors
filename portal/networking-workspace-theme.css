@@ -1,0 +1,123 @@
+/* STARLINK Networking Workspace — shared visual theme for My Tasks and Task Review */
+:root{
+  --bg:#030b1b;--panel:#0d1b31;--panel2:#132744;--line:rgba(91,151,210,.27);
+  --text:#f4f8ff;--muted:#a9bdd7;--cyan:#22d3ee;--green:#20d69a;--red:#ff5d72;--orange:#ffb547;
+  --electric:#087cff;--blueglow:rgba(0,132,255,.28);
+}
+html{background:var(--bg);scroll-behavior:smooth}
+body{
+  color:var(--text)!important;
+  background:radial-gradient(ellipse at 12% -10%,rgba(0,133,255,.20),transparent 34%),
+             radial-gradient(ellipse at 94% 12%,rgba(0,210,240,.10),transparent 28%),#030b1b!important;
+  font-family:"DM Sans",Inter,system-ui,-apple-system,"Segoe UI",sans-serif!important;
+  min-height:100vh;
+}
+.layout,.container{width:min(1440px,100%);max-width:1440px;padding:22px 24px 40px!important}
+.header{padding:17px 20px;border:1px solid rgba(56,139,225,.28);border-radius:18px;
+  background:linear-gradient(110deg,rgba(8,26,51,.96),rgba(8,18,39,.93));
+  box-shadow:0 12px 35px rgba(0,0,0,.22),inset 0 1px rgba(255,255,255,.04)}
+.header h1{font-family:Outfit,"DM Sans",sans-serif!important;font-size:clamp(22px,3vw,30px)!important;
+  letter-spacing:-.035em;color:#f7fbff}
+.header h1 i{color:#48cfff;text-shadow:0 0 18px rgba(0,174,255,.55)}
+.header p{font-size:13px!important;color:#b5c8e1!important}
+button,.btn-primary,.btn-secondary{
+  border-radius:12px!important;min-height:42px;font-weight:750!important;
+  transition:transform .18s ease,box-shadow .18s ease,filter .18s ease;
+}
+button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.08)}
+.btn-primary,.task-controls>button:not(.secondary),button[data-action="start"],button[data-action="accept"]{
+  color:#fff!important;background:linear-gradient(115deg,#079ce9,#075bea)!important;
+  box-shadow:0 7px 20px rgba(0,112,255,.25),0 0 15px rgba(0,145,255,.10)}
+.btn-secondary,.secondary{color:#dceaff!important;background:linear-gradient(145deg,#142945,#0d1d35)!important;
+  border:1px solid rgba(94,151,212,.32)!important}
+.stats{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))!important;gap:12px!important}
+.stat{position:relative;overflow:hidden;background:linear-gradient(145deg,#102440,#0a192e)!important;
+  border:1px solid rgba(57,133,205,.35)!important;border-radius:16px!important;padding:16px!important;
+  box-shadow:inset 0 1px rgba(255,255,255,.035),0 8px 24px rgba(0,0,0,.15)}
+.stat:after{content:"";position:absolute;width:90px;height:90px;right:-48px;bottom:-52px;border-radius:50%;background:rgba(0,145,255,.10)}
+.stat small{color:#a9c4e4!important;font-weight:650}
+.stat strong{font:800 27px Outfit,"DM Sans",sans-serif!important;color:#f5f9ff!important}
+.toolbar{gap:10px!important}
+.toolbar input,.toolbar select,input,select,textarea{
+  color:#edf6ff!important;background:#0c1d35!important;border:1px solid rgba(83,142,202,.35)!important;
+  border-radius:12px!important;min-height:46px}
+.toolbar input::placeholder,input::placeholder,textarea::placeholder{color:#91a9c7!important}
+.toolbar input:focus,.toolbar select:focus,input:focus,select:focus,textarea:focus{
+  outline:none;border-color:#12bde9!important;box-shadow:0 0 0 3px rgba(0,180,255,.13),0 0 18px rgba(0,145,255,.08)!important}
+.task-list{gap:17px!important}
+.location-group{border:1px solid #168bc1!important;border-radius:18px!important;padding:13px!important;
+  background:linear-gradient(155deg,rgba(7,30,58,.98),rgba(5,17,36,.98))!important;
+  box-shadow:0 12px 32px rgba(0,0,0,.22),0 0 18px rgba(0,139,225,.06)}
+.location-heading{border-bottom:1px solid rgba(40,176,224,.20)!important;padding:4px 4px 13px!important}
+.location-heading h2{font:800 20px Outfit,"DM Sans",sans-serif!important;color:#f3f8ff}
+.location-heading h2 i{color:#18bff3;text-shadow:0 0 12px rgba(0,175,255,.5)}
+.location-heading small{color:#afc5df!important}
+.location-count{color:#d9f6ff!important;background:linear-gradient(120deg,#07518a,#075bd1)!important;
+  border:1px solid #168fdf!important;border-radius:24px;padding:7px 13px;font-weight:800}
+.location-tasks{gap:10px!important}
+.task{position:relative;background:linear-gradient(145deg,#122541,#0a192e)!important;
+  border:1px solid rgba(80,133,190,.28)!important;border-radius:16px!important;padding:17px!important;
+  box-shadow:0 8px 22px rgba(0,0,0,.20),inset 0 1px rgba(255,255,255,.025)}
+.task.urgent-task{border-left:5px solid #ff5267!important;box-shadow:inset 0 0 22px rgba(255,68,88,.045),0 8px 22px rgba(0,0,0,.20)}
+.task.priority-medium{border-left:5px solid #ffb547!important}
+.task h3{font:750 17px Outfit,"DM Sans",sans-serif!important;color:#f4f8ff}
+.task-description,.description{color:#b9cbe2!important;line-height:1.55}
+.task-number{background:linear-gradient(145deg,#174b83,#12315a)!important;border:1px solid rgba(75,161,245,.28);
+  color:#f4fbff!important;box-shadow:0 4px 12px rgba(0,75,160,.18)}
+.network-chip{background:rgba(0,155,210,.13)!important;border:1px solid rgba(34,211,238,.27)!important;color:#9ceeff!important}
+.team-line{color:#b8cee8!important}
+.meta{color:#b4c8e2!important;gap:10px 15px!important}
+.tag,.location-count{font-weight:750}
+.priority-high,.priority-urgent{color:#ffd3d9!important;background:rgba(190,35,59,.30)!important;border:1px solid rgba(255,87,111,.34)}
+.priority-medium{color:#ffe0a1!important;background:rgba(155,94,13,.25)!important;border:1px solid rgba(255,181,71,.30)}
+.priority-low{color:#a9e9ff!important;background:rgba(0,117,184,.24)!important;border:1px solid rgba(34,184,240,.28)}
+.status-pending{color:#ffd477!important}.status-progress{color:#7ddcff!important}
+.status-completed{color:#75efbd!important}.status-overdue{color:#ff8b9c!important}
+.progress{height:9px!important;background:#253a56!important;border-radius:20px!important}
+.progress div{background:linear-gradient(90deg,#0c91ff,#1dd8f3)!important;box-shadow:0 0 12px rgba(0,178,255,.48)}
+.details{border-color:rgba(86,151,213,.22)!important}
+.details strong{color:#8fb1d7!important;letter-spacing:.045em}
+.details p{color:#edf5ff!important}
+.install-checklist,.review-section,.employee,.task-controls,.pool-section{
+  background:rgba(4,18,37,.55)!important;border:1px solid rgba(38,158,208,.22)!important;border-radius:14px!important;
+  padding:14px!important}
+.install-checklist h4,.task-controls h4{color:#b9edff!important;font:800 13px Outfit,"DM Sans",sans-serif!important}
+.check-item{color:#dcecff!important}
+.check-item input{accent-color:#08baf0!important}
+.evidence-row{gap:9px!important}
+.evidence-links a{color:#65dfff!important}
+.comment-box{gap:9px}
+.comment-history{color:#c3d4e8}
+textarea{color:#edf6ff}
+.message,.loading{color:#bdd1e8!important;background:rgba(11,31,55,.8)!important;border:1px solid rgba(67,142,210,.22);border-radius:12px;padding:14px}
+.footer{color:#7189a8!important;border-top:1px solid rgba(89,139,190,.16);margin-top:28px;padding-top:17px;text-align:center;font-size:11px}
+.employee i,.meta i{color:#42cfff}
+@media(max-width:750px){
+ .layout,.container{padding:13px 11px 28px!important}
+ .header{padding:14px;border-radius:15px;margin-bottom:15px}
+ .header h1{font-size:22px!important}
+ .stats{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;margin-bottom:14px}
+ .stat{padding:12px!important;border-radius:13px!important}
+ .stat strong{font-size:23px!important}
+ .toolbar{display:grid;grid-template-columns:1fr 1fr}
+ .toolbar input{grid-column:1/-1;width:100%;min-width:0}
+ .toolbar select{width:100%;min-width:0}
+ .location-group{padding:9px!important;border-radius:15px!important}
+ .location-heading h2{font-size:16px!important}
+ .location-heading small{font-size:10px}
+ .task{padding:12px!important;border-radius:13px!important}
+ .task-top{gap:8px}
+ .meta{font-size:11px!important;gap:8px 11px!important}
+ .details{grid-template-columns:1fr!important;gap:12px!important}
+ .check-grid{grid-template-columns:1fr!important}
+ .task-controls button{max-width:100%}
+ .actions{width:100%;display:flex;gap:8px}
+ .actions button{flex:1}
+}
+@media(max-width:390px){
+ .toolbar{grid-template-columns:1fr}
+ .toolbar input{grid-column:auto}
+ .location-count{padding:6px 9px;font-size:10px}
+ .task-title-row{gap:7px}
+ .task h3{font-size:15px!important}
+}
