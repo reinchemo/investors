@@ -240,9 +240,7 @@ Deno.serve(async (req: Request) => {
         const { data: assignedStaff, error: assignedStaffError } = await admin.from("staff")
           .select("id,full_name,phone,email").in("id", ids).eq("status", "active").is("deleted_at", null);
         if (assignedStaffError) throw assignedStaffError;
-        const technicianDetails = (assignedStaff || []).map((person: any) =>
-          `${person.full_name || "Technician"} · ${person.phone || "Contact via STARLINK"}`
-        ).join("; ") || "Not available";
+        const technicianNames = (assignedStaff || []).map((person: any) => String(person.full_name || "Technician")).join(", ") || "Not available";
         let issueCategory = ticketRow?.category_code || ticketRow?.subcategory || taskDetails.category_code || taskDetails.title || "Service issue";
         if (ticketRow?.category_code) {
           const { data: configuredIssueCategory } = await admin.from("active_task_categories")
@@ -260,7 +258,7 @@ Deno.serve(async (req: Request) => {
           `Service: ${service}`,
           `Location: ${location}`,
           `Scheduled Date: ${scheduledDate}`,
-          `Assigned Technician(s): ${technicianDetails}`, "",
+          `Assigned Technician(s): ${technicianNames}`, "",
           "Our team will attend to your request as scheduled.", "",
           "Thank you for choosing STARLINK ULTRANET."
         ].join("\\n");
