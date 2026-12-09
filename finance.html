@@ -14078,7 +14078,7 @@ async function openTaskModal(taskId = null) {
                     });
                     if (assignmentError) { err.textContent = '⚠️ Task created, but staff assignment failed: ' + assignmentError.message; err.style.display = 'block'; return; }
                 }
-                if(activeTaskDraftId){await supabaseClient.from('task_drafts').delete().eq('id',activeTaskDraftId);activeTaskDraftId=null;await loadTaskDrafts();}
+                taskDraftSubmissionComplete=true; await clearSubmittedTaskDraft();
                 showToast('✅ Task created: ' + newId, 'success');
             }
 
