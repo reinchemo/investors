@@ -10056,7 +10056,7 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
             snap.tasks.forEach(task => {
                 const key = task.assigneeStaffId ? String(task.assigneeStaffId) : 'Unassigned';
                 if (!taskGroups[key]) taskGroups[key] = { assigned:0, inProgress:0, review:0, approved:0, completed:0, rejected:0, overdue:0, scheduledDates:[] };
-                const g = taskGroups[key]; g.assigned++; if(task.scheduledWorkDate)g.scheduledDates.push(formatScheduledWorkDate(task.scheduledWorkDate));
+                const g = taskGroups[key]; g.assigned++; if(task.scheduledWorkDate)g.scheduledDates.push(formatScheduledWorkDate(task.scheduledWorkDate)); else if(task.ticketReference)g.scheduledDates.push('Awaiting confirmation');
                 if (task.status === 'in_progress') g.inProgress++;
                 if (task.status === 'awaiting_review') g.review++;
                 if (task.status === 'approved') g.approved++;
@@ -13513,7 +13513,7 @@ function openTxnModal(txn = null) {
                                     t.priority === 'normal' ? 'posted' : 'draft';
                 return `<tr style="${rowStyle}">
                     <td class="id-cell">${escapeHTML(t.id)}</td>
-                    <td><a href="#" class="task-title-link" data-id="${escapeHTML(t.id)}" style="color:inherit; text-decoration:none; font-weight:600; border-bottom:1px dotted #5fc7bc;">${escapeHTML(t.title)}</a>${t.scheduledWorkDate ? `<div data-scheduled-date="${escapeHTML(t.scheduledWorkDate)}" style="font-size:.72rem;color:#7fded1;margin-top:4px;"><i class="fas fa-calendar-check"></i> Scheduled: ${escapeHTML(formatScheduledWorkDate(t.scheduledWorkDate))}</div>` : ""}</td>
+                    <td><a href="#" class="task-title-link" data-id="${escapeHTML(t.id)}" style="color:inherit; text-decoration:none; font-weight:600; border-bottom:1px dotted #5fc7bc;">${escapeHTML(t.title)}</a>${t.ticketReference ? `<div data-scheduled-date="${escapeHTML(t.scheduledWorkDate || "")}" style="font-size:.72rem;color:${t.scheduledWorkDate ? "#7fded1" : "#e8b879"};margin-top:4px;"><i class="fas fa-calendar-check"></i> Scheduled: ${escapeHTML(formatScheduledWorkDate(t.scheduledWorkDate))}</div>` : t.scheduledWorkDate ? `<div data-scheduled-date="${escapeHTML(t.scheduledWorkDate)}" style="font-size:.72rem;color:#7fded1;margin-top:4px;"><i class="fas fa-calendar-check"></i> Scheduled: ${escapeHTML(formatScheduledWorkDate(t.scheduledWorkDate))}</div>` : ""}</td>
                     <td>${escapeHTML(getTaskCategoryName(t.categoryCode))}</td>
                     <td>${getTaskAssigneeNames(t).length ? getTaskAssigneeNames(t).map(name => `<span class="status-pill" style="display:inline-block;margin:2px 4px 2px 0;white-space:normal;">${escapeHTML(name)}</span>`).join('') : '—'}</td>
                     <td><span class="status-pill ${priorityPill}">${escapeHTML(t.priority)}</span></td>
