@@ -44,6 +44,30 @@ Deno.serve(async (req: Request) => {
     const htmlEscape = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
     }[ch] || ch));
+    const parseScheduledWorkDate = (value: unknown): string | null => {
+      const date = String(value ?? "").trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+      const parsed = new Date(date + "T00:00:00Z");
+      return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date ? date : null;
+    };
+    const formatScheduledWorkDate = (value: unknown): string => {
+      const date = parseScheduledWorkDate(value);
+      if (!date) return "Not confirmed";
+      const parsed = new Date(date + "T00:00:00Z");
+      const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+      const todayParts: Record<string, string> = {};
+      parts.forEach((part) => todayParts[part.type] = part.value);
+      const today = `${todayParts.year}-${todayParts.month}-${todayParts.day}`;
+      const diff = Math.round((parsed.getTime() - new Date(today + "T00:00:00Z").getTime()) / 86400000);
+      const day = parsed.getUTCDate();
+      const suffix = day % 100 >= 11 && day % 100 <= 13 ? "th" : day % 10 === 1 ? "st" : day % 10 === 2 ? "nd" : day % 10 === 3 ? "rd" : "th";
+      const exact = `${day}${suffix} ${new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" }).format(parsed)} ${parsed.getUTCFullYear()}`;
+      if (diff === 0) return `Today – ${exact}`;
+      if (diff === 1) return `Tomorrow – ${exact}`;
+      if (diff >= 2 && diff <= 6) return `${new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" }).format(parsed)} – ${exact}`;
+      if (diff >= 7 && diff <= 13) return `Next Week – ${exact}`;
+      return exact;
+    };
     const queueTicketAssignmentUpdate = async (ticket: any, message: string, metadata: Record<string, unknown> = {}) => {
       if (!ticket?.customer_phone && !ticket?.customer_email) return { queued: 0 };
       const selected = Array.isArray(ticket.customer_notification_channels) && ticket.customer_notification_channels.length
@@ -58,8 +82,8 @@ Deno.serve(async (req: Request) => {
         <div style="padding:20px 22px;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 10px 10px">
           <p>Hello ${htmlEscape(ticket.customer_name || "Customer")}, your service ticket has been assigned.</p>
           <table role="presentation" style="width:100%;border-collapse:collapse;font-size:14px">
-            ${Object.entries(metadata).filter(([key]) => ["ticket_reference","issue_category","package","location","technicians","ticket_status"].includes(key)).map(([key,value]) =>
-              `<tr><td style="padding:9px 8px;border-bottom:1px solid #edf0f3;color:#64748b;width:38%;font-weight:600">${htmlEscape(({ticket_reference:"Ticket ID",issue_category:"Issue Category",package:"Package",location:"Location",technicians:"Technician Details",ticket_status:"Ticket Status"} as Record<string,string>)[key] || key)}</td><td style="padding:9px 8px;border-bottom:1px solid #edf0f3">${htmlEscape(value)}</td></tr>`
+            ${Object.entries(metadata).filter(([key]) => ["ticket_reference","issue_category","package","location","technicians","ticket_status","scheduled_work_date"].includes(key)).map(([key,value]) =>
+              `<tr><td style="padding:9px 8px;border-bottom:1px solid #edf0f3;color:#64748b;width:38%;font-weight:600">${htmlEscape(({ticket_reference:"Ticket ID",issue_category:"Issue Category",package:"Package",location:"Location",technicians:"Technician Details",ticket_status:"Ticket Status",scheduled_work_date:"Scheduled Work Date"} as Record<string,string>)[key] || key)}</td><td style="padding:9px 8px;border-bottom:1px solid #edf0f3">${htmlEscape(value)}</td></tr>`
             ).join("")}
           </table>
           <p style="margin:18px 0 0">Our technician will coordinate with you regarding the service request.</p>
@@ -97,6 +121,11 @@ Deno.serve(async (req: Request) => {
 
     const queueCustomerUpdate = async (task: any, eventType: string, message: string, metadata: Record<string, unknown> = {}) => {
       if (!task?.customer_phone) return;
+      const scheduledLabel = formatScheduledWorkDate(task.scheduled_work_date);
+      const messageWithSchedule = task.scheduled_work_date
+        ? `${message}\nScheduled Work Date: ${scheduledLabel}`
+        : message;
+      metadata = { ...metadata, scheduled_work_date: task.scheduled_work_date || null, scheduled_work_date_label: scheduledLabel };
       const channels = Array.isArray(task.customer_notification_channels) && task.customer_notification_channels.length
         ? task.customer_notification_channels : ["whatsapp"];
       for (const channel of channels) {
@@ -104,13 +133,13 @@ Deno.serve(async (req: Request) => {
         const dedupeKey = `ticket:${task.id}:${eventType}:${channel}:${task.customer_phone}:${String(metadata.staff_id || metadata.lifecycle || "")}`;
         const { error } = await admin.from("notification_queue").upsert({
           event_type: eventType, channel, recipient_contact: task.customer_phone, dedupe_key: dedupeKey,
-          payload: { message, task_id: task.id, ticket_reference: task.ticket_reference, ...metadata },
+          payload: { message: messageWithSchedule, task_id: task.id, ticket_reference: task.ticket_reference, ...metadata },
           status: "pending", scheduled_for: new Date().toISOString()
         }, { onConflict: "dedupe_key", ignoreDuplicates: true });
         if (error) console.error("Customer ticket notification queue failed", error);
       }
       const { error: historyError } = await admin.from("ticket_communication_history").insert({
-        task_id: task.id, event_type: eventType, message,
+        task_id: task.id, event_type: eventType, message: messageWithSchedule,
         recipient_contact: task.customer_phone, channel: channels.join(","),
         actor_user_id: user.id, metadata
       });
@@ -122,6 +151,8 @@ Deno.serve(async (req: Request) => {
       const customerName = String(body.customer_name || "").trim();
       const customerPhone = String(body.customer_phone || "").trim();
       const complaint = String(body.complaint || body.customer_complaint || "").trim();
+      const scheduledWorkDate = parseScheduledWorkDate(body.scheduled_work_date);
+      if (!scheduledWorkDate) return reply({ error: "Confirm a valid Scheduled Work Date before creating this service ticket." }, 400);
       const issueCategory = String(body.issue_category || "").trim();
       const title = String(body.title || complaint.slice(0, 100) || "Customer service ticket").trim();
       if (!customerName || !customerPhone || !complaint || !issueCategory) return reply({ error: "Customer name, primary phone, reported issue and issue category are required." }, 400);
@@ -143,7 +174,7 @@ Deno.serve(async (req: Request) => {
         customer_alternative_phone: String(body.customer_alternative_phone || "").trim() || null,
         customer_account_id: String(body.customer_account_id || "").trim() || null,
         customer_location: String(body.customer_location || "").trim() || null,
-        customer_complaint: complaint, customer_notification_channels: channels,
+        customer_complaint: complaint, customer_notification_channels: channels, scheduled_work_date: scheduledWorkDate,
         ticket_opened_at: new Date().toISOString(), customer_confirmation_required: false
       }).select("*").single();
       if (error) throw error;
@@ -165,8 +196,20 @@ Deno.serve(async (req: Request) => {
       if ((mode === "single" && ids.length > 1) || (mode === "everyone_must_complete" && ids.length < 2) ||
           (mode === "first_to_claim" || mode === "open_pool") && ids.length !== 0 ||
           ids.some((v: number) => !Number.isSafeInteger(v) || v <= 0)) return reply({ error: "Invalid employee selection." }, 400);
-      const { data: task, error: taskErr } = await admin.from("tasks").select("id,status").eq("id", taskId).is("deleted_at", null).maybeSingle();
+      const { data: task, error: taskErr } = await admin.from("tasks").select("id,status,ticket_reference,scheduled_work_date").eq("id", taskId).is("deleted_at", null).maybeSingle();
       if (taskErr || !task) return reply({ error: "Task not found." }, 404);
+      const requestedDate = body.scheduled_work_date === undefined ? null : parseScheduledWorkDate(body.scheduled_work_date);
+      if (body.scheduled_work_date !== undefined && body.scheduled_work_date !== null && body.scheduled_work_date !== "" && !requestedDate) {
+        return reply({ error: "Enter a valid Scheduled Work Date." }, 400);
+      }
+      const scheduledWorkDateForAssignment = requestedDate || task.scheduled_work_date || null;
+      if (task.ticket_reference && ids.length && !scheduledWorkDateForAssignment) {
+        return reply({ error: "Confirm the customer's installation date before assigning this service ticket." }, 400);
+      }
+      if (requestedDate && requestedDate !== task.scheduled_work_date) {
+        const { error: scheduleError } = await admin.from("tasks").update({ scheduled_work_date: requestedDate, updated_at: new Date().toISOString(), updated_by: user.email || user.id }).eq("id", taskId);
+        if (scheduleError) throw scheduleError;
+      }
       const { data: staff, error: staffErr } = ids.length
         ? await admin.from("staff").select("id").in("id", ids).eq("status", "active").is("deleted_at", null)
         : { data: [], error: null };
@@ -193,7 +236,7 @@ Deno.serve(async (req: Request) => {
       }).eq("id", taskId).is("deleted_at", null);
       if (updateErr) throw updateErr;
       const { data: taskDetails, error: detailErr } = await admin.from("tasks")
-        .select("id,title,description,category_code,subcategory,priority,status,service_status,start_date,deadline,notification_channel,notification_channels,ticket_reference,customer_name,customer_phone,customer_email,customer_location,customer_package,customer_complaint,customer_id,project_id")
+        .select("id,title,description,category_code,subcategory,priority,status,service_status,start_date,deadline,scheduled_work_date,notification_channel,notification_channels,ticket_reference,customer_name,customer_phone,customer_email,customer_location,customer_package,customer_complaint,customer_id,project_id")
         .eq("id", taskId).maybeSingle();
       if (detailErr) throw detailErr;
       const requestedChannels = Array.isArray(body.notification_channels) ? body.notification_channels : [body.notification_channel || taskDetails?.notification_channel || "whatsapp"];
@@ -205,7 +248,7 @@ Deno.serve(async (req: Request) => {
       const isCustomerTicket = Boolean(taskDetails?.ticket_reference);
       if (isCustomerTicket && ids.length && newRows.length) {
         const { data: ticketRow, error: ticketRowError } = await admin.from("tasks")
-          .select("id,ticket_reference,customer_name,customer_phone,customer_email,customer_location,customer_package,customer_notification_channels,customer_complaint,category_code,subcategory,service_status,status,customer_id,project_id")
+          .select("id,ticket_reference,customer_name,customer_phone,customer_email,customer_location,customer_package,customer_notification_channels,customer_complaint,category_code,subcategory,service_status,status,scheduled_work_date,customer_id,project_id")
           .eq("id", taskId).maybeSingle();
         if (ticketRowError) throw ticketRowError;
         let customerEmail = ticketRow?.customer_email || null;
@@ -242,6 +285,7 @@ Deno.serve(async (req: Request) => {
           `Issue Category: ${issueCategory}`,
           `Package: ${packageName || "Not specified"}`,
           `Location: ${location}`,
+          `Scheduled Work Date: ${formatScheduledWorkDate(ticketRow?.scheduled_work_date)}`,
           `Technician Details: ${technicianDetails}`,
           `Ticket Status: ${ticketStatus.replaceAll("_", " ").toUpperCase()}`,
           "",
@@ -251,6 +295,7 @@ Deno.serve(async (req: Request) => {
           ticket_reference: ticketRow?.ticket_reference || taskId,
           issue_category: issueCategory, package: packageName || "Not specified",
           location, technicians: technicianDetails,
+          scheduled_work_date: formatScheduledWorkDate(ticketRow?.scheduled_work_date),
           ticket_status: ticketStatus.replaceAll("_", " ").toUpperCase()
         });
       }
@@ -280,6 +325,7 @@ Deno.serve(async (req: Request) => {
                 `Client: ${taskDetails.customer_name || "Not provided"}`,
                 `Client contact: ${taskDetails.customer_phone || "Not provided"}`,
                 `Location: ${taskDetails.customer_location || "Not provided"}`,
+                `Scheduled Work Date: ${formatScheduledWorkDate(taskDetails.scheduled_work_date)}`,
                 `Issue Category: ${taskDetails.category_code || taskDetails.subcategory || "Not specified"}`,
                 `Reported Issue: ${taskDetails.customer_complaint || taskDetails.description || "Not provided"}`,
                 `Assigned technicians: ${teamList || "Not specified"}`,
@@ -298,7 +344,7 @@ Deno.serve(async (req: Request) => {
               body: isCustomerTicket ? message : `You have been assigned "${taskDetails.title}".${taskDetails.deadline ? ` Deadline: ${taskDetails.deadline}.` : ""} Open My Tasks for details.`,
               link_view: "tasks", link_ref: taskId,
               dedupe_key: isCustomerTicket ? `ticket-team-assigned:${taskId}:${person.id}:${teamFingerprint}` : `task-assigned:${taskId}:${person.id}`,
-              metadata: { task_id: taskId, staff_id: person.id, channels, assigned_technicians: teamNames }
+              metadata: { task_id: taskId, staff_id: person.id, channels, assigned_technicians: teamNames, scheduled_work_date: taskDetails.scheduled_work_date, scheduled_work_date_label: formatScheduledWorkDate(taskDetails.scheduled_work_date) }
             });
             if (portalErr && !String(portalErr.message || "").includes("duplicate")) console.error("Portal task alert failed", portalErr);
           }
@@ -442,7 +488,7 @@ Deno.serve(async (req: Request) => {
       };
       if (customerStateMessages[next]) {
         const { data: customerTicket } = await admin.from("tasks")
-          .select("id,ticket_reference,customer_name,customer_phone,customer_location,customer_notification_channels")
+          .select("id,ticket_reference,customer_name,customer_phone,customer_location,customer_notification_channels,scheduled_work_date")
           .eq("id", taskId).maybeSingle();
         if (customerTicket?.customer_phone) {
           const firstName = String(employee.full_name || "Technician").trim().split(/\\s+/)[0];
