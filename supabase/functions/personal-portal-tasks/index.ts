@@ -93,7 +93,7 @@ Deno.serve(async (req) => {
       const taskIds = [...new Set((assignmentRows || []).map((row: any) => String(row.task_id)))];
       const { data: primaryTasks, error: tasksError } = await admin
         .from("tasks")
-        .select("id, title, description, priority, status, progress_pct, start_date, deadline, instructions, expected_result, notes, created_at, updated_at, ticket_reference, customer_name, customer_phone, customer_alternative_phone, customer_account_id, customer_location, customer_complaint, service_status")
+        .select("id, title, description, priority, status, progress_pct, start_date, deadline, instructions, expected_result, notes, created_at, updated_at, scheduled_work_date, ticket_reference, customer_name, customer_phone, customer_alternative_phone, customer_account_id, customer_location, customer_complaint, service_status")
         .eq("assignee_staff_id", staffId).is("deleted_at", null)
         .order("created_at", { ascending: false }).limit(300);
       if (tasksError) throw tasksError;
@@ -101,7 +101,7 @@ Deno.serve(async (req) => {
       if (taskIds.length) {
         const { data: additionalTasks, error: additionalError } = await admin
           .from("tasks")
-          .select("id, title, description, priority, status, progress_pct, start_date, deadline, instructions, expected_result, notes, created_at, updated_at, ticket_reference, customer_name, customer_phone, customer_alternative_phone, customer_account_id, customer_location, customer_complaint, service_status")
+          .select("id, title, description, priority, status, progress_pct, start_date, deadline, instructions, expected_result, notes, created_at, updated_at, scheduled_work_date, ticket_reference, customer_name, customer_phone, customer_alternative_phone, customer_account_id, customer_location, customer_complaint, service_status")
           .in("id", taskIds).is("deleted_at", null)
           .order("created_at", { ascending: false }).limit(300);
         if (additionalError) throw additionalError;
