@@ -13773,13 +13773,15 @@ async function openTaskModal(taskId = null) {
 
         function closeTaskModal() {
             clearTimeout(taskDraftTimer);
-            persistTaskDraft(false);
+            if (!taskDraftSubmissionComplete) persistTaskDraft(false);
             document.getElementById('taskModal').classList.remove('show');
             editingTaskId = null;
+            taskDraftSubmissionComplete = false;
         }
 
         // Private task drafts: autosaved to Supabase and never submitted as active tasks.
         let activeTaskDraftId = null, taskDraftResumeId = null, taskDraftTimer = null, taskDraftAttachments = [], taskDraftCache = [];
+        let taskDraftSaveInFlight = Promise.resolve(), taskDraftSubmissionComplete = false;
         const TASK_DRAFT_FIELDS = ['tskIsCustomerTicket','tskScheduledWorkDate','tskCustomerName','tskCustomerPhone','tskCustomerAltPhone','tskCustomerEmail','tskCustomerPackage','tskCustomerAccount','tskCustomerLocation','tskCustomerComplaint','tskTitle','tskDescription','tskCategory','tskPriority','tskReviewer','tskLocation','tskStartDate','tskDeadline','tskInstructions','tskExpectedResult','tskNotes'];
         function captureTaskDraft() {
             const payload = {};
@@ -13823,7 +13825,26 @@ async function openTaskModal(taskId = null) {
             const s=document.getElementById('taskDraftSaveStatus');if(s)s.textContent='Draft saved automatically';
             if(showMessage)showToast('Draft saved. No task or notification was created.','success');
         }
-        function scheduleTaskDraftSave(){clearTimeout(taskDraftTimer);const s=document.getElementById('taskDraftSaveStatus');if(s)s.textContent='Saving draft…';taskDraftTimer=setTimeout(()=>persistTaskDraft(false),700);}
+        function scheduleTaskDraftSave(){clearTimeout(taskDraftTimer);const s=document.getElementById('taskDraftSaveStatus');if(s)s.textContent='Saving draft…';taskDraftTimer=setTimeout(()=>{taskDraftSaveInFlight=persistTaskDraft(false).catch(error=>console.error('Draft autosave failed',error));},700);}
+        async function clearSubmittedTaskDraft(){
+            // Stop delayed autosaves and wait for any already-started save before deleting.
+            clearTimeout(taskDraftTimer);taskDraftTimer=null;
+            await taskDraftSaveInFlight;
+            const draftId=activeTaskDraftId||taskDraftResumeId;
+            if(draftId){
+                const {error}=await supabaseClient.from('task_drafts').delete().eq('id',draftId);
+                if(error){
+                    console.error('Submitted task draft cleanup failed',error);
+                    showToast('Task submitted, but its saved draft could not be removed. Please delete the leftover draft manually.','error');
+                    return false;
+                }
+            }
+            activeTaskDraftId=null;taskDraftResumeId=null;taskDraftAttachments=[];
+            const status=document.getElementById('taskDraftSaveStatus');
+            if(status)status.textContent='Task submitted — draft cleared';
+            await loadTaskDrafts();
+            return true;
+        }
         async function openTaskDrafts(){
             await loadTaskDrafts();const m=document.getElementById('taskDraftsModal'),list=document.getElementById('taskDraftsList');if(!m||!list)return;
             list.innerHTML=taskDraftCache.length?taskDraftCache.map(d=>'<div style="display:flex;justify-content:space-between;gap:10px;padding:12px;border:1px solid rgba(120,200,220,.18);border-radius:10px;margin:8px 0;"><div><strong>'+escapeHTML(d.title)+'</strong><div style="color:#91a3bd;font-size:.75rem;">'+escapeHTML(formatTimestamp(d.updated_at))+'</div></div><div><button class="save" type="button" onclick="resumeTaskDraft(\''+d.id+'\')">Resume</button> <button class="cancel" type="button" onclick="deleteTaskDraft(\''+d.id+'\')">Delete</button></div></div>').join(''):'<p>No saved drafts yet.</p>';
@@ -14001,7 +14022,7 @@ async function openTaskModal(taskId = null) {
                         err.style.display = 'block'; return;
                     }
                 }
-                if(activeTaskDraftId){await supabaseClient.from('task_drafts').delete().eq('id',activeTaskDraftId);activeTaskDraftId=null;await loadTaskDrafts();}
+                taskDraftSubmissionComplete=true; await clearSubmittedTaskDraft();
                 showToast('Customer ticket created: ' + ticketResult.ticket_reference, 'success');
                 await fetchTasksFromCloud(); closeTaskModal(); renderTasks(); return;
             }
@@ -14057,7 +14078,7 @@ async function openTaskModal(taskId = null) {
                     });
                     if (assignmentError) { err.textContent = '⚠️ Task created, but staff assignment failed: ' + assignmentError.message; err.style.display = 'block'; return; }
                 }
-                if(activeTaskDraftId){await supabaseClient.from('task_drafts').delete().eq('id',activeTaskDraftId);activeTaskDraftId=null;await loadTaskDrafts();}
+                taskDraftSubmissionComplete=true; await clearSubmittedTaskDraft();
                 showToast('✅ Task created: ' + newId, 'success');
             }
 
