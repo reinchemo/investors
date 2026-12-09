@@ -143,13 +143,24 @@ Deno.serve(async (req) => {
       .from("tasks")
       .select("id, title, status, progress_pct, assignee_staff_id, deleted_at")
       .eq("id", taskId)
-      .eq("assignee_staff_id", staffId)
       .is("deleted_at", null)
       .maybeSingle();
 
     if (taskError) throw taskError;
 
     if (!task) {
+      return response({ error: "Task not found or not assigned to your account." }, 404);
+    }
+    // Secondary technicians are allowed to update tasks explicitly assigned to them.
+    let isAssigned = String(task.assignee_staff_id || "") === String(staffId);
+    if (!isAssigned) {
+      const { data: assignment, error: assignmentError } = await admin
+        .from("task_assignments").select("task_id")
+        .eq("task_id", taskId).eq("staff_id", staffId).maybeSingle();
+      if (assignmentError) throw assignmentError;
+      isAssigned = !!assignment;
+    }
+    if (!isAssigned) {
       return response({ error: "Task not found or not assigned to your account." }, 404);
     }
 
@@ -311,7 +322,7 @@ Deno.serve(async (req) => {
         .from("tasks")
         .update(updateValues)
         .eq("id", taskId)
-        .eq("assignee_staff_id", staffId)
+        .eq("id", taskId)
         .eq("status", task.status)
         .is("deleted_at", null)
         .select("id, title, status, progress_pct, updated_at")
