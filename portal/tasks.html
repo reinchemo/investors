@@ -1032,6 +1032,17 @@
             }
         }
 
+        async function uploadTaskEvidence(taskId){
+            const input=el("evidence-"+taskId),file=input?.files?.[0];
+            if(!file){alert("Choose an installation photo first.");return;}
+            if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>10*1024*1024){alert("Upload a JPG, PNG or WebP image up to 10 MB.");return;}
+            try{const auth=await db.auth.getUser();if(auth.error||!auth.data.user)throw new Error("Session expired. Sign in again.");
+                const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,"_").slice(-80),path=auth.data.user.id+"/"+taskId+"/"+Date.now()+"_"+safe;
+                const uploaded=await db.storage.from("task-evidence").upload(path,file,{contentType:file.type,upsert:false});if(uploaded.error)throw uploaded.error;
+                await taskAction({action:"add_evidence",task_id:taskId,file_path:path});input.value="";await loadTaskComments(taskId);alert("Installation photo uploaded.");
+            }catch(error){alert(error.message||"Photo upload failed.");}
+        }
+
         /* =========================================
            LOAD TASK COMMENTS
         ========================================= */
@@ -1052,15 +1063,20 @@
                 });
 
                 const comments = result.comments || [];
-
-                if (!comments.length) {
+                const saved=comments.filter(c=>c.kind==="installation_checklist").slice(-1)[0];
+                const checklistWrap=document.querySelector('[data-checklist="'+CSS.escape(String(taskId))+'"]');
+                if(saved&&checklistWrap){try{const state=JSON.parse(saved.body||"[]");checklistWrap.querySelectorAll("[data-check-key]").forEach(box=>box.checked=!!state.find(x=>x.key===box.dataset.checkKey)?.done);}catch(_){}}
+                const evidenceWrap=el("evidence-links-"+taskId);
+                if(evidenceWrap){const evidence=comments.filter(c=>c.kind==="task_evidence");const links=await Promise.all(evidence.map(async item=>{const signed=await db.storage.from("task-evidence").createSignedUrl(item.body,3600);return signed.data?.signedUrl?'<a target="_blank" rel="noopener" href="'+escapeHTML(signed.data.signedUrl)+'"><i class="fa-solid fa-image"></i> '+escapeHTML(formatDate(item.created_at))+' photo</a>':"";}));evidenceWrap.innerHTML=links.filter(Boolean).join("");}
+                const visible=comments.filter(c=>!["installation_checklist","task_evidence"].includes(c.kind));
+                if (!visible.length) {
                     container.innerHTML =
                         '<p class="task-description">No updates yet.</p>';
 
                     return;
                 }
 
-                container.innerHTML = comments.map(function(comment) {
+                container.innerHTML = visible.map(function(comment) {
 
                     const created = comment.created_at ?
                         new Date(comment.created_at).toLocaleString("en-KE") :
@@ -1120,6 +1136,13 @@
                 );
             });
 
+            const view = el("viewFilter").value;
+            filtered.sort((a,b) => {
+                if(view==="urgent" && isUrgent(a)!==isUrgent(b)) return isUrgent(a)?-1:1;
+                if(view==="location"){const loc=taskLocation(a).localeCompare(taskLocation(b));if(loc)return loc;}
+                return receivedAt(a)-receivedAt(b); // FIFO within each location
+            });
+
             if (!filtered.length) {
 
                 el("taskList").innerHTML = "";
@@ -1135,7 +1158,7 @@
 
             el("message").style.display = "none";
 
-            el("taskList").innerHTML = filtered.map(function(task) {
+            el("taskList").innerHTML = filtered.map(function(task,index) {
 
                 const taskId = String(task.id);
                 const taskStatus = normalise(task.status);
@@ -1283,13 +1306,23 @@
                     formatDate(task.created_at) :
                     "Not specified";
 
+                const locName=taskLocation(task);
+                const prevLoc=index?taskLocation(filtered[index-1]):"";
+                const openGroup=view==="location" && locName!==prevLoc;
+                const closeGroup=view==="location" && (index===filtered.length-1 || taskLocation(filtered[index+1])!==locName);
+                const team=Array.isArray(task.assigned_technicians)?task.assigned_technicians:[];
+                const tags=networkTags(task);
+                const checklist=isNetworkingTask(task)?`
+                <section class="install-checklist" data-checklist="${escapeHTML(taskId)}"><h4><i class="fa-solid fa-list-check"></i> INSTALLATION CHECKLIST</h4><div class="check-grid">${CHECKLIST_ITEMS.map(item=>`<label class="check-item"><input type="checkbox" data-check-task="${escapeHTML(taskId)}" data-check-key="${item.key}"><span>${item.label}</span></label>`).join("")}</div></section>`:"";
                 return `
-        <article class="task">
+        ${openGroup? `<section class="location-group"><div class="location-heading"><div><h2><i class="fa-solid fa-location-dot"></i> ${escapeHTML(locName)}</h2><small>Same location · FIFO — oldest received first</small></div><span class="location-count">${filtered.filter(t=>taskLocation(t)===locName).length} tasks · ${filtered.filter(t=>taskLocation(t)===locName&&isUrgent(t)).length} urgent</span></div><div class="location-tasks">`:""}
+        <article class="task ${isUrgent(task)?"urgent-task":""}">
 
             <div class="task-top">
 
                 <div>
-                    <h3>${escapeHTML(task.title)}</h3>
+                    <div class="task-title-row"><span class="task-number">${index+1}</span><div><h3>${escapeHTML(task.title)}</h3>${tags.length?`<div class="network-tags">${tags.map(tag=>`<span class="network-chip">${escapeHTML(tag)}</span>`).join("")}</div>`:""}</div></div>
+                    ${team.length?`<div class="team-line"><i class="fa-solid fa-users"></i> Team: ${escapeHTML(team.join(", "))}</div>`:""}
 
                     <div class="task-description">
                         ${escapeHTML(
@@ -1383,6 +1416,7 @@
 
             </div>
 
+            ${checklist}
             <div class="task-controls">
 
                 <h4>
@@ -1392,6 +1426,8 @@
 
                 ${controls}
 
+                <div class="evidence-row"><input type="file" accept="image/jpeg,image/png,image/webp" id="evidence-${escapeHTML(taskId)}" aria-label="Upload installation photo"><button class="secondary" data-action="evidence" data-id="${escapeHTML(taskId)}"><i class="fa-solid fa-camera"></i> Upload Photo</button></div>
+                <div class="evidence-links" id="evidence-links-${escapeHTML(taskId)}"></div>
                 <div class="comment-box">
 
                     <input
@@ -1422,6 +1458,7 @@
             </div>
 
         </article>
+        ${closeGroup?"</div></section>":""}
         `;
 
             }).join("");
@@ -1460,6 +1497,9 @@
                             if (action === "comment") {
                                 await addTaskComment(taskId);
                             }
+                            if (action === "evidence") {
+                                await uploadTaskEvidence(taskId);
+                            }
 
                             if (action === "resume") {
                                 await startTask(taskId);
@@ -1472,6 +1512,12 @@
                     });
 
                 });
+
+            el("taskList").querySelectorAll("[data-check-task]").forEach(input=>input.addEventListener("change",async()=>{
+                const id=input.dataset.checkTask,wrap=el("taskList").querySelector('[data-checklist="'+CSS.escape(id)+'"]');
+                const items=Array.from(wrap.querySelectorAll("[data-check-key]")).map(box=>({key:box.dataset.checkKey,done:box.checked}));
+                input.disabled=true;try{await taskAction({action:"update_checklist",task_id:id,items});}catch(error){input.checked=!input.checked;alert(error.message||"Checklist could not be saved.");}finally{input.disabled=false;}
+            }));
 
             /* Load comments for displayed tasks */
 
@@ -1495,6 +1541,7 @@
         el("priorityFilter").addEventListener("change", function() {
             renderTasks();
         });
+        el("viewFilter").addEventListener("change",renderTasks);
 
         /* =========================================
            NAVIGATION
