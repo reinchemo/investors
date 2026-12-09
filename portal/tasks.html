@@ -487,6 +487,8 @@
 
             <div class="stat">
                 <small>Urgent</small><strong id="urgent">0</strong>
+            </div>
+            <div class="stat">
                 <small>Pending</small>
                 <strong id="pending">0</strong>
             </div>
@@ -1125,7 +1127,12 @@
                     task.description,
                     task.instructions,
                     task.expected_result,
-                    task.notes
+                    task.notes,
+                    task.ticket_reference,
+                    task.customer_name,
+                    task.customer_location,
+                    task.customer_complaint,
+                    task.service_status
                 ].join(" ").toLowerCase();
 
                 return (
