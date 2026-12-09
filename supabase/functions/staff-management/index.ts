@@ -73,10 +73,61 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    if (action === "delete_salary_deduction") {
+      const deductionId = Number(body.deduction_id);
+      const reason = String(body.reason || "").trim().slice(0, 500);
+      if (!Number.isSafeInteger(deductionId) || deductionId <= 0) return reply({ error: "Select a valid deduction record." }, 400);
+      if (reason.length < 3) return reply({ error: "A deletion reason of at least 3 characters is required." }, 400);
+
+      const { data: existing, error: existingError } = await admin.from("staff_salary_deductions")
+        .select("id,staff_id,amount,reason,deduction_type,effective_period,status,applied_at,applied_payroll_item_id,created_by")
+        .eq("id", deductionId).maybeSingle();
+      if (existingError) throw existingError;
+      if (!existing || existing.status === "cancelled") return reply({ error: "Deduction not found or already deleted." }, 404);
+
+      const cancelledAt = new Date().toISOString();
+      const { data: deleted, error: deleteError } = await admin.from("staff_salary_deductions")
+        .update({ status: "cancelled", cancelled_by: callerId, cancelled_at: cancelledAt, cancellation_reason: reason })
+        .eq("id", deductionId).neq("status", "cancelled")
+        .select("id,staff_id,status,cancelled_at,applied_at,applied_payroll_item_id").maybeSingle();
+      if (deleteError) throw deleteError;
+      if (!deleted) return reply({ error: "The deduction was already deleted. Refresh the list." }, 409);
+
+      // Remove the matching record-created notification from the employee portal inbox.
+      const { error: notificationError } = await admin.from("notifications")
+        .delete().eq("dedupe_key", "salary-deduction:" + deductionId);
+      if (notificationError) console.error("Deduction deleted; linked portal notification could not be removed:", notificationError.message);
+
+      try {
+        await admin.from("audit_log").insert({
+          actor: callerId,
+          action: "SALARY_DEDUCTION_DELETED",
+          module: "Payroll",
+          entity_id: String(deductionId),
+          record_before: existing,
+          record_after: { status: "cancelled", cancelled_at: cancelledAt, payroll_history_preserved: Boolean(existing.applied_at || existing.applied_payroll_item_id) },
+          changed_fields: ["status", "cancelled_by", "cancelled_at", "cancellation_reason"],
+          reason,
+          device_info: request.headers.get("user-agent"),
+        });
+      } catch (auditError) {
+        console.error("Salary deduction deletion audit failed:", auditError);
+      }
+
+      return reply({
+        success: true,
+        deduction: deleted,
+        payroll_history_preserved: Boolean(existing.applied_at || existing.applied_payroll_item_id),
+        portal_notification_removed: !notificationError,
+        message: "Deduction deleted from active records and employee portal. Existing payroll history was preserved."
+      });
+    }
+
     if (action === "list_salary_deductions") {
       const { data, error } = await admin
         .from("staff_salary_deductions")
         .select("id,staff_id,amount,amount_basis,is_admin_configured,ends_period,reason,deduction_type,effective_period,status,created_at,created_by,applied_at,applied_payroll_item_id,entry_method,mpesa_reference,mpesa_date")
+        .neq("status", "cancelled")
         .order("created_at", { ascending: false })
         .limit(500);
       if (error) throw error;
