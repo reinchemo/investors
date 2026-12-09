@@ -47,14 +47,14 @@ Deno.serve(async (req: Request) => {
     const formatWorkDate = (value: unknown) => {
       if (!value) return "Not specified";
       const raw = String(value);
-      const date = new Date(/^\\d{4}-\\d{2}-\\d{2}$/.test(raw) ? `${raw}T12:00:00Z` : raw);
+      const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T12:00:00Z` : raw);
       if (Number.isNaN(date.getTime())) return raw;
       return new Intl.DateTimeFormat("en-KE", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Nairobi" }).format(date);
     };
     const formatDeadline = (value: unknown) => {
       if (!value) return "Not specified";
       const raw = String(value);
-      if (/^\\d{4}-\\d{2}-\\d{2}$/.test(raw)) return formatWorkDate(raw);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return formatWorkDate(raw);
       const date = new Date(raw);
       if (Number.isNaN(date.getTime())) return raw;
       return new Intl.DateTimeFormat("en-KE", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Africa/Nairobi" }).format(date);
@@ -261,7 +261,7 @@ Deno.serve(async (req: Request) => {
           `Assigned Technician(s): ${technicianNames}`, "",
           "Our team will attend to your request as scheduled.", "",
           "Thank you for choosing STARLINK ULTRANET."
-        ].join("\\n");
+        ].join("\n");
         await queueTicketAssignmentUpdate({ ...ticketRow, customer_email: customerEmail }, customerMessage, {
           ticket_reference: ticketRow?.ticket_reference || taskId,
           service, location, scheduled_date: scheduledDate, technicians: technicianNames
@@ -299,10 +299,10 @@ Deno.serve(async (req: Request) => {
                 `Priority: ${String(taskDetails.priority || "Normal").toUpperCase()}`,
                 `Assigned To: ${person.full_name || "Technician"}`,
                 `Other Technicians: ${colleagues.length ? colleagues.join(", ") : "None"}`
-              ].join("\\n")
+              ].join("\n")
             : "";
           const message = isCustomerTicket
-            ? `STARLINK TASK ASSIGNED\\n${ticketDetails}\\n\\nPlease coordinate with your team, attend to the assignment and update progress through My Tasks.\\n\\nPortal: https://reinchemo.github.io/investors/portal/tasks.html`
+            ? `STARLINK TASK ASSIGNED\n${ticketDetails}\n\nPlease coordinate with your team, attend to the assignment and update progress through My Tasks.\n\nPortal: https://reinchemo.github.io/investors/portal/tasks.html`
             : `STARLINK task assigned: ${taskDetails.title}. Priority: ${taskDetails.priority || "Normal"}. ${taskDetails.deadline ? `Deadline: ${formatDeadline(taskDetails.deadline)}. ` : ""}Open your employee portal to view instructions and update progress.`;
           const portalUserId = userByStaff.get(Number(person.id));
           if (portalUserId) {
