@@ -335,16 +335,19 @@ Deno.serve(async (req: Request) => {
                 `Your assignment: ${person.full_name || "Technician"}`
               ].join("\n")
             : "";
-          const message = isCustomerTicket
+          const baseMessage = isCustomerTicket
             ? `STARLINK SERVICE TICKET ASSIGNED\n${ticketDetails}\nOther technicians: ${colleagues.length ? colleagues.join(", ") : "None"}\nPriority: ${taskDetails.priority || "Normal"}\n${taskDetails.deadline ? `Deadline: ${taskDetails.deadline}\n` : ""}Please coordinate with the other assigned technicians and update the job through My Tasks.`
             : `STARLINK task assigned: ${taskDetails.title}. Priority: ${taskDetails.priority || "Normal"}. ${taskDetails.deadline ? `Deadline: ${taskDetails.deadline}. ` : ""}Open your employee portal to view instructions and update progress.`;
+          const message = taskDetails.scheduled_work_date && !isCustomerTicket
+            ? `${baseMessage}\nScheduled Work Date: ${formatScheduledWorkDate(taskDetails.scheduled_work_date)}`
+            : baseMessage;
           const portalUserId = userByStaff.get(Number(person.id));
           if (portalUserId) {
             const { error: portalErr } = await admin.from("notifications").insert({
               recipient_user_id: portalUserId, kind: "task_assigned",
               severity: taskDetails.priority === "urgent" ? "warning" : "info",
               title: isCustomerTicket ? `Ticket assigned: ${taskDetails.ticket_reference}` : "New task assigned",
-              body: isCustomerTicket ? message : `You have been assigned "${taskDetails.title}".${taskDetails.deadline ? ` Deadline: ${taskDetails.deadline}.` : ""} Open My Tasks for details.`,
+              body: isCustomerTicket ? message : `You have been assigned "${taskDetails.title}".${taskDetails.deadline ? ` Deadline: ${taskDetails.deadline}.` : ""}${taskDetails.scheduled_work_date ? ` Scheduled Work Date: ${formatScheduledWorkDate(taskDetails.scheduled_work_date)}.` : ""} Open My Tasks for details.`,
               link_view: "tasks", link_ref: taskId,
               dedupe_key: isCustomerTicket ? `ticket-team-assigned:${taskId}:${person.id}:${teamFingerprint}` : `task-assigned:${taskId}:${person.id}`,
               metadata: { task_id: taskId, staff_id: person.id, channels, assigned_technicians: teamNames, scheduled_work_date: taskDetails.scheduled_work_date, scheduled_work_date_label: formatScheduledWorkDate(taskDetails.scheduled_work_date) }
