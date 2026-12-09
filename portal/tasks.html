@@ -653,6 +653,7 @@
         function receivedAt(task){const n=new Date(task.created_at||task.start_date||0).getTime();return Number.isFinite(n)?n:0;}
         function isUrgent(task){return ["urgent","critical","high"].includes(normalise(task.priority));}
         function networkTags(task){const t=[task.title,task.description,task.instructions,task.expected_result].join(" ").toLowerCase();return [...new Set([["pppoe","PPPoE"],["gpon","GPON / Fibre"],["fibre","Fibre"],["router","Router"],["wifi","WiFi"],["wi-fi","WiFi"],["cable","Cabling"],["signal","Signal testing"],["installation","Installation"]].filter(x=>t.includes(x[0])).map(x=>x[1]))];}
+        function isNetworkingTask(task){return networkTags(task).length>0;}
         function isOverdue(task) {
             if (!task.deadline) return false;
 
