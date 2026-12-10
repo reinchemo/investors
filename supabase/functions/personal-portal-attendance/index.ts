@@ -347,14 +347,14 @@ Deno.serve(async (req) => {
       const reason = String(body.reason || "").trim();
       const parseKenyaLocal = (value: unknown): string | null => {
         if (typeof value !== "string") return null;
-        const match = value.match(/^(\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})$/);
+        const match = value.match(/^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})$/);
         if (!match) return null;
         const [, y, mo, d, h, mi] = match;
         const iso = `${y}-${mo}-${d}T${h}:${mi}:00+03:00`;
         const ms = Date.parse(iso);
         return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
       };
-      if (!/^\d{4}-\\d{2}-\\d{2}$/.test(attendanceDate) ||
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(attendanceDate) ||
           !reason || reason.length < 5 || reason.length > 1000) {
         return response({ error: "Select the missed date and provide a reason of at least 5 characters." }, 400);
       }
@@ -507,7 +507,7 @@ Deno.serve(async (req) => {
       const targetStaffId = Number(body.staff_id);
       const requestedDate = String(body.date || "");
       if (!Number.isSafeInteger(targetStaffId) || targetStaffId <= 0 ||
-          !/^\d{4}-\\d{2}-\\d{2}$/.test(requestedDate)) {
+          !/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) {
         return response({ error: "Select an employee and a valid attendance date." }, 400);
       }
       const { data: target, error: targetError } = await admin.from("staff")
