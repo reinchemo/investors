@@ -14999,7 +14999,7 @@ async function openTaskModal(taskId = null) {
             const staffId = Number(document.getElementById("adminAttendanceStaff")?.value || 0);
             const date = document.getElementById("attendanceDate")?.value || attendanceKenyaDate();
             if (!staffId) return showToast("Select an employee first.", "error");
-            if (!/^\d{4}-\\d{2}-\\d{2}$/.test(date)) return showToast("Select a valid attendance date.", "error");
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return showToast("Select a valid attendance date.", "error");
             const employee = staff.find(x => Number(x.id) === staffId);
             const label = employee?.fullName || employee?.full_name || ("Staff #" + staffId);
             if (!confirm("Mark " + label + " absent for " + attendanceDateText(date) + "? This will create an absence record for the selected date.")) return;
