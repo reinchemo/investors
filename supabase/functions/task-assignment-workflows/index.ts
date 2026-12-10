@@ -270,7 +270,7 @@ Deno.serve(async (req: Request) => {
 
       // Notify every active technician on a customer ticket, not just newly-added rows.
       // Ordinary tasks retain new-assignee-only notifications.
-      const isCustomerTicket = Boolean(taskDetails?.ticket_reference);
+      // Reuse isCustomerTicket declared above for the customer notification block.
       const notificationTargetIds = isCustomerTicket ? ids : newRows.map((row: any) => Number(row.staff_id));
       if (notificationTargetIds.length && taskDetails) {
         const { data: recipients, error: recipientErr } = await admin.from("staff")
