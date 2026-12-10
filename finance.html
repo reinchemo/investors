@@ -4073,7 +4073,8 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                 <select id="adminAttendanceStaff" style="min-width:220px;flex:1;"><option value="">Select employee</option></select>
                 <button class="btn btn-primary" id="adminAttendanceCheckIn"><i class="fas fa-right-to-bracket"></i> Admin check-in</button>
                 <button class="btn btn-ghost" id="adminAttendanceCheckOut"><i class="fas fa-right-from-bracket"></i> Admin check-out</button>
-                <span class="muted" style="font-size:.72rem;">Uses current Kenya time. New entries remain pending until approved.</span>
+                <button class="btn btn-danger" id="adminAttendanceAbsent"><i class="fas fa-user-xmark"></i> Mark absent</button>
+                <span class="muted" style="font-size:.72rem;">Check-in/out uses current Kenya time. Absence is recorded for the selected attendance date.</span>
             </div>
                         <div class="table-section">
                 <div class="table-section-header">
@@ -14931,7 +14932,7 @@ async function openTaskModal(taskId = null) {
                     <td>${escapeHTML(person.employee_number || "—")}</td>
                     <td style="font-family:'JetBrains Mono',monospace;">${attendanceTime(r.check_in)}</td>
                     <td style="font-family:'JetBrains Mono',monospace;">${attendanceTime(r.check_out)}</td>
-                    <td><span style="display:inline-block;padding:.3rem .55rem;border-radius:20px;font-size:.7rem;font-weight:700;text-transform:capitalize;background:${r.status === "approved" ? "rgba(62,214,160,.14)" : r.status === "rejected" ? "rgba(255,113,133,.14)" : "rgba(255,189,105,.14)"};color:${r.status === "approved" ? "#73e2b8" : r.status === "rejected" ? "#ff9eaa" : "#ffd18b"};">${escapeHTML(attendanceStatusLabel(r.status))}</span></td>
+                    <td><span style="display:inline-block;padding:.3rem .55rem;border-radius:20px;font-size:.7rem;font-weight:700;text-transform:capitalize;background:${r.status === "approved" ? "rgba(62,214,160,.14)" : ["rejected","absent"].includes(r.status) ? "rgba(255,113,133,.14)" : "rgba(255,189,105,.14)"};color:${r.status === "approved" ? "#73e2b8" : ["rejected","absent"].includes(r.status) ? "#ff9eaa" : "#ffd18b"};">${escapeHTML(attendanceStatusLabel(r.status))}</span></td>
                     <td>${escapeHTML(r.approval_notes || r.notes || "—")}</td>
                     <td>${reviewable ? '<span class="muted">Awaiting decision in Finance Approval Centre</span>' : '<span class="muted">Reviewed</span>'}</td>
                 </tr>`;
@@ -14992,6 +14993,22 @@ async function openTaskModal(taskId = null) {
                 document.getElementById("attCorrectionCount").textContent = "—";
                 showToast("Correction requests could not be loaded: " + e.message, "error");
             }
+        }
+
+        async function adminRecordAbsent() {
+            const staffId = Number(document.getElementById("adminAttendanceStaff")?.value || 0);
+            const date = document.getElementById("attendanceDate")?.value || attendanceKenyaDate();
+            if (!staffId) return showToast("Select an employee first.", "error");
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return showToast("Select a valid attendance date.", "error");
+            const employee = staff.find(x => Number(x.id) === staffId);
+            const label = employee?.fullName || employee?.full_name || ("Staff #" + staffId);
+            if (!confirm("Mark " + label + " absent for " + attendanceDateText(date) + "? This will create an absence record for the selected date.")) return;
+            try {
+                const result = await callAttendanceManagement("admin_mark_absent", { staff_id: staffId, date });
+                showToast(result.message || "Employee marked absent.", "success");
+                await fetchAttendanceToday();
+                await refreshApprovalCentre();
+            } catch (e) { showToast("Could not mark employee absent: " + e.message, "error"); }
         }
 
         async function reviewAttendanceRecord(id, decision) { showToast("Attendance decisions are handled in the Finance Approval Centre.", "info"); }
@@ -15109,6 +15126,7 @@ async function openTaskModal(taskId = null) {
             document.getElementById("attLoadTeamBtn")?.addEventListener("click", fetchAttendanceToday);
             document.getElementById("adminAttendanceCheckIn")?.addEventListener("click",()=>adminRecordAttendance("check_in"));
             document.getElementById("adminAttendanceCheckOut")?.addEventListener("click",()=>adminRecordAttendance("check_out"));
+            document.getElementById("adminAttendanceAbsent")?.addEventListener("click",adminRecordAbsent);
             const adminAttendanceSelect=document.getElementById("adminAttendanceStaff");
             if(adminAttendanceSelect) adminAttendanceSelect.innerHTML='<option value="">Select employee</option>'+staff.filter(x=>String(x.status||"").toLowerCase()==="active").map(x=>'<option value="'+Number(x.id)+'">'+escapeHTML(x.fullName||x.full_name||"Employee")+'</option>').join("");
             document.getElementById("attRefreshBtn")?.addEventListener("click", () => Promise.all([fetchAttendanceToday(), fetchAttendanceCorrections()]));

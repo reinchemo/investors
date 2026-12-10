@@ -497,6 +497,46 @@ Deno.serve(async (req) => {
       return response({success:true,attendance:updated,employee:target,message:"Check-out recorded. Attendance remains subject to approval in Finance Approval Centre."});
     }
 
+    // MANAGEMENT: ADMINISTRATOR MARKS AN EMPLOYEE ABSENT FOR A SELECTED DATE.
+    if (action === "admin_mark_absent") {
+      const { data: permitted, error: permissionError } = await userClient.rpc("portal_management_has_permission", {
+        p_module: "Attendance", p_permission: "approve",
+      });
+      if (permissionError) throw permissionError;
+      if (!permitted) return response({ error: "Attendance management permission required." }, 403);
+      const targetStaffId = Number(body.staff_id);
+      const requestedDate = String(body.date || "");
+      if (!Number.isSafeInteger(targetStaffId) || targetStaffId <= 0 ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) {
+        return response({ error: "Select an employee and a valid attendance date." }, 400);
+      }
+      const { data: target, error: targetError } = await admin.from("staff")
+        .select("id,full_name,status,start_date,end_date")
+        .eq("id", targetStaffId).is("deleted_at", null).maybeSingle();
+      if (targetError) throw targetError;
+      if (!target || String(target.status || "").toLowerCase() !== "active")
+        return response({ error: "Only active employees can be marked absent." }, 404);
+      if ((target.start_date && target.start_date > requestedDate) || (target.end_date && target.end_date < requestedDate))
+        return response({ error: "This employee is outside their recorded employment dates for the selected date." }, 400);
+      const { data: existing, error: existingError } = await admin.from("attendance")
+        .select("id,status").eq("staff_id", targetStaffId).eq("date", requestedDate).maybeSingle();
+      if (existingError) throw existingError;
+      if (existing) return response({ error: "An attendance record already exists for this employee on the selected date. Refresh the records instead of creating a duplicate." }, 409);
+      const { data: created, error: createError } = await admin.from("attendance").insert({
+        staff_id: targetStaffId, date: requestedDate, check_in: null, check_out: null,
+        status: "absent", submitted_at: now.timestamp, created_by: user.id,
+        notes: "Marked absent by an administrator.",
+        approval_notes: "Administrator-recorded absence.",
+      }).select().single();
+      if (createError) throw createError;
+      const { error: auditError } = await admin.from("attendance_audit_log").insert({
+        attendance_id: created.id, actor_id: user.id, action: "administrator_mark_absent",
+        new_values: created, details: "Administrator marked employee absent for " + requestedDate + ".",
+      });
+      if (auditError) throw auditError;
+      return response({ success: true, attendance: created, employee: target, message: target.full_name + " marked absent for " + requestedDate + "." });
+    }
+
     // MANAGEMENT: TEAM ATTENDANCE
     if (action === "team_attendance") {
       const { data: permitted, error: permissionError } =
