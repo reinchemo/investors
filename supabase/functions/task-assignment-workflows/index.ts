@@ -81,13 +81,13 @@ Deno.serve(async (req: Request) => {
           <h2 style="margin:6px 0 0;font-size:20px">STARLINK SERVICE REQUEST SCHEDULED</h2>
         </div>
         <div style="padding:20px 22px;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 10px 10px">
-          <p>Dear ${htmlEscape(ticket.customer_name || "Customer")},</p><p>Your service request has been scheduled.</p>
+          <p>Dear ${htmlEscape(ticket.customer_name || "Customer")},</p><p>Thank you for choosing STARLINK ULTRANET. Your service request has been registered and our technical team is coordinating the appointment.</p>
           <table role="presentation" style="width:100%;border-collapse:collapse;font-size:14px">
-            ${Object.entries(metadata).filter(([key]) => ["ticket_reference","service","location","scheduled_date","technicians"].includes(key)).map(([key,value]) =>
-              `<tr><td style="padding:9px 8px;border-bottom:1px solid #edf0f3;color:#64748b;width:38%;font-weight:600">${htmlEscape(({ticket_reference:"Ticket",service:"Service",location:"Location",scheduled_date:"Scheduled Date",technicians:"Assigned Technician(s)"} as Record<string,string>)[key] || key)}</td><td style="padding:9px 8px;border-bottom:1px solid #edf0f3">${htmlEscape(value)}</td></tr>`
+            ${Object.entries(metadata).filter(([key]) => ["ticket_reference","service","location","scheduled_date","scheduled_time","assigned_team"].includes(key)).map(([key,value]) =>
+              `<tr><td style="padding:9px 8px;border-bottom:1px solid #edf0f3;color:#64748b;width:38%;font-weight:600">${htmlEscape(({ticket_reference:"Ticket",service:"Service",location:"Location",scheduled_date:"Scheduled Date",scheduled_time:"Scheduled Time",assigned_team:"Assigned Team"} as Record<string,string>)[key] || key)}</td><td style="padding:9px 8px;border-bottom:1px solid #edf0f3">${htmlEscape(value)}</td></tr>`
             ).join("")}
           </table>
-          <p style="margin:18px 0 0">Our team will attend to your request as scheduled.</p><p>Thank you for choosing STARLINK ULTRANET.</p>
+          <p style="margin:18px 0 0">The STARLINK ULTRANET Technical Team will attend to your service request at the location indicated above. ${htmlEscape(metadata.scheduled_date || "").includes("Pending scheduling confirmation") ? "We will confirm the appointment date and time once scheduling is finalized." : "Please refer to the confirmed appointment details above."}</p>
           <p style="font-size:12px;color:#64748b;margin-top:18px">STARLINK Customer Support</p>
         </div>
       </div>`;
@@ -218,7 +218,7 @@ Deno.serve(async (req: Request) => {
       }).eq("id", taskId).is("deleted_at", null);
       if (updateErr) throw updateErr;
       const { data: taskDetails, error: detailErr } = await admin.from("tasks")
-        .select("id,title,description,instructions,expected_result,safety_instructions,materials_required,notes,category_code,subcategory,priority,status,service_status,start_date,deadline,scheduled_work_date,notification_channel,notification_channels,ticket_reference,customer_name,customer_phone,customer_email,customer_location,customer_package,customer_complaint,customer_id,location_id,site_landmark,project_id")
+        .select("id,title,description,instructions,expected_result,safety_instructions,materials_required,notes,category_code,subcategory,priority,status,service_status,start_date,deadline,scheduled_work_date,scheduled_at,notification_channel,notification_channels,ticket_reference,customer_name,customer_phone,customer_email,customer_location,customer_package,customer_complaint,customer_id,location_id,site_landmark,project_id")
         .eq("id", taskId).maybeSingle();
       if (detailErr) throw detailErr;
       const requestedChannels = Array.isArray(body.notification_channels) ? body.notification_channels : [body.notification_channel || taskDetails?.notification_channel || "whatsapp"];
@@ -230,7 +230,7 @@ Deno.serve(async (req: Request) => {
       const isCustomerTicket = Boolean(taskDetails?.ticket_reference);
       if (isCustomerTicket && ids.length && newRows.length) {
         const { data: ticketRow, error: ticketRowError } = await admin.from("tasks")
-          .select("id,ticket_reference,customer_name,customer_phone,customer_email,customer_location,customer_package,customer_notification_channels,customer_complaint,category_code,subcategory,service_status,status,scheduled_work_date,customer_id,project_id")
+          .select("id,ticket_reference,customer_name,customer_phone,customer_email,customer_location,customer_package,customer_notification_channels,customer_complaint,category_code,subcategory,service_status,status,scheduled_work_date,scheduled_at,customer_id,project_id")
           .eq("id", taskId).maybeSingle();
         if (ticketRowError) throw ticketRowError;
         let customerEmail = ticketRow?.customer_email || null;
@@ -259,22 +259,30 @@ Deno.serve(async (req: Request) => {
         }
         const location = ticketRow?.customer_location || "Not provided";
         const service = issueCategory || ticketRow?.customer_complaint || "Service request";
-        const scheduledDate = formatWorkDate(ticketRow?.scheduled_work_date || taskDetails.scheduled_work_date);
+        const scheduledValue = ticketRow?.scheduled_work_date || taskDetails.scheduled_work_date;
+        const scheduledDate = scheduledValue ? formatWorkDate(scheduledValue) : "Pending scheduling confirmation";
+        const scheduledAt = ticketRow?.scheduled_at || taskDetails.scheduled_at || null;
+        const scheduledTime = scheduledAt
+          ? new Intl.DateTimeFormat("en-KE", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Africa/Nairobi" }).format(new Date(scheduledAt))
+          : null;
+        const assignedTeam = "STARLINK ULTRANET Technical Team";
         const customerMessage = [
           "STARLINK SERVICE REQUEST SCHEDULED", "",
           `Dear ${ticketRow?.customer_name || "Customer"},`, "",
-          "Your service request has been scheduled.", "",
+          "Thank you for choosing STARLINK ULTRANET. Your service request has been registered and our technical team is coordinating the appointment.", "",
           `Ticket: ${ticketRow?.ticket_reference || taskId}`,
           `Service: ${service}`,
           `Location: ${location}`,
           `Scheduled Date: ${scheduledDate}`,
-          `Assigned Technician(s): ${technicianNames}`, "",
-          "Our team will attend to your request as scheduled.", "",
-          "Thank you for choosing STARLINK ULTRANET."
+          ...(scheduledTime ? [`Scheduled Time: ${scheduledTime} (EAT)`] : []),
+          `Assigned Team: ${assignedTeam}`, "",
+          `The ${assignedTeam} will attend to your service request at the location indicated above. ${scheduledValue ? "Please refer to the confirmed appointment details above." : "We will confirm the appointment date and time once scheduling is finalized."}`
         ].join("\n");
         await queueTicketAssignmentUpdate({ ...ticketRow, customer_email: customerEmail }, customerMessage, {
           ticket_reference: ticketRow?.ticket_reference || taskId,
-          service, location, scheduled_date: scheduledDate, technicians: technicianNames
+          service, location, scheduled_date: scheduledDate,
+          ...(scheduledTime ? { scheduled_time: `${scheduledTime} (EAT)` } : {}),
+          assigned_team: assignedTeam
         });
       }
 
