@@ -18,9 +18,19 @@ Deno.serve(async (req: Request) => {
     const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
     if (!token) return reply({ error: "Authentication required." }, 401);
     const admin = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
-    const auth = await admin.auth.getUser(token);
-    if (auth.error || !auth.data.user) return reply({ error: "Invalid session." }, 401);
-    const user = auth.data.user;
+    // Verify ES256 access tokens against the project's current JWKS.
+    // auth.getUser(token) can reject otherwise valid sessions after signing-key
+    // rotation; getClaims verifies the signature and issuer locally.
+    const { data: verified, error: claimsError } = await admin.auth.getClaims(token);
+    const subject = verified?.claims?.sub;
+    if (claimsError || typeof subject !== "string" || !subject) {
+      console.error("Task workflow JWT verification failed", claimsError);
+      return reply({ error: "Your session could not be verified. Sign out and sign in again." }, 401);
+    }
+    const user = {
+      id: subject,
+      email: typeof verified.claims.email === "string" ? verified.claims.email : null,
+    };
     const userClient = createClient(URL, ANON, {
       global: { headers: { Authorization: `Bearer ${token}` } },
       auth: { persistSession: false, autoRefreshToken: false },
