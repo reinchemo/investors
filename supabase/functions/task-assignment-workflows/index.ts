@@ -368,7 +368,7 @@ Deno.serve(async (req: Request) => {
                 event_type: isCustomerTicket ? "ticket_technician_assigned" : "task_assigned",
                 channel, recipient_contact: contact, dedupe_key: dedupeKey,
                 payload: { message, subject: isCustomerTicket ? `Ticket ${taskDetails.ticket_reference} assigned to you` : `New STARLINK task: ${taskDetails.title}`,
-                  html: `<p>Hello ${person.full_name || "there"},</p><p>${message.replaceAll("\n", "<br>")}</p><p>Sign in to your STARLINK employee portal to view and update the ticket.</p>`,
+                  html: `<div style="font-family:Arial,sans-serif;line-height:1.55"><p>Hello ${htmlEscape(person.full_name || "there")},</p><p>${htmlEscape(message).replaceAll("\n", "<br>")}</p><p><a href="https://reinchemo.github.io/investors/portal/tasks.html">Open My Tasks to update progress</a></p></div>`,
                   task_id: taskId, staff_id: person.id, name: person.full_name, assigned_technicians: teamNames },
                 status: "pending", scheduled_for: new Date().toISOString()
               }, { onConflict: "dedupe_key", ignoreDuplicates: true });
