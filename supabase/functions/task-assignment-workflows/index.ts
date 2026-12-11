@@ -54,12 +54,51 @@ Deno.serve(async (req: Request) => {
     const htmlEscape = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
     }[ch] || ch));
+    // Interpret scheduled work dates using the live calendar date in Kenya.
+    // Date-only database values are kept as calendar dates (not shifted by UTC offsets).
     const formatWorkDate = (value: unknown) => {
-      if (!value) return "Not specified";
-      const raw = String(value);
-      const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T12:00:00Z` : raw);
-      if (Number.isNaN(date.getTime())) return raw;
-      return new Intl.DateTimeFormat("en-KE", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Nairobi" }).format(date);
+      if (value === null || value === undefined || String(value).trim() === "") return "Not scheduled";
+      const raw = String(value).trim();
+      const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+      let targetParts: { year: number; month: number; day: number };
+      if (dateOnly) {
+        targetParts = { year: Number(dateOnly[1]), month: Number(dateOnly[2]), day: Number(dateOnly[3]) };
+        const check = new Date(Date.UTC(targetParts.year, targetParts.month - 1, targetParts.day, 12));
+        if (check.getUTCFullYear() !== targetParts.year || check.getUTCMonth() + 1 !== targetParts.month || check.getUTCDate() !== targetParts.day) return "Not scheduled";
+      } else {
+        const parsed = new Date(raw);
+        if (Number.isNaN(parsed.getTime())) return "Not scheduled";
+        const parts = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit"
+        }).formatToParts(parsed);
+        targetParts = {
+          year: Number(parts.find((part) => part.type === "year")?.value),
+          month: Number(parts.find((part) => part.type === "month")?.value),
+          day: Number(parts.find((part) => part.type === "day")?.value),
+        };
+      }
+      const nowParts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit"
+      }).formatToParts(new Date());
+      const today = {
+        year: Number(nowParts.find((part) => part.type === "year")?.value),
+        month: Number(nowParts.find((part) => part.type === "month")?.value),
+        day: Number(nowParts.find((part) => part.type === "day")?.value),
+      };
+      const dayDifference = Math.round((
+        Date.UTC(targetParts.year, targetParts.month - 1, targetParts.day) -
+        Date.UTC(today.year, today.month - 1, today.day)
+      ) / 86400000);
+      const calendarDate = new Date(Date.UTC(targetParts.year, targetParts.month - 1, targetParts.day, 12));
+      const fullDate = new Intl.DateTimeFormat("en-KE", {
+        weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC"
+      }).format(calendarDate);
+      const dateOnlyLabel = new Intl.DateTimeFormat("en-KE", {
+        day: "numeric", month: "long", year: "numeric", timeZone: "UTC"
+      }).format(calendarDate);
+      if (dayDifference === 0) return `Today (${dateOnlyLabel})`;
+      if (dayDifference === 1) return `Tomorrow (${dateOnlyLabel})`;
+      return fullDate;
     };
     const formatDeadline = (value: unknown) => {
       if (!value) return "Not specified";
