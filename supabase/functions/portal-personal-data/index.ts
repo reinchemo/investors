@@ -194,6 +194,67 @@ Deno.serve(async (req) => {
     }
 
     // ==========================================
+    // EMPLOYEE DEDUCTION HISTORY (READ ONLY)
+    // ==========================================
+
+    if (action === "employee_deductions") {
+      if (!account.staff_id) {
+        return jsonResponse({ success: false, error: "This section is only available to employee accounts." }, 403);
+      }
+
+      // Resolve the employee from the authenticated user's active portal account.
+      // Never accept a staff_id supplied by the browser.
+      const { data: employee, error: employeeError } = await admin
+        .from("staff")
+        .select("id, full_name, employee_number")
+        .eq("id", account.staff_id)
+        .maybeSingle();
+
+      if (employeeError || !employee) {
+        console.error("Employee deduction profile:", employeeError);
+        return jsonResponse({ error: "Unable to verify your employee profile." }, 404);
+      }
+
+      const { data: rows, error: deductionsError } = await admin
+        .from("staff_salary_deductions")
+        .select("id, amount, reason, deduction_type, effective_period, status, created_at, applied_at, mpesa_reference, entry_method, mpesa_date, applied_payroll_item_id, cancelled_at, cancellation_reason")
+        .eq("staff_id", account.staff_id)
+        .order("created_at", { ascending: false })
+        .limit(1000);
+
+      if (deductionsError) {
+        console.error("Employee deduction history:", deductionsError);
+        return jsonResponse({ error: "Unable to load your deduction history." }, 500);
+      }
+
+      const deductions = (rows || []).map((row: any) => ({
+        id: row.id,
+        date: row.mpesa_date || row.created_at,
+        reason: row.reason,
+        amount: Number(row.amount || 0),
+        mpesa_reference: row.mpesa_reference || null,
+        entry_source: String(row.entry_method || "").toLowerCase() === "mpesa" ? "M-Pesa" : "Manual Entry",
+        status: row.status,
+        deduction_type: row.deduction_type,
+        effective_period: row.effective_period,
+        applied_at: row.applied_at,
+        is_cancelled: Boolean(row.cancelled_at) || String(row.status || "").toLowerCase() === "cancelled",
+      }));
+
+      const total = deductions
+        .filter((row: any) => !row.is_cancelled)
+        .reduce((sum: number, row: any) => sum + row.amount, 0);
+
+      return jsonResponse({
+        success: true,
+        employee,
+        deductions,
+        total_deductions: Math.round((total + Number.EPSILON) * 100) / 100,
+        record_count: deductions.length,
+      });
+    }
+
+    // ==========================================
     // INVESTOR DASHBOARD SUMMARY
     // ==========================================
 
