@@ -2387,9 +2387,9 @@ body.starlink-shell .sidebar-tabs .tab:hover{transform:translateX(2px)}
                 </div>
                 <small style="color:#91a3bd;">One consolidated assignment message includes ticket ID, issue category, package, location, technician details and ticket status.</small>
             </div>
-            <label>Scheduled Work Date / Installation Date <span style="color:#e8837a;">*</span></label>
+            <label>Scheduled Work Date / Installation Date <span style="color:#91a3bd;">(Optional)</span></label>
             <input type="date" id="tskScheduledWorkDate">
-            <small style="display:block;color:#91a3bd;margin:4px 0 12px;">Confirm the actual date with the customer. Required for service tickets; no date is assumed.</small>
+            <small style="display:block;color:#91a3bd;margin:4px 0 12px;">Select the exact date confirmed with the customer. Leave blank if scheduling is still pending.</small>
             <label>Title <span style="color:#e8837a;">*</span></label>
             <input type="text" id="tskTitle" placeholder="e.g. Install router at Kimbo site" maxlength="200">
 
@@ -13912,7 +13912,7 @@ async function openTaskModal(taskId = null) {
             const scheduledWorkDate = document.getElementById('tskScheduledWorkDate')?.value || null;
             const earlyIncomplete = document.getElementById('tskSaveAsIncomplete')?.checked;
             const earlyTicketMode = document.getElementById('tskIsCustomerTicket')?.checked;
-            const earlyMissing = !title || title.length < 3 || !assigneeStaffIds.length || !notificationChannels.length || (earlyTicketMode && !scheduledWorkDate) ||
+            const earlyMissing = !title || title.length < 3 || !assigneeStaffIds.length || !notificationChannels.length ||
                 (earlyTicketMode && (!document.getElementById('tskCustomerName').value.trim() ||
                     !document.getElementById('tskCustomerPhone').value.trim() ||
                     !document.getElementById('tskCustomerLocation').value.trim() ||
