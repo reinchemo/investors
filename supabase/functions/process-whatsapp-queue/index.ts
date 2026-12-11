@@ -31,6 +31,7 @@ serve(async (req) => {
       .select('*')
       .eq('status', 'pending')
       .eq('channel', 'whatsapp')
+      .neq('event_type', 'ticket_scheduling_correction')
       .lte('scheduled_for', new Date().toISOString())
       .limit(5)
 
