@@ -218,7 +218,7 @@ Deno.serve(async (req: Request) => {
       }).eq("id", taskId).is("deleted_at", null);
       if (updateErr) throw updateErr;
       const { data: taskDetails, error: detailErr } = await admin.from("tasks")
-        .select("id,title,description,category_code,subcategory,priority,status,service_status,start_date,deadline,scheduled_work_date,notification_channel,notification_channels,ticket_reference,customer_name,customer_phone,customer_email,customer_location,customer_package,customer_complaint,customer_id,project_id")
+        .select("id,title,description,instructions,expected_result,safety_instructions,materials_required,notes,category_code,subcategory,priority,status,service_status,start_date,deadline,scheduled_work_date,notification_channel,notification_channels,ticket_reference,customer_name,customer_phone,customer_email,customer_location,customer_package,customer_complaint,customer_id,location_id,site_landmark,project_id")
         .eq("id", taskId).maybeSingle();
       if (detailErr) throw detailErr;
       const requestedChannels = Array.isArray(body.notification_channels) ? body.notification_channels : [body.notification_channel || taskDetails?.notification_channel || "whatsapp"];
@@ -295,32 +295,63 @@ Deno.serve(async (req: Request) => {
         if (accountErr) throw accountErr;
         const userByStaff = new Map((portalAccounts || []).map((a: any) => [Number(a.staff_id), a.user_id]));
         const deadline = taskDetails.deadline ? new Date(`${taskDetails.deadline}T23:59:00+03:00`) : null;
+        // Resolve linked client/location details once so every assigned technician
+        // receives the same complete assignment brief.
+        let clientName = taskDetails.customer_name || null;
+        let clientContact = taskDetails.customer_phone || null;
+        let locationName = taskDetails.customer_location || taskDetails.site_landmark || null;
+        if (taskDetails.customer_id && (!clientName || !clientContact)) {
+          const { data: customer, error: customerError } = await admin.from("customers")
+            .select("name,phone,address,location_id").eq("id", taskDetails.customer_id).maybeSingle();
+          if (customerError) console.warn("Task notification customer lookup failed", customerError);
+          if (customer) {
+            clientName = clientName || customer.name;
+            clientContact = clientContact || customer.phone;
+            locationName = locationName || customer.address;
+            if (!taskDetails.location_id && customer.location_id) taskDetails.location_id = customer.location_id;
+          }
+        }
+        if (!locationName && taskDetails.location_id) {
+          const { data: location, error: locationError } = await admin.from("locations")
+            .select("name").eq("id", taskDetails.location_id).maybeSingle();
+          if (locationError) console.warn("Task notification location lookup failed", locationError);
+          locationName = location?.name || null;
+        }
+        const taskReference = taskDetails.ticket_reference || taskDetails.id;
+        const issueDescription = taskDetails.customer_complaint || taskDetails.description || taskDetails.title || "Not provided";
+        const instructionLines = [
+          taskDetails.instructions ? `Instructions: ${taskDetails.instructions}` : null,
+          taskDetails.expected_result ? `Expected Result: ${taskDetails.expected_result}` : null,
+          taskDetails.safety_instructions ? `Safety: ${taskDetails.safety_instructions}` : null,
+          taskDetails.materials_required ? `Materials Required: ${taskDetails.materials_required}` : null,
+        ].filter(Boolean);
+        const instructionText = instructionLines.length ? instructionLines.join("\n") : "No additional instructions provided.";
         for (const person of recipients || []) {
           const colleagues = teamNames.filter((name: string) => name !== String(person.full_name || ""));
-          const ticketDetails = isCustomerTicket
-            ? [
-                `Ticket: ${taskDetails.ticket_reference}`,
-                `Client: ${taskDetails.customer_name || "Not provided"}`,
-                `Contact: ${taskDetails.customer_phone || "Not provided"}`,
-                `Location: ${taskDetails.customer_location || "Not provided"}`,
-                `Task/Issue: ${taskDetails.customer_complaint || taskDetails.description || taskDetails.title || "Not provided"}`,
-                `Scheduled Date: ${formatWorkDate(taskDetails.scheduled_work_date)}`,
-                `Deadline: ${formatDeadline(taskDetails.deadline)}`,
-                `Priority: ${String(taskDetails.priority || "Normal").toUpperCase()}`,
-                `Assigned To: ${person.full_name || "Technician"}`,
-                `Other Technicians: ${colleagues.length ? colleagues.join(", ") : "None"}`
-              ].join("\n")
-            : "";
-          const message = isCustomerTicket
-            ? `STARLINK TASK ASSIGNED\n${ticketDetails}\n\nPlease coordinate with your team, attend to the assignment and update progress through My Tasks.\n\nPortal: https://reinchemo.github.io/investors/portal/tasks.html`
-            : `STARLINK task assigned: ${taskDetails.title}. Priority: ${taskDetails.priority || "Normal"}. ${taskDetails.deadline ? `Deadline: ${formatDeadline(taskDetails.deadline)}. ` : ""}Open your employee portal to view instructions and update progress.`;
+          const message = [
+            "STARLINK TASK ASSIGNED", "",
+            `Ticket/Task: ${taskReference}`,
+            `Client: ${clientName || "Not specified"}`,
+            `Contact: ${clientContact || "Not specified"}`,
+            `Location: ${locationName || "Not specified"}`,
+            `Task/Issue: ${issueDescription}`,
+            `Scheduled Date: ${formatWorkDate(taskDetails.scheduled_work_date)}`,
+            `Deadline: ${formatDeadline(taskDetails.deadline)}`,
+            `Priority: ${String(taskDetails.priority || "Normal").toUpperCase()}`,
+            `Assigned To: ${person.full_name || "Technician"}`,
+            `Other Technicians: ${colleagues.length ? colleagues.join(", ") : "None"}`, "",
+            "TASK INSTRUCTIONS",
+            instructionText, "",
+            "Please coordinate with your team, attend to the assignment and update progress through My Tasks.",
+            "Portal (for progress updates): https://reinchemo.github.io/investors/portal/tasks.html"
+          ].join("\n");
           const portalUserId = userByStaff.get(Number(person.id));
           if (portalUserId) {
             const { error: portalErr } = await admin.from("notifications").insert({
               recipient_user_id: portalUserId, kind: "task_assigned",
               severity: taskDetails.priority === "urgent" ? "warning" : "info",
               title: isCustomerTicket ? `Ticket assigned: ${taskDetails.ticket_reference}` : "New task assigned",
-              body: isCustomerTicket ? message : `You have been assigned "${taskDetails.title}".${taskDetails.deadline ? ` Deadline: ${taskDetails.deadline}.` : ""} Open My Tasks for details.`,
+              body: message,
               link_view: "tasks", link_ref: taskId,
               dedupe_key: isCustomerTicket ? `ticket-team-assigned:${taskId}:${person.id}:${teamFingerprint}` : `task-assigned:${taskId}:${person.id}`,
               metadata: { task_id: taskId, staff_id: person.id, channels, assigned_technicians: teamNames }
