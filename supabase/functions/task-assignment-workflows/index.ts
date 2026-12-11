@@ -100,6 +100,24 @@ Deno.serve(async (req: Request) => {
       if (dayDifference === 1) return `Tomorrow (${dateOnlyLabel})`;
       return fullDate;
     };
+    // Render the exact calendar date chosen in the ticket date picker.
+    // This deliberately does not compare against today's date or infer a date.
+    const formatSelectedScheduleDate = (value: unknown) => {
+      if (value === null || value === undefined || String(value).trim() === "") return "Pending scheduling confirmation";
+      const raw = String(value).trim();
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+      if (match) {
+        const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+        const calendarDate = new Date(Date.UTC(year, month - 1, day, 12));
+        if (calendarDate.getUTCFullYear() !== year || calendarDate.getUTCMonth() + 1 !== month || calendarDate.getUTCDate() !== day) {
+          return "Pending scheduling confirmation";
+        }
+        return new Intl.DateTimeFormat("en-KE", {
+          weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC"
+        }).format(calendarDate);
+      }
+      return "Pending scheduling confirmation";
+    };
     const formatDeadline = (value: unknown) => {
       if (!value) return "Not specified";
       const raw = String(value);
@@ -197,6 +215,11 @@ Deno.serve(async (req: Request) => {
       if (!channels.length || channels.some((v: string) => !["whatsapp","sms","email"].includes(v))) return reply({ error: "Choose WhatsApp, SMS, Gmail, or a combination." }, 400);
       const customerEmail = String(body.customer_email || "").trim();
       if (channels.includes("email") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) return reply({ error: "A valid customer email is required when Gmail notifications are selected." }, 400);
+      const scheduledWorkDate = body.scheduled_work_date === null || body.scheduled_work_date === undefined || String(body.scheduled_work_date).trim() === ""
+        ? null : String(body.scheduled_work_date).trim();
+      if (scheduledWorkDate && !/^\d{4}-\d{2}-\d{2}$/.test(scheduledWorkDate)) {
+        return reply({ error: "Scheduled work date must be the exact date selected in the date picker." }, 400);
+      }
       const id = crypto.randomUUID();
       const reference = "TKT-" + new Date().toISOString().slice(0,10).replaceAll("-","") + "-" + crypto.randomUUID().slice(0,6).toUpperCase();
       const { data: ticket, error } = await admin.from("tasks").insert({
@@ -208,6 +231,7 @@ Deno.serve(async (req: Request) => {
         customer_account_id: String(body.customer_account_id || "").trim() || null,
         customer_location: String(body.customer_location || "").trim() || null,
         customer_complaint: complaint, customer_notification_channels: channels,
+        scheduled_work_date: scheduledWorkDate,
         ticket_opened_at: new Date().toISOString(), customer_confirmation_required: false
       }).select("*").single();
       if (error) throw error;
@@ -299,7 +323,7 @@ Deno.serve(async (req: Request) => {
         const location = ticketRow?.customer_location || "Not provided";
         const service = issueCategory || ticketRow?.customer_complaint || "Service request";
         const scheduledValue = ticketRow?.scheduled_work_date || taskDetails.scheduled_work_date;
-        const scheduledDate = scheduledValue ? formatWorkDate(scheduledValue) : "Pending scheduling confirmation";
+        const scheduledDate = formatSelectedScheduleDate(scheduledValue);
         const scheduledAt = ticketRow?.scheduled_at || taskDetails.scheduled_at || null;
         const scheduledTime = scheduledAt
           ? new Intl.DateTimeFormat("en-KE", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Africa/Nairobi" }).format(new Date(scheduledAt))
@@ -382,7 +406,7 @@ Deno.serve(async (req: Request) => {
             `Contact: ${clientContact || "Not specified"}`,
             `Location: ${locationName || "Not specified"}`,
             `Task/Issue: ${issueDescription}`,
-            `Scheduled Date: ${formatWorkDate(taskDetails.scheduled_work_date)}`,
+            `Scheduled Date: ${isCustomerTicket ? formatSelectedScheduleDate(taskDetails.scheduled_work_date) : formatWorkDate(taskDetails.scheduled_work_date)}`,
             `Deadline: ${formatDeadline(taskDetails.deadline)}`,
             `Priority: ${String(taskDetails.priority || "Normal").toUpperCase()}`,
             `Assigned To: ${person.full_name || "Technician"}`,
