@@ -34,6 +34,7 @@ serve(async (req) => {
       .select('*')
       .eq('status', 'pending')
       .eq('channel', 'sms')
+      .neq('event_type', 'ticket_scheduling_correction')
       .lte('scheduled_for', new Date().toISOString())
       .limit(5)
       .order('created_at', { ascending: true })
