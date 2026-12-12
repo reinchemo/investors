@@ -7166,7 +7166,8 @@ async function openSecurePdf(investorId) {
             capTableRenderInFlight = true;
             try {
                 const { data, error } = await supabaseClient.rpc('get_ownership_as_of', {
-                    p_timestamp: asOfTimestamp
+                    p_timestamp: asOfTimestamp,
+                    p_live: capTableLiveMode === true
                 });
 
                 if (error) {
