@@ -7213,7 +7213,14 @@ async function openSecurePdf(investorId) {
                     body.innerHTML = `<tr><td colspan="6"><div class="empty-row"><i class="fas fa-calendar-times"></i>No equity records exist at this selected timestamp.</div></td></tr>`;
                 } else {
                     body.innerHTML = rows.map(r => {
-                        const pct = total > 0 ? ((r.equity / total) * 100).toFixed(2) : '0.00';
+                        // Allocate the two-decimal rounding remainder to STARLINK VIRTUAL
+                        // so the displayed holder percentages always reconcile to 100.00%.
+                        const realPctTotal = rows
+                            .filter(holder => !holder.isStarlink)
+                            .reduce((sum, holder) => sum + (total > 0 ? Math.round((holder.equity / total) * 10000) / 100 : 0), 0);
+                        const pct = total > 0
+                            ? (r.isStarlink ? Math.max(0, 100 - realPctTotal).toFixed(2) : ((r.equity / total) * 100).toFixed(2))
+                            : '0.00';
                         const rowClass = r.isStarlink ? 'recon-row-caution' : '';
                         const precisionLabel = r.timePrecision === 'live' ? 'live' :
                             r.timePrecision === 'second' ? 'time recorded' :
