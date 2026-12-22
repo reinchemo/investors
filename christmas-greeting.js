@@ -4,8 +4,12 @@
   if (window.__starlinkChristmasMounted) return;
   window.__starlinkChristmasMounted = true;
   const styles = `
-#starlink-christmas-greeting{position:relative;isolation:isolate;z-index:20;width:100%;min-height:116px;box-sizing:border-box;overflow:hidden;padding:31px clamp(18px,4vw,48px) 17px;color:#f4f8ff;background:radial-gradient(ellipse at 50% 0%,rgba(42,139,190,.19),transparent 62%),linear-gradient(112deg,#080e1d 0%,#101b31 52%,#091426 100%);border-bottom:1px solid rgba(73,190,235,.32);font-family:inherit}
+#starlink-christmas-greeting{flex:1;min-width:0;position:relative;isolation:isolate;z-index:20;width:100%;min-height:116px;box-sizing:border-box;overflow:hidden;padding:31px clamp(18px,4vw,48px) 17px;color:#f4f8ff;background:radial-gradient(ellipse at 50% 0%,rgba(42,139,190,.19),transparent 62%),linear-gradient(112deg,#080e1d 0%,#101b31 52%,#091426 100%);border-bottom:1px solid rgba(73,190,235,.32);font-family:inherit}
 #starlink-christmas-greeting *{box-sizing:border-box}
+.starlink-shell-topbar.scg-header-active{display:flex!important;align-items:stretch!important;justify-content:flex-start!important;gap:10px!important;min-height:0!important;margin-bottom:16px!important}
+.starlink-shell-topbar.scg-header-active .shell-title{display:none!important}
+.starlink-shell-topbar.scg-header-active #starlink-christmas-greeting{width:100%;max-width:none;min-height:108px}
+@media(max-width:600px){.starlink-shell-topbar.scg-header-active{gap:6px!important}.starlink-shell-topbar.scg-header-active #starlink-christmas-greeting{min-height:100px;padding-left:46px;padding-right:46px}}
 #starlink-christmas-greeting .scg-lights{position:absolute;left:0;right:0;top:0;width:100%;height:39px;pointer-events:none}
 #starlink-christmas-greeting .scg-wire{fill:none;stroke:rgba(190,216,238,.55);stroke-width:2}
 #starlink-christmas-greeting .scg-bulb{filter:drop-shadow(0 0 6px currentColor);animation:scgGlow 1.6s ease-in-out infinite alternate}
@@ -118,7 +122,15 @@
       '<p class="scg-name">Wishing you joy and peace, ' + name.replace(/[&<>"]/g, '') + ' 🎁</p>' +
       '<span class="scg-tag">✨ STARLINK ULTRANET · Season of joy ✨</span>' +
       '</div></div>';
-    document.body.insertBefore(banner, document.body.firstChild);
+    const workspaceHeader = document.querySelector('.starlink-shell-topbar');
+    if (workspaceHeader) {
+      workspaceHeader.classList.add('scg-header-active');
+      workspaceHeader.appendChild(banner);
+    } else {
+      const pageHeading = document.querySelector('h1, h2, .page-title, .shell-title');
+      if (pageHeading && pageHeading.parentElement) pageHeading.parentElement.insertBefore(banner, pageHeading.nextSibling);
+      else document.body.insertBefore(banner, document.body.firstChild);
+    }
     showIntro(name);
   }
   function readStoredUser() {
@@ -133,7 +145,11 @@
     return null;
   }
   async function init() {
-    if (window.top !== window.self) return;
+    if (window.top !== window.self) {
+      try {
+        if (window.parent.document.getElementById('starlink-christmas-greeting')) return;
+      } catch (_) {}
+    }
     const client = getClient();
     try {
       if (client) {
@@ -145,7 +161,7 @@
       }
     } catch (_) {}
     const storedUser = readStoredUser();
-    if (storedUser) mount(displayName(storedUser));
+    mount(storedUser ? displayName(storedUser) : 'STARLINK family');
   }
   function waitForClient() {
     let attempts = 0;
