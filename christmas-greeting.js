@@ -126,9 +126,7 @@
       '<span style="position:absolute;right:4%;top:9%;font-size:42px;filter:drop-shadow(0 0 14px #65c9ff);animation:scgTreeDance 3.2s ease-in-out infinite">🎄</span>' +
       '<span style="position:absolute;left:18%;top:22%;font-size:27px;animation:scgStarDance 1.6s infinite">⭐</span>' +
       '<span style="position:absolute;right:18%;top:24%;font-size:27px;animation:scgStarDance 1.9s infinite">✦</span>' +
-      '<div class="scg-intro-copy"><div class="scg-intro-kicker">STARLINK ULTRANET wishes you</div>' +
-      '<h1 class="scg-intro-title">Merry Christmas ✨</h1>' +
-      '<div class="scg-intro-name">May your season be filled with joy, ' + name.replace(/[&<>"]/g, '') + ' 🎁</div></div>';
+      '<div class="scg-intro-copy"><h1 class="scg-intro-title">STARLINK ULTRANET wishes Merry Christmas ✨</h1></div>';
     document.body.appendChild(intro);
     window.setTimeout(() => intro.remove(), 5000);
   }
