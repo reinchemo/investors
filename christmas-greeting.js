@@ -315,13 +315,16 @@
       if (client) {
         const result = await client.auth.getUser();
         if (!result.error && result.data && result.data.user) {
+          showIntro(displayName(result.data.user));
           mount(displayName(result.data.user));
           return;
         }
       }
     } catch (_) {}
     const storedUser = readStoredUser();
-    mount(storedUser ? displayName(storedUser) : 'STARLINK family');
+    const name = storedUser ? displayName(storedUser) : 'STARLINK family';
+    showIntro(name);
+    mount(name);
   }
   function waitForClient() {
     let attempts = 0;
