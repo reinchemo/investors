@@ -28,7 +28,16 @@
 
   // Visiting the login screen starts a fresh activity window after authentication.
   if (isLoginPage) {
-    try { localStorage.setItem(ACTIVITY_KEY, String(Date.now())); } catch (_) {}
+    const refreshLoginActivity = () => {
+      try {
+        localStorage.setItem(ACTIVITY_KEY, String(Date.now()));
+        localStorage.removeItem(LOGOUT_KEY);
+      } catch (_) {}
+    };
+    refreshLoginActivity();
+    ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel', 'scroll', 'click', 'input'].forEach(type => {
+      window.addEventListener(type, refreshLoginActivity, { passive: true, capture: true });
+    });
     return;
   }
 
