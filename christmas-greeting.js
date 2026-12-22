@@ -31,6 +31,8 @@
 #starlink-christmas-greeting .scg-bulb:nth-of-type(2n){animation-delay:.45s}
 #starlink-christmas-greeting .scg-content{position:relative;z-index:2;display:flex;align-items:center;justify-content:center;min-height:65px;text-align:center}
 #starlink-christmas-greeting .scg-title{margin:0;color:#f4f8ff;font-size:clamp(21px,2.5vw,30px);font-weight:800;text-shadow:0 0 18px rgba(81,190,255,.25)}
+#starlink-christmas-greeting .scg-carol-lyrics{position:relative;z-index:3;margin:7px auto 0;max-width:100%;color:#e1f4ff;font-size:clamp(10px,1.1vw,13px);font-weight:700;letter-spacing:.25px;text-shadow:0 0 12px rgba(99,193,255,.48);white-space:normal;line-height:1.5}
+@media(max-width:600px){#starlink-christmas-greeting .scg-carol-lyrics{font-size:9px;line-height:1.4;margin-top:5px}}
 #starlink-christmas-greeting .scg-name{margin:5px 0 0;color:#b8d9f2;font-size:clamp(13px,1.5vw,17px)}
 #starlink-christmas-greeting .scg-tag{display:inline-flex;margin-top:7px;padding:4px 10px;border:1px solid rgba(109,191,235,.26);border-radius:999px;background:rgba(67,143,196,.10);font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#c9eaff}
 #starlink-christmas-greeting .scg-decor{position:absolute;z-index:1;top:38px;font-size:clamp(25px,4vw,42px);animation:scgFloat 3.8s ease-in-out infinite}
@@ -258,6 +260,7 @@
       '<div class="scg-content"><div class="scg-copy">' +
       '<h2 class="scg-title">Merry Christmas! 🎅🏽</h2>' +
       '<p class="scg-name">Wishing you joy and peace, ' + name.replace(/[&<>"]/g, '') + ' 🎁</p>' +
+      '<p class="scg-carol-lyrics">We wish you a Merry Christmas · We wish you a Merry Christmas · We wish you a Merry Christmas · And a happy New Year!</p>' +
       '<span class="scg-tag">✨ STARLINK ULTRANET · Season of joy ✨</span><br>' +
       '<button type="button" class="scg-sound-toggle" aria-pressed="false">♫ Play Christmas chimes</button>' +
       '</div></div>';
