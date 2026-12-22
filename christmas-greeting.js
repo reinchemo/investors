@@ -4,26 +4,39 @@
   if (window.__starlinkChristmasMounted) return;
   window.__starlinkChristmasMounted = true;
   const styles = \`
-#starlink-christmas-greeting{position:relative;isolation:isolate;z-index:20;width:100%;min-height:112px;box-sizing:border-box;overflow:hidden;padding:30px clamp(18px,4vw,48px) 18px;color:#fff;background:radial-gradient(ellipse at 12% 0%,rgba(27,128,67,.42),transparent 48%),linear-gradient(112deg,#062b1b 0%,#073a25 48%,#052719 100%);border-bottom:1px solid rgba(91,220,128,.28);font-family:inherit}
+#starlink-christmas-greeting{position:relative;isolation:isolate;z-index:20;width:100%;min-height:116px;box-sizing:border-box;overflow:hidden;padding:31px clamp(18px,4vw,48px) 17px;color:#f4f8ff;background:radial-gradient(ellipse at 50% 0%,rgba(42,139,190,.19),transparent 62%),linear-gradient(112deg,#080e1d 0%,#101b31 52%,#091426 100%);border-bottom:1px solid rgba(73,190,235,.32);font-family:inherit}
 #starlink-christmas-greeting *{box-sizing:border-box}
-#starlink-christmas-greeting .scg-lights{position:absolute;left:0;right:0;top:0;width:100%;height:39px;pointer-events:none;overflow:visible}
-#starlink-christmas-greeting .scg-wire{fill:none;stroke:rgba(220,245,220,.55);stroke-width:2}
-#starlink-christmas-greeting .scg-bulb{filter:drop-shadow(0 0 5px currentColor);animation:scgGlow 1.8s ease-in-out infinite alternate}
+#starlink-christmas-greeting .scg-lights{position:absolute;left:0;right:0;top:0;width:100%;height:39px;pointer-events:none}
+#starlink-christmas-greeting .scg-wire{fill:none;stroke:rgba(190,216,238,.55);stroke-width:2}
+#starlink-christmas-greeting .scg-bulb{filter:drop-shadow(0 0 6px currentColor);animation:scgGlow 1.6s ease-in-out infinite alternate}
 #starlink-christmas-greeting .scg-bulb:nth-of-type(2n){animation-delay:.45s}
-#starlink-christmas-greeting .scg-content{position:relative;z-index:2;display:flex;align-items:center;justify-content:center;gap:15px;min-height:62px;text-align:center}
-#starlink-christmas-greeting .scg-copy{min-width:0}
-#starlink-christmas-greeting .scg-title{margin:0;font-size:clamp(20px,2.5vw,29px);line-height:1.15;font-weight:800;letter-spacing:-.45px;text-shadow:0 2px 12px rgba(0,0,0,.25)}
-#starlink-christmas-greeting .scg-name{margin:5px 0 0;color:#d6f4df;font-size:clamp(13px,1.5vw,17px);font-weight:500}
-#starlink-christmas-greeting .scg-tag{display:inline-flex;align-items:center;gap:6px;margin-top:7px;padding:4px 10px;border:1px solid rgba(255,255,255,.2);border-radius:999px;background:rgba(255,255,255,.08);font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#e5ffe9}
-#starlink-christmas-greeting .scg-decor{position:absolute;z-index:1;top:35px;font-size:clamp(25px,4vw,42px);filter:drop-shadow(0 5px 8px rgba(0,0,0,.3));animation:scgFloat 3.8s ease-in-out infinite}
+#starlink-christmas-greeting .scg-content{position:relative;z-index:2;display:flex;align-items:center;justify-content:center;min-height:65px;text-align:center}
+#starlink-christmas-greeting .scg-title{margin:0;color:#f4f8ff;font-size:clamp(21px,2.5vw,30px);font-weight:800;text-shadow:0 0 18px rgba(81,190,255,.25)}
+#starlink-christmas-greeting .scg-name{margin:5px 0 0;color:#b8d9f2;font-size:clamp(13px,1.5vw,17px)}
+#starlink-christmas-greeting .scg-tag{display:inline-flex;margin-top:7px;padding:4px 10px;border:1px solid rgba(109,191,235,.26);border-radius:999px;background:rgba(67,143,196,.10);font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#c9eaff}
+#starlink-christmas-greeting .scg-decor{position:absolute;z-index:1;top:38px;font-size:clamp(25px,4vw,42px);animation:scgFloat 3.8s ease-in-out infinite}
 #starlink-christmas-greeting .scg-left{left:clamp(12px,5vw,65px)}
 #starlink-christmas-greeting .scg-right{right:clamp(12px,5vw,65px);animation-delay:1.1s}
-#starlink-christmas-greeting .scg-snow{position:absolute;inset:0;z-index:0;pointer-events:none;background-image:radial-gradient(2px 2px at 10% 55%,rgba(255,255,255,.8) 50%,transparent 60%),radial-gradient(2px 2px at 82% 70%,rgba(255,255,255,.7) 50%,transparent 60%),radial-gradient(1.5px 1.5px at 68% 28%,rgba(255,255,255,.8) 50%,transparent 60%);animation:scgSnow 8s linear infinite}
-@keyframes scgGlow{from{opacity:.55}to{opacity:1}}
+#starlink-christmas-greeting .scg-snow{position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(2px 2px at 10% 55%,#e7f7ff 50%,transparent 60%),radial-gradient(2px 2px at 82% 70%,#8bcfff 50%,transparent 60%);animation:scgSnow 8s linear infinite}
+#starlink-christmas-intro{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;overflow:hidden;pointer-events:none;background:radial-gradient(ellipse at center,rgba(18,43,75,.92),rgba(5,11,23,.96) 72%);animation:scgIntroFade 4.6s ease forwards}
+#starlink-christmas-intro .scg-intro-copy{position:relative;z-index:4;padding:24px;text-align:center;color:#f7fbff;text-shadow:0 0 25px rgba(88,193,255,.45);animation:scgIntroText 4.4s ease both}
+#starlink-christmas-intro .scg-intro-kicker{font-size:clamp(10px,1.5vw,14px);letter-spacing:5px;color:#a9d9fa;text-transform:uppercase}
+#starlink-christmas-intro .scg-intro-title{margin:12px 0 8px;font-size:clamp(36px,8vw,76px);font-weight:850;letter-spacing:-2px;line-height:1.02}
+#starlink-christmas-intro .scg-intro-name{font-size:clamp(15px,2.5vw,22px);color:#d1e9fb}
+#starlink-christmas-intro .scg-balloon{position:absolute;bottom:-130px;width:38px;height:49px;border-radius:52% 52% 48% 48%;background:radial-gradient(circle at 32% 25%,rgba(255,255,255,.85),transparent 19%),linear-gradient(135deg,#dceeff,#5c9fce 48%,#254b83);box-shadow:inset -6px -7px 12px rgba(0,0,0,.22),0 0 22px rgba(86,180,255,.24);animation:scgBalloonRise var(--dur) linear var(--delay) infinite}
+#starlink-christmas-intro .scg-balloon:before{content:"";position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);border-left:5px solid transparent;border-right:5px solid transparent;border-top:8px solid #5c91bd}
+#starlink-christmas-intro .scg-balloon:after{content:"";position:absolute;left:50%;top:56px;height:48px;border-left:1px solid rgba(210,235,255,.65);transform:rotate(5deg);transform-origin:top}
+#starlink-christmas-intro .scg-balloon:nth-of-type(2n){background:radial-gradient(circle at 32% 25%,rgba(255,255,255,.85),transparent 19%),linear-gradient(135deg,#e6f5ff,#83b9d9 48%,#416a9a)}
+#starlink-christmas-intro .scg-spark{position:absolute;width:4px;height:4px;border-radius:50%;background:#eaf8ff;box-shadow:0 0 12px 3px rgba(104,196,255,.8);animation:scgSparkle 2.4s ease-in-out infinite}
+@keyframes scgGlow{from{opacity:.48}to{opacity:1}}
 @keyframes scgFloat{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-9px) rotate(4deg)}}
-@keyframes scgSnow{from{background-position:0 -20px,0 -50px,0 -30px}to{background-position:0 100px,0 130px,0 110px}}
-@media(max-width:600px){#starlink-christmas-greeting{min-height:104px;padding:31px 58px 14px}#starlink-christmas-greeting .scg-decor{top:43px!important}#starlink-christmas-greeting .scg-left{left:8px!important}#starlink-christmas-greeting .scg-right{right:8px!important}#starlink-christmas-greeting .scg-tag{font-size:8px;letter-spacing:1px}}
-@media(prefers-reduced-motion:reduce){#starlink-christmas-greeting *,#starlink-christmas-greeting *:before{animation:none!important;transition:none!important}}
+@keyframes scgSnow{from{background-position:0 -20px,0 -50px}to{background-position:0 110px,0 140px}}
+@keyframes scgBalloonRise{0%{transform:translate3d(0,0,0) rotate(-8deg)}50%{transform:translate3d(22px,-58vh,0) rotate(8deg)}100%{transform:translate3d(-16px,-125vh,0) rotate(-5deg)}}
+@keyframes scgSparkle{0%,100%{opacity:.15;transform:scale(.5)}50%{opacity:1;transform:scale(1.7)}}
+@keyframes scgIntroText{0%{opacity:0;transform:translateY(18px) scale(.96)}18%,75%{opacity:1;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(-10px) scale(1.02)}}
+@keyframes scgIntroFade{0%,78%{opacity:1}100%{opacity:0;visibility:hidden}}
+@media(max-width:600px){#starlink-christmas-greeting{min-height:108px;padding:32px 58px 14px}#starlink-christmas-greeting .scg-decor{top:44px!important}#starlink-christmas-greeting .scg-left{left:7px!important}#starlink-christmas-greeting .scg-right{right:7px!important}#starlink-christmas-greeting .scg-tag{font-size:8px;letter-spacing:1px}}
+@media(prefers-reduced-motion:reduce){#starlink-christmas-greeting *,#starlink-christmas-intro *{animation:none!important}#starlink-christmas-intro{display:none!important}}
 \`;
   const style = document.createElement('style');
   style.id = 'starlink-christmas-styles';
