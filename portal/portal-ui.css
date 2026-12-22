@@ -248,3 +248,141 @@ table td {
   .portal-brand strong { font-size: 11px; }
   .portal-home-link { padding-inline: 10px; font-size: 11px; }
 }
+
+
+/* Responsive finishing pass — STARLINK employee and investor portal */
+.main .content {
+  width: min(100%, 1660px);
+  margin-inline: auto;
+  padding: clamp(20px, 2.6vw, 38px) clamp(16px, 2.6vw, 38px) 52px;
+}
+.main .topbar {
+  width: 100%;
+  min-width: 0;
+}
+.main .page-heading {
+  min-width: 0;
+}
+.main .page-heading h2 {
+  color: #f4f8ff;
+  letter-spacing: -.035em;
+}
+.main .page-heading p {
+  color: #91a3bf;
+  margin-top: 4px;
+}
+.main .top-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.main .hero, .layout > .hero {
+  border: 1px solid rgba(89, 177, 235, .24);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, .16), inset 0 1px rgba(255,255,255,.035);
+}
+.main .panel, .layout .panel, .layout .card {
+  box-shadow: 0 10px 30px rgba(0,0,0,.12), inset 0 1px rgba(255,255,255,.025);
+}
+.main .section-title, .layout .section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.main .tablewrap, .main .table-wrap, .main .table-responsive,
+.layout .tablewrap, .layout .table-wrap, .layout .table-responsive {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid rgba(148,174,215,.12);
+  border-radius: 14px;
+  background: rgba(12,20,35,.45);
+  -webkit-overflow-scrolling: touch;
+}
+.main table, .layout table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.main th, .layout th {
+  background: rgba(32,53,82,.72);
+  color: #b9cce5;
+  font-size: 11px;
+  letter-spacing: .035em;
+}
+.main td, .main th, .layout td, .layout th {
+  padding: 12px 14px;
+}
+@media (min-width: 1200px) {
+  .main .content { padding-top: 30px; }
+  .main .stats-grid { gap: 16px; }
+}
+@media (max-width: 800px) {
+  .main .content {
+    padding: 20px 17px 40px;
+  }
+  .main .topbar {
+    position: relative;
+    padding-inline: 17px;
+  }
+  .main .module-frame { width: 100%; }
+}
+@media (max-width: 600px) {
+  .main .content {
+    padding: 16px 12px 32px;
+  }
+  .main .topbar {
+    min-height: 64px;
+    height: auto;
+    padding: 10px 12px;
+    flex-wrap: wrap;
+  }
+  .main .top-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 9px;
+  }
+  .main .page-heading h2 {
+    font-size: 15px;
+    overflow-wrap: anywhere;
+  }
+  .main .top-actions {
+    gap: 7px;
+  }
+  .main .top-actions .btn {
+    min-height: 38px;
+    padding: 9px 11px;
+    white-space: nowrap;
+  }
+  .main .hero, .layout > .hero {
+    margin-bottom: 14px;
+  }
+  .layout {
+    padding: 14px 12px 28px;
+  }
+  .layout > .portal-page-nav {
+    position: relative;
+    padding: 9px 0 13px;
+    margin-bottom: 13px;
+  }
+  .layout .grid, .layout .stats, .layout .stat-grid, .layout .cards-grid {
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    gap: 9px;
+  }
+  .layout .card, .layout .panel {
+    min-width: 0;
+  }
+  .layout .actions > button, .layout .header-actions > button {
+    flex: 1 1 135px;
+  }
+  .main .tablewrap, .main .table-wrap, .main .table-responsive,
+  .layout .tablewrap, .layout .table-wrap, .layout .table-responsive {
+    margin-inline: 0;
+  }
+}
+@media (max-width: 380px) {
+  .main .top-actions .btn { padding-inline: 9px; font-size: 10px; }
+  .layout .grid, .layout .stats, .layout .stat-grid, .layout .cards-grid {
+    grid-template-columns: 1fr;
+  }
+}
