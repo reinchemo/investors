@@ -81,6 +81,18 @@
       if (!result.error && result.data && result.data.user) mount(displayName(result.data.user));
     } catch (_) {}
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
-  else init();
+  function waitForClient() {
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      attempts += 1;
+      if (getClient()) {
+        window.clearInterval(timer);
+        init();
+      } else if (attempts >= 80) {
+        window.clearInterval(timer);
+      }
+    }, 250);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', waitForClient, { once: true });
+  else waitForClient();
 })();
