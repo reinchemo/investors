@@ -134,6 +134,7 @@
   let christmasTimer = null;
   let christmasNote = 0;
   let christmasPlaying = false;
+  let melodyTimeout = null;
   function startChristmasChimes(button) {
     if (christmasPlaying) return Promise.resolve(true);
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -155,7 +156,6 @@
       [392,1],[392,1],[440,1],[587.33,1],[493.88,1],[523.25,2]
     ];
     let melodyPosition = 0;
-    let melodyTimeout = null;
     const beatMs = 360;
     const playNote = () => {
       if (!christmasAudio || christmasAudio.state !== 'running') return;
