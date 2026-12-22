@@ -103,9 +103,9 @@
       '<svg class="scg-lights" viewBox="0 0 1200 48" preserveAspectRatio="none" aria-hidden="true">' +
       '<path class="scg-wire" d="M0 2 Q150 42 300 8 T600 8 T900 8 T1200 2"/>' +
       '<g stroke="#c9dfc9" stroke-width="2" fill="none"><path d="M105 18v7 M255 18v7 M405 17v7 M555 16v7 M705 16v7 M855 17v7 M1005 18v7 M1155 18v7"/></g>' +
-      '<g><circle class="scg-bulb" cx="105" cy="30" r="7" fill="#ff5260" color="#ff5260"/>' +
-      '<circle class="scg-bulb" cx="255" cy="30" r="7" fill="#ffd45c" color="#ffd45c"/>' +
-      '<circle class="scg-bulb" cx="405" cy="29" r="7" fill="#4ee17b" color="#4ee17b"/>' +
+      '<g><circle class="scg-bulb" cx="105" cy="30" r="7" fill="#65c9ff" color="#65c9ff"/>' +
+      '<circle class="scg-bulb" cx="255" cy="30" r="7" fill="#d7e9f7" color="#d7e9f7"/>' +
+      '<circle class="scg-bulb" cx="405" cy="29" r="7" fill="#8c9ff0" color="#8c9ff0"/>' +
       '<circle class="scg-bulb" cx="555" cy="28" r="7" fill="#ff5260" color="#ff5260"/>' +
       '<circle class="scg-bulb" cx="705" cy="28" r="7" fill="#ffd45c" color="#ffd45c"/>' +
       '<circle class="scg-bulb" cx="855" cy="29" r="7" fill="#4ee17b" color="#4ee17b"/>' +
