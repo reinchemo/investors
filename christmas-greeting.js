@@ -232,6 +232,16 @@
   }
   function mount(name) {
     if (document.getElementById('starlink-christmas-greeting')) return;
+    document.body.classList.add('scg-christmas-page');
+    if (!document.getElementById('scg-global-festive-layer')) {
+      const atmosphere = document.createElement('div');
+      atmosphere.id = 'scg-global-festive-layer';
+      atmosphere.setAttribute('aria-hidden','true');
+      atmosphere.innerHTML = Array.from({length:58},(_,i)=>'<i class="scg-global-snowflake" style="--x:'+((i*37+5)%100)+'%;--size:'+(2+(i%4))+'px;--opacity:'+(.35+(i%5)*.12)+';--duration:'+(9+(i%9)*1.7)+'s;--delay:-'+((i%13)*1.4)+'s"></i>').join('') +
+        Array.from({length:24},(_,i)=>'<i class="scg-global-spark" style="--x:'+((i*43+8)%98)+'%;--y:'+((i*29+11)%94)+'%;--size:'+(9+(i%3)*4)+'px;--duration:'+(2+(i%5)*.6)+'s;--delay:-'+((i%8)*.4)+'s">'+(i%2?'✦':'✧')+'</i>').join('') +
+        '<span class="scg-global-corner left">🎄</span><span class="scg-global-corner right">🎄</span>';
+      document.body.appendChild(atmosphere);
+    }
     const banner = document.createElement('section');
     banner.id = 'starlink-christmas-greeting';
     banner.setAttribute('role', 'region');
@@ -258,10 +268,7 @@
       '<span class="scg-decor scg-left" aria-hidden="true">🎈</span>' +
       '<span class="scg-decor scg-right" aria-hidden="true">🎄</span>' +
       '<div class="scg-content"><div class="scg-copy">' +
-      '<h2 class="scg-title">STARLINK ULTRANET wishes you a Merry Christmas! 🎄</h2>' +
-      '<p class="scg-name">To all our employees and investors — wishing you joy, peace and a prosperous New Year! 🎁</p>' +
-      '<p class="scg-carol-lyrics">We wish you a Merry Christmas · We wish you a Merry Christmas · We wish you a Merry Christmas · And a happy New Year!</p>' +
-      '<span class="scg-tag">✨ STARLINK ULTRANET · Season of joy ✨</span><br>' +
+      '<h2 class="scg-title">STARLINK ULTRANET wishes Merry Christmas 🎄</h2>' +
       '<button type="button" class="scg-sound-toggle" aria-pressed="false">♫ Sound on / pause</button>' +
       '</div></div>';
     const workspaceHeader = document.querySelector('.starlink-shell-topbar');
