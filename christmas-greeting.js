@@ -21,6 +21,23 @@
 #starlink-christmas-greeting .scg-decor{position:absolute;z-index:1;top:38px;font-size:clamp(25px,4vw,42px);animation:scgFloat 3.8s ease-in-out infinite}
 #starlink-christmas-greeting .scg-left{left:clamp(12px,5vw,65px)}
 #starlink-christmas-greeting .scg-right{right:clamp(12px,5vw,65px);animation-delay:1.1s}
+#starlink-christmas-greeting .scg-festive-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1}
+#starlink-christmas-greeting .scg-festive-balloon{position:absolute;bottom:-62px;width:clamp(17px,2vw,29px);height:clamp(23px,2.7vw,39px);border-radius:52% 52% 48% 48%;background:radial-gradient(circle at 32% 24%,rgba(255,255,255,.95),transparent 18%),linear-gradient(135deg,#e7f7ff,#65c9ff 50%,#315c9d);box-shadow:inset -4px -5px 9px rgba(0,0,0,.25),0 0 15px rgba(89,191,255,.35);animation:scgBannerBalloon var(--dur) ease-in-out var(--delay) infinite}
+#starlink-christmas-greeting .scg-festive-balloon:before{content:"";position:absolute;left:50%;bottom:-5px;transform:translateX(-50%);border-left:4px solid transparent;border-right:4px solid transparent;border-top:6px solid #6aa5d0}
+#starlink-christmas-greeting .scg-festive-balloon:after{content:"";position:absolute;left:50%;top:100%;height:24px;border-left:1px solid rgba(215,239,255,.55)}
+#starlink-christmas-greeting .scg-festive-balloon:nth-child(3n){background:radial-gradient(circle at 32% 24%,#fff,transparent 18%),linear-gradient(135deg,#f3f8ff,#a6b7f4 52%,#596ca8)}
+#starlink-christmas-greeting .scg-festive-balloon:nth-child(4n){background:radial-gradient(circle at 32% 24%,#fff,transparent 18%),linear-gradient(135deg,#e8fbff,#77d9e8 52%,#377c9b)}
+#starlink-christmas-greeting .scg-festive-balloon:nth-child(5n){background:radial-gradient(circle at 32% 24%,#fff,transparent 18%),linear-gradient(135deg,#fff0f4,#e59eb9 52%,#945a83)}
+#starlink-christmas-greeting .scg-festive-star{position:absolute;color:#e9f8ff;font-size:clamp(10px,1.5vw,19px);text-shadow:0 0 10px #78cfff,0 0 22px #78cfff;animation:scgStarDance var(--dur) ease-in-out var(--delay) infinite}
+#starlink-christmas-greeting .scg-festive-tree{position:absolute;font-size:clamp(16px,2vw,25px);filter:drop-shadow(0 0 8px rgba(105,199,255,.55));animation:scgTreeDance 3s ease-in-out infinite}
+#starlink-christmas-greeting .scg-bubble{position:absolute;border:1px solid rgba(190,232,255,.7);border-radius:50%;background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.75),rgba(120,198,255,.08) 35%,rgba(120,198,255,.02) 70%);box-shadow:inset 0 0 8px rgba(160,220,255,.2),0 0 10px rgba(120,198,255,.22);animation:scgBubbleRise var(--dur) linear var(--delay) infinite}
+#starlink-christmas-greeting .scg-sound-toggle{position:relative;z-index:5;margin-top:6px;padding:5px 10px;border:1px solid rgba(126,203,244,.4);border-radius:20px;background:rgba(13,34,61,.78);color:#dff4ff;font:600 10px inherit;cursor:pointer}
+@keyframes scgBannerBalloon{0%{transform:translate3d(0,0,0) rotate(-9deg)}50%{transform:translate3d(17px,-52px,0) rotate(8deg)}100%{transform:translate3d(-12px,-125px,0) rotate(-7deg)}}
+@keyframes scgStarDance{0%,100%{opacity:.25;transform:translateY(5px) rotate(0) scale(.7)}50%{opacity:1;transform:translateY(-13px) rotate(35deg) scale(1.25)}}
+@keyframes scgTreeDance{0%,100%{transform:translateY(0) rotate(-5deg)}50%{transform:translateY(-7px) rotate(5deg)}}
+@keyframes scgBubbleRise{0%{transform:translateY(40px) translateX(0);opacity:0}15%{opacity:.9}100%{transform:translateY(-150px) translateX(20px);opacity:0}}
+@media(max-width:600px){#starlink-christmas-greeting .scg-festive-tree{font-size:15px}#starlink-christmas-greeting .scg-sound-toggle{font-size:9px}}
+@media(prefers-reduced-motion:reduce){#starlink-christmas-greeting .scg-festive-balloon,#starlink-christmas-greeting .scg-festive-star,#starlink-christmas-greeting .scg-festive-tree,#starlink-christmas-greeting .scg-bubble{animation:none!important}}
 #starlink-christmas-greeting .scg-snow{position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(2px 2px at 10% 55%,#e7f7ff 50%,transparent 60%),radial-gradient(2px 2px at 82% 70%,#8bcfff 50%,transparent 60%);animation:scgSnow 8s linear infinite}
 #starlink-christmas-intro{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;overflow:hidden;pointer-events:none;background:radial-gradient(ellipse at center,rgba(18,43,75,.92),rgba(5,11,23,.96) 72%);animation:scgIntroFade 4.6s ease forwards}
 #starlink-christmas-intro .scg-intro-copy{position:relative;z-index:4;padding:24px;text-align:center;color:#f7fbff;text-shadow:0 0 25px rgba(88,193,255,.45);animation:scgIntroText 4.4s ease both}
@@ -96,6 +113,48 @@
     document.body.appendChild(intro);
     window.setTimeout(() => intro.remove(), 5000);
   }
+  let christmasAudio = null;
+  let christmasTimer = null;
+  let christmasNote = 0;
+  function toggleChristmasChimes(button) {
+    if (christmasTimer) {
+      window.clearInterval(christmasTimer);
+      christmasTimer = null;
+      if (christmasAudio) christmasAudio.close();
+      christmasAudio = null;
+      button.textContent = '♫ Play Christmas chimes';
+      button.setAttribute('aria-pressed','false');
+      return;
+    }
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) {
+      button.textContent = 'Sound unavailable in this browser';
+      return;
+    }
+    christmasAudio = new AudioContextClass();
+    const notes = [659.25,783.99,880,783.99,659.25,523.25,587.33,659.25,783.99,659.25,587.33,523.25];
+    const playNote = () => {
+      if (!christmasAudio || christmasAudio.state === 'closed') return;
+      const now = christmasAudio.currentTime;
+      const oscillator = christmasAudio.createOscillator();
+      const gain = christmasAudio.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.value = notes[christmasNote++ % notes.length];
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.055, now + 0.035);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+      oscillator.connect(gain);
+      gain.connect(christmasAudio.destination);
+      oscillator.start(now);
+      oscillator.stop(now + 0.68);
+    };
+    christmasAudio.resume().then(() => {
+      playNote();
+      christmasTimer = window.setInterval(playNote, 420);
+      button.textContent = '♫ Pause Christmas chimes';
+      button.setAttribute('aria-pressed','true');
+    }).catch(() => { button.textContent = 'Tap to enable Christmas chimes'; });
+  }
   function mount(name) {
     if (document.getElementById('starlink-christmas-greeting')) return;
     const banner = document.createElement('section');
@@ -103,7 +162,13 @@
     banner.setAttribute('role', 'region');
     banner.setAttribute('aria-label', 'Christmas greeting from STARLINK ULTRANET');
     banner.innerHTML =
-      '<div class="scg-snow" aria-hidden="true"></div>' +
+      '<div class="scg-festive-layer" aria-hidden="true">' +
+      Array.from({length:22},(_,i)=>'<span class="scg-festive-balloon" style="left:'+((i*47+3)%99)+'%;--dur:'+(4.5+(i%6)*.8)+'s;--delay:-'+((i%9)*.7)+'s"></span>').join('') +
+      Array.from({length:30},(_,i)=>'<span class="scg-festive-star" style="left:'+((i*31+7)%98)+'%;top:'+((i*19+5)%88)+'%;--dur:'+(1.3+(i%5)*.5)+'s;--delay:-'+((i%8)*.35)+'s">'+(i%3===0?'✦':'✧')+'</span>').join('') +
+      Array.from({length:14},(_,i)=>'<span class="scg-bubble" style="left:'+((i*61+9)%99)+'%;top:'+((i*23+20)%95)+'%;width:'+(7+(i%4)*5)+'px;height:'+(7+(i%4)*5)+'px;--dur:'+(3+(i%5))+'s;--delay:-'+((i%7)*.6)+'s"></span>').join('') +
+      '<span class="scg-festive-tree" style="left:8%;bottom:8px">🎄</span><span class="scg-festive-tree" style="right:8%;bottom:8px;animation-delay:.8s">🎄</span>' +
+      '<span class="scg-festive-tree" style="left:24%;top:8px;font-size:17px">🎁</span><span class="scg-festive-tree" style="right:24%;top:8px;font-size:17px">❄️</span>' +
+      '</div><div class="scg-snow" aria-hidden="true"></div>' +
       '<svg class="scg-lights" viewBox="0 0 1200 48" preserveAspectRatio="none" aria-hidden="true">' +
       '<path class="scg-wire" d="M0 2 Q150 42 300 8 T600 8 T900 8 T1200 2"/>' +
       '<g stroke="#c9dfc9" stroke-width="2" fill="none"><path d="M105 18v7 M255 18v7 M405 17v7 M555 16v7 M705 16v7 M855 17v7 M1005 18v7 M1155 18v7"/></g>' +
@@ -120,7 +185,8 @@
       '<div class="scg-content"><div class="scg-copy">' +
       '<h2 class="scg-title">Merry Christmas! 🎅🏽</h2>' +
       '<p class="scg-name">Wishing you joy and peace, ' + name.replace(/[&<>"]/g, '') + ' 🎁</p>' +
-      '<span class="scg-tag">✨ STARLINK ULTRANET · Season of joy ✨</span>' +
+      '<span class="scg-tag">✨ STARLINK ULTRANET · Season of joy ✨</span><br>' +
+      '<button type="button" class="scg-sound-toggle" aria-pressed="false">♫ Play Christmas chimes</button>' +
       '</div></div>';
     const workspaceHeader = document.querySelector('.starlink-shell-topbar');
     if (workspaceHeader) {
@@ -132,6 +198,8 @@
       else document.body.insertBefore(banner, document.body.firstChild);
     }
     showIntro(name);
+    const soundButton = banner.querySelector('.scg-sound-toggle');
+    if (soundButton) soundButton.addEventListener('click', () => toggleChristmasChimes(soundButton));
   }
   function readStoredUser() {
     try {
