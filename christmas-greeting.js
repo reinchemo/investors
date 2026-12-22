@@ -6,6 +6,17 @@
   const styles = `
 #starlink-christmas-greeting{flex:1;min-width:0;position:relative;isolation:isolate;z-index:20;width:100%;min-height:116px;box-sizing:border-box;overflow:hidden;padding:31px clamp(18px,4vw,48px) 17px;color:#f4f8ff;background:radial-gradient(ellipse at 50% 0%,rgba(42,139,190,.19),transparent 62%),linear-gradient(112deg,#080e1d 0%,#101b31 52%,#091426 100%);border-bottom:1px solid rgba(73,190,235,.32);font-family:inherit}
 #starlink-christmas-greeting *{box-sizing:border-box}
+.main>#starlink-christmas-greeting{display:block;width:auto;max-width:none;min-height:164px;margin:16px 34px 20px;padding:42px 28px 20px;border:1px solid rgba(90,190,240,.38);border-radius:22px;box-shadow:0 16px 46px rgba(0,0,0,.24),inset 0 0 34px rgba(76,164,230,.09)}
+.main>#starlink-christmas-greeting .scg-content{min-height:96px}
+.main>#starlink-christmas-greeting .scg-title{font-size:clamp(28px,3vw,42px)}
+.main>#starlink-christmas-greeting .scg-name{font-size:clamp(14px,1.5vw,19px)}
+.layout>#starlink-christmas-greeting{display:block;width:100%;max-width:none;min-height:150px;margin:0 0 20px;padding:40px 24px 18px;border:1px solid rgba(90,190,240,.38);border-radius:20px;box-shadow:0 14px 36px rgba(0,0,0,.22),inset 0 0 30px rgba(76,164,230,.08)}
+.layout>#starlink-christmas-greeting .scg-content{min-height:88px}
+.layout>#starlink-christmas-greeting .scg-title{font-size:clamp(25px,3vw,38px)}
+.layout>#starlink-christmas-greeting .scg-name{font-size:clamp(13px,1.5vw,18px)}
+@media(max-width:800px){.main>#starlink-christmas-greeting{margin:12px 17px 16px;padding:39px 18px 17px;min-height:150px}}
+@media(max-width:600px){.main>#starlink-christmas-greeting{margin:10px 12px 14px;padding:38px 12px 14px;min-height:138px;border-radius:16px}.main>#starlink-christmas-greeting .scg-content{min-height:78px}.main>#starlink-christmas-greeting .scg-title{font-size:clamp(22px,6vw,30px)}.main>#starlink-christmas-greeting .scg-name{font-size:12px}.main>#starlink-christmas-greeting .scg-tag{font-size:8px;letter-spacing:.8px}.layout>#starlink-christmas-greeting{padding:36px 10px 13px;min-height:136px;margin-bottom:14px;border-radius:15px}.layout>#starlink-christmas-greeting .scg-content{min-height:76px}.layout>#starlink-christmas-greeting .scg-title{font-size:clamp(21px,6vw,29px)}.layout>#starlink-christmas-greeting .scg-name{font-size:11px}.layout>#starlink-christmas-greeting .scg-tag{font-size:8px;letter-spacing:.6px}}
+
 .starlink-shell-topbar.scg-header-active{display:flex!important;flex-wrap:wrap!important;align-items:stretch!important;justify-content:flex-start!important;gap:10px!important;min-height:0!important;margin-bottom:16px!important;width:100%!important;max-width:none!important}
 .starlink-shell-topbar.scg-header-active .shell-title{display:none!important}
 .starlink-shell-topbar.scg-header-active #starlink-christmas-greeting{display:block!important;flex:0 0 100%!important;width:100%!important;max-width:100%!important;min-height:150px!important;order:2!important}
@@ -136,26 +147,44 @@
       if (button) button.textContent = 'Sound unavailable in this browser';
       return Promise.resolve(false);
     }
-    const notes = [659.25,783.99,880,783.99,659.25,523.25,587.33,659.25,783.99,659.25,587.33,523.25,659.25,880,783.99,659.25];
+    // "We Wish You a Merry Christmas" — traditional public-domain carol melody.
+    const melody = [
+      [392.00,1],[523.25,1],[523.25,.5],[587.33,.5],[523.25,.5],[493.88,.5],[440,1.5],
+      [440,1],[440,1],[587.33,1],[587.33,.5],[659.25,.5],[587.33,.5],[523.25,.5],[493.88,1],[392,1],
+      [392,1],[659.25,1],[659.25,.5],[698.46,.5],[659.25,.5],[587.33,.5],[523.25,1],[440,1],
+      [392,1],[392,1],[440,1],[587.33,1],[493.88,1],[523.25,2]
+    ];
+    let melodyPosition = 0;
+    let melodyTimeout = null;
+    const beatMs = 360;
     const playNote = () => {
-      if (!christmasAudio || christmasAudio.state === 'closed') return;
+      if (!christmasAudio || christmasAudio.state !== 'running') return;
+      const [frequency,beats] = melody[melodyPosition++ % melody.length];
       const now = christmasAudio.currentTime;
       const oscillator = christmasAudio.createOscillator();
+      const overtone = christmasAudio.createOscillator();
       const gain = christmasAudio.createGain();
-      oscillator.type = 'sine';
-      oscillator.frequency.value = notes[christmasNote++ % notes.length];
+      const overtoneGain = christmasAudio.createGain();
+      oscillator.type = 'triangle';
+      oscillator.frequency.value = frequency;
+      overtone.type = 'sine';
+      overtone.frequency.value = frequency * 2;
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.045, now + 0.04);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
-      oscillator.connect(gain);
-      gain.connect(christmasAudio.destination);
-      oscillator.start(now);
-      oscillator.stop(now + 0.75);
+      gain.gain.exponentialRampToValueAtTime(0.052, now + 0.035);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(.12,beats*beatMs/1000*.82));
+      overtoneGain.gain.setValueAtTime(0.0001, now);
+      overtoneGain.gain.exponentialRampToValueAtTime(0.012, now + .045);
+      overtoneGain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(.12,beats*beatMs/1000*.7));
+      oscillator.connect(gain); gain.connect(christmasAudio.destination);
+      overtone.connect(overtoneGain); overtoneGain.connect(christmasAudio.destination);
+      oscillator.start(now); overtone.start(now);
+      const duration = Math.max(.14,beats*beatMs/1000*.9);
+      oscillator.stop(now+duration); overtone.stop(now+duration);
+      melodyTimeout = window.setTimeout(playNote, beats*beatMs);
     };
     return christmasAudio.resume().then(() => {
       if (christmasAudio.state !== 'running') return false;
       playNote();
-      christmasTimer = window.setInterval(playNote, 460);
       christmasPlaying = true;
       if (button) {
         button.textContent = '♫ Pause Christmas chimes';
@@ -166,6 +195,7 @@
   }
   function stopChristmasChimes(button) {
     if (christmasTimer) window.clearInterval(christmasTimer);
+    if (melodyTimeout) window.clearTimeout(melodyTimeout);
     christmasTimer = null;
     christmasPlaying = false;
     if (christmasAudio && christmasAudio.state !== 'closed') christmasAudio.suspend().catch(() => {});
@@ -232,9 +262,15 @@
       '<button type="button" class="scg-sound-toggle" aria-pressed="false">♫ Play Christmas chimes</button>' +
       '</div></div>';
     const workspaceHeader = document.querySelector('.starlink-shell-topbar');
+    const portalTopbar = document.querySelector('.main > .topbar');
+    const portalPageNav = document.querySelector('.layout > .portal-page-nav');
     if (workspaceHeader) {
       workspaceHeader.classList.add('scg-header-active');
       workspaceHeader.appendChild(banner);
+    } else if (portalTopbar && portalTopbar.parentElement) {
+      portalTopbar.insertAdjacentElement('afterend', banner);
+    } else if (portalPageNav && portalPageNav.parentElement) {
+      portalPageNav.insertAdjacentElement('afterend', banner);
     } else {
       const pageHeading = document.querySelector('h1, h2, .page-title, .shell-title');
       if (pageHeading && pageHeading.parentElement) pageHeading.parentElement.insertBefore(banner, pageHeading.nextSibling);
