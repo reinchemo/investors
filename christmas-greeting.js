@@ -95,18 +95,20 @@
     const intro = document.createElement('div');
     intro.id = 'starlink-christmas-intro';
     intro.setAttribute('aria-hidden', 'true');
-    const balloons = [
-      [5, 8, 7.5, 0], [16, 12, 8.2, 1.1], [29, 7, 7.8, 2.4],
-      [43, 10, 8.8, .6], [58, 6, 7.4, 1.8], [72, 11, 8.5, 2.9],
-      [85, 8, 7.9, .9], [95, 13, 8.6, 2.1]
-    ];
+    const balloons = Array.from({length:26},(_,i)=>[
+      (i*37+4)%98, (i%8)*.65, 6.5+(i%7)*.55, (i%9)*.42
+    ]);
     const balloonMarkup = balloons.map(([left, delay, duration, offset]) =>
       '<span class="scg-balloon" style="left:' + left + '%;--delay:' + delay + 's;--dur:' + duration + 's;animation-delay:-' + offset + 's"></span>'
     ).join('');
-    const sparkMarkup = Array.from({length:18}, (_, i) =>
+    const sparkMarkup = Array.from({length:54}, (_, i) =>
       '<i class="scg-spark" style="left:' + ((i * 37 + 11) % 97) + '%;top:' + ((i * 23 + 9) % 88) + '%;animation-delay:' + ((i % 7) * .31) + 's"></i>'
     ).join('');
     intro.innerHTML = balloonMarkup + sparkMarkup +
+      '<span style="position:absolute;left:4%;top:8%;font-size:42px;filter:drop-shadow(0 0 14px #65c9ff);animation:scgTreeDance 2.8s ease-in-out infinite">🎄</span>' +
+      '<span style="position:absolute;right:4%;top:9%;font-size:42px;filter:drop-shadow(0 0 14px #65c9ff);animation:scgTreeDance 3.2s ease-in-out infinite">🎄</span>' +
+      '<span style="position:absolute;left:18%;top:22%;font-size:27px;animation:scgStarDance 1.6s infinite">⭐</span>' +
+      '<span style="position:absolute;right:18%;top:24%;font-size:27px;animation:scgStarDance 1.9s infinite">✦</span>' +
       '<div class="scg-intro-copy"><div class="scg-intro-kicker">STARLINK ULTRANET wishes you</div>' +
       '<h1 class="scg-intro-title">Merry Christmas ✨</h1>' +
       '<div class="scg-intro-name">May your season be filled with joy, ' + name.replace(/[&<>"]/g, '') + ' 🎁</div></div>';
