@@ -74,6 +74,7 @@
     document.body.insertBefore(banner, document.body.firstChild);
   }
   async function init() {
+    if (window.top !== window.self) return;
     const client = getClient();
     if (!client) return;
     try {
