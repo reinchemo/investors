@@ -83,20 +83,37 @@
       '</div></div>';
     document.body.insertBefore(banner, document.body.firstChild);
   }
+  function readStoredUser() {
+    try {
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (!key || !key.startsWith('sb-') || !key.endsWith('-auth-token')) continue;
+        const value = JSON.parse(localStorage.getItem(key) || 'null');
+        if (value && value.user) return value.user;
+      }
+    } catch (_) {}
+    return null;
+  }
   async function init() {
     if (window.top !== window.self) return;
     const client = getClient();
-    if (!client) return;
     try {
-      const result = await client.auth.getUser();
-      if (!result.error && result.data && result.data.user) mount(displayName(result.data.user));
+      if (client) {
+        const result = await client.auth.getUser();
+        if (!result.error && result.data && result.data.user) {
+          mount(displayName(result.data.user));
+          return;
+        }
+      }
     } catch (_) {}
+    const storedUser = readStoredUser();
+    if (storedUser) mount(displayName(storedUser));
   }
   function waitForClient() {
     let attempts = 0;
     const timer = window.setInterval(() => {
       attempts += 1;
-      if (getClient()) {
+      if (getClient() || readStoredUser()) {
         window.clearInterval(timer);
         init();
       } else if (attempts >= 80) {
