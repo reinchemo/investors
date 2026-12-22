@@ -6,10 +6,14 @@
   const styles = `
 #starlink-christmas-greeting{flex:1;min-width:0;position:relative;isolation:isolate;z-index:20;width:100%;min-height:116px;box-sizing:border-box;overflow:hidden;padding:31px clamp(18px,4vw,48px) 17px;color:#f4f8ff;background:radial-gradient(ellipse at 50% 0%,rgba(42,139,190,.19),transparent 62%),linear-gradient(112deg,#080e1d 0%,#101b31 52%,#091426 100%);border-bottom:1px solid rgba(73,190,235,.32);font-family:inherit}
 #starlink-christmas-greeting *{box-sizing:border-box}
-.starlink-shell-topbar.scg-header-active{display:flex!important;align-items:stretch!important;justify-content:flex-start!important;gap:10px!important;min-height:0!important;margin-bottom:16px!important}
+.starlink-shell-topbar.scg-header-active{display:flex!important;flex-wrap:wrap!important;align-items:stretch!important;justify-content:flex-start!important;gap:10px!important;min-height:0!important;margin-bottom:16px!important;width:100%!important;max-width:none!important}
 .starlink-shell-topbar.scg-header-active .shell-title{display:none!important}
-.starlink-shell-topbar.scg-header-active #starlink-christmas-greeting{width:100%;max-width:none;min-height:108px}
-@media(max-width:600px){.starlink-shell-topbar.scg-header-active{gap:6px!important}.starlink-shell-topbar.scg-header-active #starlink-christmas-greeting{min-height:100px;padding-left:46px;padding-right:46px}}
+.starlink-shell-topbar.scg-header-active #starlink-christmas-greeting{display:block!important;flex:0 0 100%!important;width:100%!important;max-width:100%!important;min-height:150px!important;order:2!important}
+.starlink-shell-topbar.scg-header-active>div:first-child{order:1!important}
+.starlink-shell-topbar.scg-header-active #starlink-christmas-greeting .scg-content{min-height:105px!important}
+.starlink-shell-topbar.scg-header-active #starlink-christmas-greeting .scg-title{font-size:clamp(26px,3vw,40px)!important}
+.starlink-shell-topbar.scg-header-active #starlink-christmas-greeting .scg-name{font-size:clamp(15px,1.7vw,20px)!important}
+@media(max-width:600px){.starlink-shell-topbar.scg-header-active{gap:6px!important}.starlink-shell-topbar.scg-header-active #starlink-christmas-greeting{min-height:132px!important;padding:34px 16px 14px!important}.starlink-shell-topbar.scg-header-active #starlink-christmas-greeting .scg-content{min-height:84px!important}}
 #starlink-christmas-greeting .scg-lights{position:absolute;left:0;right:0;top:0;width:100%;height:39px;pointer-events:none}
 #starlink-christmas-greeting .scg-wire{fill:none;stroke:rgba(190,216,238,.55);stroke-width:2}
 #starlink-christmas-greeting .scg-bulb{filter:drop-shadow(0 0 6px currentColor);animation:scgGlow 1.6s ease-in-out infinite alternate}
@@ -118,23 +122,21 @@
   let christmasAudio = null;
   let christmasTimer = null;
   let christmasNote = 0;
-  function toggleChristmasChimes(button) {
-    if (christmasTimer) {
-      window.clearInterval(christmasTimer);
-      christmasTimer = null;
-      if (christmasAudio) christmasAudio.close();
-      christmasAudio = null;
-      button.textContent = '♫ Play Christmas chimes';
-      button.setAttribute('aria-pressed','false');
-      return;
-    }
+  let christmasPlaying = false;
+  function startChristmasChimes(button) {
+    if (christmasPlaying) return Promise.resolve(true);
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) {
-      button.textContent = 'Sound unavailable in this browser';
-      return;
+      if (button) button.textContent = 'Sound unavailable in this browser';
+      return Promise.resolve(false);
     }
-    christmasAudio = new AudioContextClass();
-    const notes = [659.25,783.99,880,783.99,659.25,523.25,587.33,659.25,783.99,659.25,587.33,523.25];
+    try {
+      christmasAudio = christmasAudio && christmasAudio.state !== 'closed' ? christmasAudio : new AudioContextClass();
+    } catch (_) {
+      if (button) button.textContent = 'Sound unavailable in this browser';
+      return Promise.resolve(false);
+    }
+    const notes = [659.25,783.99,880,783.99,659.25,523.25,587.33,659.25,783.99,659.25,587.33,523.25,659.25,880,783.99,659.25];
     const playNote = () => {
       if (!christmasAudio || christmasAudio.state === 'closed') return;
       const now = christmasAudio.currentTime;
@@ -143,19 +145,58 @@
       oscillator.type = 'sine';
       oscillator.frequency.value = notes[christmasNote++ % notes.length];
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.055, now + 0.035);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+      gain.gain.exponentialRampToValueAtTime(0.045, now + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
       oscillator.connect(gain);
       gain.connect(christmasAudio.destination);
       oscillator.start(now);
-      oscillator.stop(now + 0.68);
+      oscillator.stop(now + 0.75);
     };
-    christmasAudio.resume().then(() => {
+    return christmasAudio.resume().then(() => {
+      if (christmasAudio.state !== 'running') return false;
       playNote();
-      christmasTimer = window.setInterval(playNote, 420);
-      button.textContent = '♫ Pause Christmas chimes';
-      button.setAttribute('aria-pressed','true');
-    }).catch(() => { button.textContent = 'Tap to enable Christmas chimes'; });
+      christmasTimer = window.setInterval(playNote, 460);
+      christmasPlaying = true;
+      if (button) {
+        button.textContent = '♫ Pause Christmas chimes';
+        button.setAttribute('aria-pressed','true');
+      }
+      return true;
+    }).catch(() => false);
+  }
+  function stopChristmasChimes(button) {
+    if (christmasTimer) window.clearInterval(christmasTimer);
+    christmasTimer = null;
+    christmasPlaying = false;
+    if (christmasAudio && christmasAudio.state !== 'closed') christmasAudio.suspend().catch(() => {});
+    if (button) {
+      button.textContent = '♫ Play Christmas chimes';
+      button.setAttribute('aria-pressed','false');
+    }
+  }
+  function toggleChristmasChimes(button) {
+    if (christmasPlaying) stopChristmasChimes(button);
+    else startChristmasChimes(button).then(ok => {
+      if (!ok && button) button.textContent = 'Tap again to enable Christmas chimes';
+    });
+  }
+  function attemptChristmasAutoplay(button) {
+    window.setTimeout(() => {
+      if (christmasPlaying) return;
+      startChristmasChimes(button).then(ok => {
+        if (ok) return;
+        if (button) button.textContent = '♫ Tap for Christmas music';
+        const unlock = event => {
+          if (event.target && event.target.closest && event.target.closest('.scg-sound-toggle')) return;
+          if (christmasPlaying) return;
+          startChristmasChimes(button);
+        };
+        document.addEventListener('pointerdown', unlock, {once:true, capture:true});
+        document.addEventListener('keydown', () => {
+          if (!christmasPlaying) startChristmasChimes(button);
+        }, {once:true, capture:true});
+      });
+    }, 650);
   }
   function mount(name) {
     if (document.getElementById('starlink-christmas-greeting')) return;
@@ -201,7 +242,10 @@
     }
     showIntro(name);
     const soundButton = banner.querySelector('.scg-sound-toggle');
-    if (soundButton) soundButton.addEventListener('click', () => toggleChristmasChimes(soundButton));
+    if (soundButton) {
+      soundButton.addEventListener('click', () => toggleChristmasChimes(soundButton));
+      attemptChristmasAutoplay(soundButton);
+    }
   }
   function readStoredUser() {
     try {
