@@ -75,6 +75,17 @@
 @keyframes scgIntroFade{0%,78%{opacity:1}100%{opacity:0;visibility:hidden}}
 @media(max-width:600px){#starlink-christmas-greeting{min-height:108px;padding:32px 58px 14px}#starlink-christmas-greeting .scg-decor{top:44px!important}#starlink-christmas-greeting .scg-left{left:7px!important}#starlink-christmas-greeting .scg-right{right:7px!important}#starlink-christmas-greeting .scg-tag{font-size:8px;letter-spacing:1px}}
 @media(prefers-reduced-motion:reduce){#starlink-christmas-greeting *,#starlink-christmas-intro *{animation:none!important}#starlink-christmas-intro{display:none!important}}
+
+/* Site-wide festive layer, kept light and non-interactive. */
+#scg-global-festive-layer{position:fixed;inset:0;z-index:40;pointer-events:none;overflow:hidden;isolation:isolate}
+#scg-global-festive-layer .scg-global-snowflake{position:absolute;top:-24px;left:var(--x);width:var(--size);height:var(--size);border-radius:50%;background:rgba(238,248,255,.88);box-shadow:0 0 8px rgba(160,215,255,.65);opacity:var(--opacity);animation:scgGlobalFall var(--duration) linear var(--delay) infinite}
+#scg-global-festive-layer .scg-global-spark{position:absolute;left:var(--x);top:var(--y);color:rgba(255,231,168,.8);font-size:var(--size);text-shadow:0 0 10px rgba(255,220,140,.55);animation:scgGlobalTwinkle var(--duration) ease-in-out var(--delay) infinite}
+#scg-global-festive-layer .scg-global-corner{position:absolute;bottom:0;font-size:clamp(34px,5vw,64px);opacity:.28;filter:drop-shadow(0 0 12px rgba(100,190,255,.45));animation:scgTreeDance 4s ease-in-out infinite}
+#scg-global-festive-layer .scg-global-corner.left{left:12px}#scg-global-festive-layer .scg-global-corner.right{right:12px;animation-delay:1.2s}
+body.scg-christmas-page{background-image:radial-gradient(ellipse at 8% 8%,rgba(31,112,91,.10),transparent 38%),radial-gradient(ellipse at 92% 88%,rgba(166,43,58,.09),transparent 40%)}
+@keyframes scgGlobalFall{to{transform:translate3d(35px,110vh,0)}}
+@keyframes scgGlobalTwinkle{0%,100%{opacity:.18;transform:scale(.65)}50%{opacity:.95;transform:scale(1.3)}}
+@media(prefers-reduced-motion:reduce){#scg-global-festive-layer *{animation:none!important}}
 `;
   const style = document.createElement('style');
   style.id = 'starlink-christmas-styles';
