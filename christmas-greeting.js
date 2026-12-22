@@ -215,29 +215,20 @@ body.scg-christmas-page{background-image:radial-gradient(ellipse at 8% 8%,rgba(3
       button.setAttribute('aria-pressed','false');
     }
   }
-  function toggleChristmasChimes(button) {
-    if (christmasPlaying) stopChristmasChimes(button);
-    else startChristmasChimes(button).then(ok => {
-      if (!ok && button) button.textContent = 'Tap again to enable Christmas chimes';
+  function attemptChristmasAutoplay() {
+    // Try immediately on page load. Browsers may block audible autoplay until
+    // the visitor interacts with the page; if so, start silently on their first
+    // ordinary click/tap/key press (no dedicated Play button is required).
+    startChristmasChimes(null).then(ok => {
+      if (ok || christmasPlaying) return;
+      const unlock = () => {
+        if (christmasPlaying) return;
+        startChristmasChimes(null);
+      };
+      document.addEventListener('pointerdown', unlock, {once:true, capture:true});
+      document.addEventListener('keydown', unlock, {once:true, capture:true});
+      document.addEventListener('touchstart', unlock, {once:true, capture:true, passive:true});
     });
-  }
-  function attemptChristmasAutoplay(button) {
-    window.setTimeout(() => {
-      if (christmasPlaying) return;
-      startChristmasChimes(button).then(ok => {
-        if (ok) return;
-        if (button) button.textContent = '♫ Tap once to start Christmas music';
-        const unlock = event => {
-          if (event.target && event.target.closest && event.target.closest('.scg-sound-toggle')) return;
-          if (christmasPlaying) return;
-          startChristmasChimes(button);
-        };
-        document.addEventListener('pointerdown', unlock, {once:true, capture:true});
-        document.addEventListener('keydown', () => {
-          if (!christmasPlaying) startChristmasChimes(button);
-        }, {once:true, capture:true});
-      });
-    }, 650);
   }
   function mount(name) {
     if (document.getElementById('starlink-christmas-greeting')) return;
@@ -278,7 +269,6 @@ body.scg-christmas-page{background-image:radial-gradient(ellipse at 8% 8%,rgba(3
       '<span class="scg-decor scg-right" aria-hidden="true">🎄</span>' +
       '<div class="scg-content"><div class="scg-copy">' +
       '<h2 class="scg-title">STARLINK ULTRANET wishes Merry Christmas 🎄</h2>' +
-      '<button type="button" class="scg-sound-toggle" aria-pressed="false">♫ Sound on / pause</button>' +
       '</div></div>';
     const workspaceHeader = document.querySelector('.starlink-shell-topbar');
     const portalTopbar = document.querySelector('.main > .topbar');
@@ -296,11 +286,7 @@ body.scg-christmas-page{background-image:radial-gradient(ellipse at 8% 8%,rgba(3
       else document.body.insertBefore(banner, document.body.firstChild);
     }
     // The full-screen intro duplicated the banner greeting; keep one unified welcome only.
-    const soundButton = banner.querySelector('.scg-sound-toggle');
-    if (soundButton) {
-      soundButton.addEventListener('click', () => toggleChristmasChimes(soundButton));
-      attemptChristmasAutoplay(soundButton);
-    }
+    attemptChristmasAutoplay();
   }
   function readStoredUser() {
     try {
