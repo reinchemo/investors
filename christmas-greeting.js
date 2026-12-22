@@ -170,8 +170,9 @@
       if (getClient() || readStoredUser()) {
         window.clearInterval(timer);
         init();
-      } else if (attempts >= 80) {
+      } else if (attempts >= 12) {
         window.clearInterval(timer);
+        init();
       }
     }, 250);
   }
