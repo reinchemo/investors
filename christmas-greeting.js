@@ -217,7 +217,7 @@
       if (christmasPlaying) return;
       startChristmasChimes(button).then(ok => {
         if (ok) return;
-        if (button) button.textContent = '♫ Tap for Christmas music';
+        if (button) button.textContent = '♫ Tap once to start Christmas music';
         const unlock = event => {
           if (event.target && event.target.closest && event.target.closest('.scg-sound-toggle')) return;
           if (christmasPlaying) return;
@@ -258,11 +258,11 @@
       '<span class="scg-decor scg-left" aria-hidden="true">🎈</span>' +
       '<span class="scg-decor scg-right" aria-hidden="true">🎄</span>' +
       '<div class="scg-content"><div class="scg-copy">' +
-      '<h2 class="scg-title">Merry Christmas! 🎅🏽</h2>' +
-      '<p class="scg-name">Wishing you joy and peace, ' + name.replace(/[&<>"]/g, '') + ' 🎁</p>' +
+      '<h2 class="scg-title">STARLINK ULTRANET wishes you a Merry Christmas! 🎄</h2>' +
+      '<p class="scg-name">To all our employees and investors — wishing you joy, peace and a prosperous New Year! 🎁</p>' +
       '<p class="scg-carol-lyrics">We wish you a Merry Christmas · We wish you a Merry Christmas · We wish you a Merry Christmas · And a happy New Year!</p>' +
       '<span class="scg-tag">✨ STARLINK ULTRANET · Season of joy ✨</span><br>' +
-      '<button type="button" class="scg-sound-toggle" aria-pressed="false">♫ Play Christmas chimes</button>' +
+      '<button type="button" class="scg-sound-toggle" aria-pressed="false">♫ Sound on / pause</button>' +
       '</div></div>';
     const workspaceHeader = document.querySelector('.starlink-shell-topbar');
     const portalTopbar = document.querySelector('.main > .topbar');
@@ -279,7 +279,7 @@
       if (pageHeading && pageHeading.parentElement) pageHeading.parentElement.insertBefore(banner, pageHeading.nextSibling);
       else document.body.insertBefore(banner, document.body.firstChild);
     }
-    showIntro(name);
+    // The full-screen intro duplicated the banner greeting; keep one unified welcome only.
     const soundButton = banner.querySelector('.scg-sound-toggle');
     if (soundButton) {
       soundButton.addEventListener('click', () => toggleChristmasChimes(soundButton));
