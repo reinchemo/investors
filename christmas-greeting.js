@@ -40,9 +40,19 @@
   function displayName(user) {
     const meta = user && user.user_metadata || {};
     const app = user && user.app_metadata || {};
+    const records = [];
+    try {
+      if (typeof staffRecord !== 'undefined' && staffRecord) records.push(staffRecord);
+      if (typeof investorRecord !== 'undefined' && investorRecord) records.push(investorRecord);
+      if (typeof currentUser !== 'undefined' && currentUser) records.push(currentUser);
+      if (typeof currentEmployee !== 'undefined' && currentEmployee) records.push(currentEmployee);
+      if (typeof currentInvestor !== 'undefined' && currentInvestor) records.push(currentInvestor);
+    } catch (_) {}
+    const recordName = records.map(r => r.full_name || r.fullName || r.name || r.display_name ||
+      [r.first_name, r.last_name].filter(Boolean).join(' ')).find(Boolean);
     const raw = meta.full_name || meta.fullName || meta.name || meta.display_name ||
       [meta.first_name, meta.last_name].filter(Boolean).join(' ') ||
-      app.full_name || (user && user.email ? user.email.split('@')[0] : 'there');
+      app.full_name || recordName || (user && user.email ? user.email.split('@')[0] : 'there');
     return String(raw).replace(/[._-]+/g, ' ').trim().replace(/\b\w/g, c => c.toUpperCase());
   }
   function mount(name) {
