@@ -68,6 +68,30 @@
       app.full_name || recordName || (user && user.email ? user.email.split('@')[0] : 'there');
     return String(raw).replace(/[._-]+/g, ' ').trim().replace(/\b\w/g, c => c.toUpperCase());
   }
+  function showIntro(name) {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (document.getElementById('starlink-christmas-intro')) return;
+    const intro = document.createElement('div');
+    intro.id = 'starlink-christmas-intro';
+    intro.setAttribute('aria-hidden', 'true');
+    const balloons = [
+      [5, 8, 7.5, 0], [16, 12, 8.2, 1.1], [29, 7, 7.8, 2.4],
+      [43, 10, 8.8, .6], [58, 6, 7.4, 1.8], [72, 11, 8.5, 2.9],
+      [85, 8, 7.9, .9], [95, 13, 8.6, 2.1]
+    ];
+    const balloonMarkup = balloons.map(([left, delay, duration, offset]) =>
+      '<span class="scg-balloon" style="left:' + left + '%;--delay:' + delay + 's;--dur:' + duration + 's;animation-delay:-' + offset + 's"></span>'
+    ).join('');
+    const sparkMarkup = Array.from({length:18}, (_, i) =>
+      '<i class="scg-spark" style="left:' + ((i * 37 + 11) % 97) + '%;top:' + ((i * 23 + 9) % 88) + '%;animation-delay:' + ((i % 7) * .31) + 's"></i>'
+    ).join('');
+    intro.innerHTML = balloonMarkup + sparkMarkup +
+      '<div class="scg-intro-copy"><div class="scg-intro-kicker">STARLINK ULTRANET wishes you</div>' +
+      '<h1 class="scg-intro-title">Merry Christmas ✨</h1>' +
+      '<div class="scg-intro-name">May your season be filled with joy, ' + name.replace(/[&<>"]/g, '') + ' 🎁</div></div>';
+    document.body.appendChild(intro);
+    window.setTimeout(() => intro.remove(), 5000);
+  }
   function mount(name) {
     if (document.getElementById('starlink-christmas-greeting')) return;
     const banner = document.createElement('section');
@@ -95,6 +119,7 @@
       '<span class="scg-tag">✨ STARLINK ULTRANET · Season of joy ✨</span>' +
       '</div></div>';
     document.body.insertBefore(banner, document.body.firstChild);
+    showIntro(name);
   }
   function readStoredUser() {
     try {
