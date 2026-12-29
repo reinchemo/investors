@@ -30,7 +30,7 @@ The Notification Engine is fully built, integrated, and tested. It is hosted on 
 To ensure a secure and stable launch, the following items from the proposal are deferred to Phase 2. They require external accounts, manual translations, or longer testing cycles:
 
 - **AI Voice Notes (§6):** Requires an OpenAI paid API account.
-- **Multi-Language Swahili Templates (§9):** Requires official Starlink translations for financial terminology.
+- **Multi-Language Swahili Templates (§9):** Requires official company translations for financial terminology.
 - **Secondary SMS Provider Failover (§19):** Requires purchasing a second SMS provider account.
 - **3-Tier Automatic Escalation (§11):** Complex time-based background jobs (escalating to managers).
 - **Scheduled CRON Reports (§13):** Automated background PDF generation.
@@ -46,14 +46,14 @@ All API keys are securely stored in **Supabase Vault**. No keys are hardcoded in
 3. Edit the key → paste new value → Save.
 4. No code deployment is needed.
 
-## 5. OUTSTANDING ACTION ITEMS FOR STARLINK
+## 5. OUTSTANDING ACTION ITEMS
 
 To move from the Sandbox to full Production, the client must complete the following:
 
 1. **Rotate BlessedTexts API Key:** The current key was shared in a dev chat. Log into BlessedTexts and generate a new one.
 2. **Set BlessedTexts Callback URL:** In the BlessedTexts Dashboard, set the Callback URL to:
    `https://ujhasodlnduoozlmxdbv.supabase.co/functions/v1/blessedtexts-inbound`
-3. **Verify Email Domain (Resend):** Purchase/verify `starlinkultranet.co.ke` in Resend. Change the `FROM_EMAIL` secret in Supabase.
+3. **Verify Email Domain (Resend):** Purchase/verify `company-domain.example` in Resend. Change the `FROM_EMAIL` secret in Supabase.
 4. **WhatsApp Meta Business Account:** Create a Meta Business Portfolio and WhatsApp Cloud API. Provide the Permanent Access Token and Phone Number ID to swap out the Twilio Sandbox.
 
 ## 6. FINANCIAL SAFETY GUARANTEE
@@ -64,4 +64,4 @@ Every notification is wrapped in a `try/catch` block. Acceptance Test #13 confir
 
 **Developer:** ______________________________ Date: ____________
 
-**Client (Starlink):** ______________________________ Date: ____________
+**Client (Ultranet):** ______________________________ Date: ____________
