@@ -137,7 +137,7 @@ body.scg-christmas-page{background-image:radial-gradient(ellipse at 8% 8%,rgba(3
       '<span style="position:absolute;right:4%;top:9%;font-size:42px;filter:drop-shadow(0 0 14px #65c9ff);animation:scgTreeDance 3.2s ease-in-out infinite">🎄</span>' +
       '<span style="position:absolute;left:18%;top:22%;font-size:27px;animation:scgStarDance 1.6s infinite">⭐</span>' +
       '<span style="position:absolute;right:18%;top:24%;font-size:27px;animation:scgStarDance 1.9s infinite">✦</span>' +
-      '<div class="scg-intro-copy"><h1 class="scg-intro-title">STARLINK ULTRANET wishes Merry Christmas ✨</h1></div>';
+      '<div class="scg-intro-copy"><h1 class="scg-intro-title">Wishing you a Merry Christmas ✨</h1></div>';
     document.body.appendChild(intro);
     window.setTimeout(() => intro.remove(), 5000);
   }
@@ -245,7 +245,7 @@ body.scg-christmas-page{background-image:radial-gradient(ellipse at 8% 8%,rgba(3
     const banner = document.createElement('section');
     banner.id = 'starlink-christmas-greeting';
     banner.setAttribute('role', 'region');
-    banner.setAttribute('aria-label', 'Christmas greeting from STARLINK ULTRANET');
+    banner.setAttribute('aria-label', 'Christmas greeting');
     banner.innerHTML =
       '<div class="scg-festive-layer" aria-hidden="true">' +
       Array.from({length:22},(_,i)=>'<span class="scg-festive-balloon" style="left:'+((i*47+3)%99)+'%;--dur:'+(4.5+(i%6)*.8)+'s;--delay:-'+((i%9)*.7)+'s"></span>').join('') +
@@ -268,7 +268,7 @@ body.scg-christmas-page{background-image:radial-gradient(ellipse at 8% 8%,rgba(3
       '<span class="scg-decor scg-left" aria-hidden="true">🎈</span>' +
       '<span class="scg-decor scg-right" aria-hidden="true">🎄</span>' +
       '<div class="scg-content"><div class="scg-copy">' +
-      '<h2 class="scg-title">STARLINK ULTRANET wishes Merry Christmas 🎄</h2>' +
+      '<h2 class="scg-title">Wishing you a Merry Christmas 🎄</h2>' +
       '</div></div>';
     const workspaceHeader = document.querySelector('.starlink-shell-topbar');
     const portalTopbar = document.querySelector('.main > .topbar');
@@ -317,7 +317,7 @@ body.scg-christmas-page{background-image:radial-gradient(ellipse at 8% 8%,rgba(3
       }
     } catch (_) {}
     const storedUser = readStoredUser();
-    const name = storedUser ? displayName(storedUser) : 'STARLINK family';
+    const name = storedUser ? displayName(storedUser) : 'our team';
     showIntro(name);
     mount(name);
   }
