@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>STARLINK LLC · Communication Hub</title>
+    <title>Business Management Portal · Communication Hub</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
@@ -1064,7 +1064,7 @@ body{min-height:100vh!important}
                     const contact = channel === 'email' ? email : phone;
                     if (!contact) { missing[channel]++; return; }
                     const payload = channel === 'email' ? {
-                        subject: 'STARLINK Notification',
+                        subject: 'Portal Notification',
                         html: '<p>' + message.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>') + '</p>'
                     } : { message };
                     rows.push({ event_type: 'manual_dispatch', channel, recipient_contact: contact, payload });
@@ -1135,7 +1135,7 @@ body{min-height:100vh!important}
             // 2. Format Payload based on Channel
             investors.forEach(inv => {
                 const payload = channel === 'email' ? {
-                    subject: 'Starlink Notification',
+                    subject: 'Portal Notification',
                     html: `<p>${message}</p>`
                 } : {
                     message: message
@@ -1156,7 +1156,7 @@ body{min-height:100vh!important}
                         channel: 'email',
                         recipient_contact: inv.email,
                         payload: {
-                            subject: 'Starlink Notification',
+                            subject: 'Portal Notification',
                             html: `<p>${message}</p>`
                         }
                     });
@@ -1227,7 +1227,7 @@ body{min-height:100vh!important}
                 channel: 'sms',
                 recipient_contact: phone,
                 payload: {
-                    message: "Starlink retry: Please ignore the previous failure."
+                    message: "Notification retry: Please ignore the previous failure."
                 }
             }));
             await supabaseClient.from('notification_queue').insert(rows);
