@@ -2651,7 +2651,7 @@ body.equity-detail-open { overflow: hidden !important; }
             <option value="Other Income"></option>
             <option value="Internet"></option>
             <option value="Safaricom"></option>
-            <option value="Starlink"></option>
+            <option value="Other"></option>
             <option value="KPLC"></option>
             <option value="Electricity"></option>
             <option value="Equipment"></option>
@@ -3817,11 +3817,11 @@ body.equity-detail-open { overflow: hidden !important; }
             const normalizedKey = String(SUPABASE_KEY || '').trim();
             let parsedUrl;
             try { parsedUrl = new window.URL(normalizedUrl); }
-            catch (_) { throw new Error('STARLINK Supabase URL is invalid. Check SUPABASE_URL configuration.'); }
+            catch (_) { throw new Error('Supabase URL is invalid. Check SUPABASE_URL configuration.'); }
             if (!['https:', 'http:'].includes(parsedUrl.protocol) || !parsedUrl.hostname) {
-                throw new Error('STARLINK Supabase URL must be a valid HTTP(S) URL.');
+                throw new Error('Supabase URL must be a valid HTTP(S) URL.');
             }
-            if (!normalizedKey) throw new Error('STARLINK Supabase publishable key is missing.');
+            if (!normalizedKey) throw new Error('Supabase publishable key is missing.');
             supabaseClient = window.supabase.createClient(parsedUrl.origin, normalizedKey);
             return supabaseClient;
         }
@@ -4533,7 +4533,7 @@ EMPLOYEE_PAYMENTS = (empRows || []).map(r => ({
                     .single();
 
                 if (error) {
-                    console.warn('Starlink Investment view fetch failed:', error.message);
+                    console.warn('Investment view fetch failed:', error.message);
                     return starlinkInvestmentTotalFromView;
                 }
 
@@ -4555,7 +4555,7 @@ EMPLOYEE_PAYMENTS = (empRows || []).map(r => ({
 
                 return starlinkInvestmentTotalFromView;
             } catch (e) {
-                console.warn('Starlink Investment fetch error:', e.message);
+                console.warn('Investment fetch error:', e.message);
                 return starlinkInvestmentTotalFromView;
             }
         }
