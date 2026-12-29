@@ -137,7 +137,7 @@ body.scg-christmas-page{background-image:radial-gradient(ellipse at 8% 8%,rgba(3
       '<span style="position:absolute;right:4%;top:9%;font-size:42px;filter:drop-shadow(0 0 14px #65c9ff);animation:scgTreeDance 3.2s ease-in-out infinite">🎄</span>' +
       '<span style="position:absolute;left:18%;top:22%;font-size:27px;animation:scgStarDance 1.6s infinite">⭐</span>' +
       '<span style="position:absolute;right:18%;top:24%;font-size:27px;animation:scgStarDance 1.9s infinite">✦</span>' +
-      '<div class="scg-intro-copy"><h1 class="scg-intro-title">Wishing you a Merry Christmas ✨</h1></div>';
+      '<div class="scg-intro-copy"><h1 class="scg-intro-title">Wishing You a Happy New Year ✨</h1></div>';
     document.body.appendChild(intro);
     window.setTimeout(() => intro.remove(), 5000);
   }
@@ -198,7 +198,7 @@ body.scg-christmas-page{background-image:radial-gradient(ellipse at 8% 8%,rgba(3
       playNote();
       christmasPlaying = true;
       if (button) {
-        button.textContent = '♫ Pause Christmas chimes';
+        button.textContent = '♫ Pause celebration music';
         button.setAttribute('aria-pressed','true');
       }
       return true;
@@ -211,7 +211,7 @@ body.scg-christmas-page{background-image:radial-gradient(ellipse at 8% 8%,rgba(3
     christmasPlaying = false;
     if (christmasAudio && christmasAudio.state !== 'closed') christmasAudio.suspend().catch(() => {});
     if (button) {
-      button.textContent = '♫ Play Christmas chimes';
+      button.textContent = '♫ Play celebration music';
       button.setAttribute('aria-pressed','false');
     }
   }
@@ -245,7 +245,7 @@ body.scg-christmas-page{background-image:radial-gradient(ellipse at 8% 8%,rgba(3
     const banner = document.createElement('section');
     banner.id = 'ultranet-christmas-greeting';
     banner.setAttribute('role', 'region');
-    banner.setAttribute('aria-label', 'Christmas greeting');
+    banner.setAttribute('aria-label', 'New Year greeting');
     banner.innerHTML =
       '<div class="scg-festive-layer" aria-hidden="true">' +
       Array.from({length:22},(_,i)=>'<span class="scg-festive-balloon" style="left:'+((i*47+3)%99)+'%;--dur:'+(4.5+(i%6)*.8)+'s;--delay:-'+((i%9)*.7)+'s"></span>').join('') +
@@ -268,7 +268,7 @@ body.scg-christmas-page{background-image:radial-gradient(ellipse at 8% 8%,rgba(3
       '<span class="scg-decor scg-left" aria-hidden="true">🎈</span>' +
       '<span class="scg-decor scg-right" aria-hidden="true">🎄</span>' +
       '<div class="scg-content"><div class="scg-copy">' +
-      '<h2 class="scg-title">Wishing you a Merry Christmas 🎄</h2>' +
+      '<h2 class="scg-title">Wishing You a Happy New Year 🎉</h2>' +
       '</div></div>';
     const workspaceHeader = document.querySelector('.ultranet-shell-topbar');
     const portalTopbar = document.querySelector('.main > .topbar');
