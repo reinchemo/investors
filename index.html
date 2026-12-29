@@ -7297,7 +7297,7 @@ async function openSecurePdf(investorId) {
                         <tbody>${rowsHtml}</tbody>
                     </table>
                     <div class="print-footer">
-                        <span>Starlink LLC · Cap Table</span>
+                        <span>Business Management Portal · Cap Table</span>
                         <span>${escapeHTML(new Date().toLocaleString())}</span>
                     </div>
                 </div>
@@ -7865,7 +7865,7 @@ async function openSecurePdf(investorId) {
                 <p>Total for November 2026: <strong>KSh ${fmt(group.amount)}</strong></p>
                 <table class="print-list"><thead><tr><th>Date</th><th>Reference</th><th style="text-align:right;">Amount (KSh)</th><th>Status</th></tr></thead>
                 <tbody>${rows}<tr style="font-weight:800;background:#f0f5fb;"><td colspan="2">TOTAL</td><td style="text-align:right;">KSh ${fmt(group.amount)}</td><td></td></tr></tbody></table>
-                <div class="print-footer"><span>Prepared by STARLINK LLC</span><span>${escapeHTML(reportDate)}</span></div>
+                <div class="print-footer"><span>Prepared by Business Management Portal</span><span>${escapeHTML(reportDate)}</span></div>
             </div>`);
         }
 
@@ -8700,7 +8700,7 @@ async function openSecurePdf(investorId) {
                 <!-- OFFICIAL LETTERHEAD -->
                 <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #0b2b4a; padding-bottom: 15px; margin-bottom: 20px;">
                     <div style="display: flex; align-items: center; gap: 15px;">
-                        <img src="logo.jpg" alt="Starlink Ultranet" style="height: 55px;">
+                        
                         <div>
                             <h1 style="margin: 0; color: #0b2b4a; font-size: 24px; font-family: Arial, sans-serif;">STARLINK ULTRANET LLC</h1>
                             <p style="margin: 4px 0 0 0; color: #162d44; font-size: 11px; font-family: Arial, sans-serif;">
@@ -8719,7 +8719,7 @@ async function openSecurePdf(investorId) {
                 </div>
 
                 <!-- MANDATORY STAMP & FOOTER -->
-                <img src="stamp.jpg" class="stamp-overlay" alt="Official Stamp">
+                
                 <div class="page-footer">
                     Confidential • Approved by: Brian Nyongesa
                 </div>
@@ -8843,7 +8843,7 @@ async function openSecurePdf(investorId) {
                 </div>`;
             });
 
-            html += `<div class="print-footer"><span>Starlink LLC · Full Dividend Distributions Report</span><span>${escapeHTML(new Date().toLocaleString())}</span></div></div>`;
+            html += `<div class="print-footer"><span>Business Management Portal · Full Dividend Distributions Report</span><span>${escapeHTML(new Date().toLocaleString())}</span></div></div>`;
             doPrint(html);
         }
                 function printAcceptanceReport() {
@@ -8917,7 +8917,7 @@ async function openSecurePdf(investorId) {
                         <p style="margin-top:24px;">Client Acceptance: ______________________________ Date: ______________</p>
                         <p style="margin-top:24px;">Name: Brian Nyongesa</p>
                     </div>
-                    <div class="print-footer"><span>Starlink LLC · Phase 1 Acceptance Report</span><span>${escapeHTML(new Date().toLocaleString())}</span></div>
+                    <div class="print-footer"><span>Business Management Portal · Phase 1 Acceptance Report</span><span>${escapeHTML(new Date().toLocaleString())}</span></div>
                 </div>
             `);
         }
@@ -8985,7 +8985,7 @@ async function openSecurePdf(investorId) {
                         <tbody>${rowsHtml}</tbody>
                     </table>
                     <div class="print-signatures"><p>Prepared By: ______________________________</p><p>Approved By: ______________________________</p></div>
-                    <div class="print-footer"><span>Starlink LLC · Dividend Distribution</span><span>${escapeHTML(new Date().toLocaleString())}</span></div>
+                    <div class="print-footer"><span>Business Management Portal · Dividend Distribution</span><span>${escapeHTML(new Date().toLocaleString())}</span></div>
                 </div>
             `);
         }
@@ -9010,7 +9010,7 @@ async function openSecurePdf(investorId) {
                     </table>
                     <div class="print-summary"><h3>Payment Summary</h3><p>${escapeHTML(emp.name)} is recorded as having received <strong>KSh ${fmt(emp.amount)}</strong>.</p></div>
                     <div class="print-signatures"><p>Employee Signature: ____________________________________</p><p>Authorized By: _________________________________________</p></div>
-                    <div class="print-footer"><span>Prepared by STARLINK LLC</span><span>${escapeHTML(date)}</span></div>
+                    <div class="print-footer"><span>Prepared by Business Management Portal</span><span>${escapeHTML(date)}</span></div>
                 </div>
             `);
         }
@@ -9254,7 +9254,7 @@ async function requestPdfAccess(email, signedUrl) {
     
     // Send via email (using the queue)
     queueNotification('otp_auth', 'email', email, {
-        subject: '🔐 Security Code — Starlink Statement Access',
+        subject: '🔐 Security Code — Statement Access',
         html: `
             <div style="font-family:Arial,sans-serif; max-width:600px; margin:0 auto;">
                 <h2 style="color:#0b2b4a;">Security Verification</h2>
@@ -10178,7 +10178,7 @@ async function openNewTemplateModal() {
                         <thead><tr><th>Date</th><th>Source</th><th>Category</th><th style="text-align:right;">In</th><th style="text-align:right;">Out</th><th style="text-align:right;">Running</th></tr></thead>
                         <tbody>${rows}</tbody>
                     </table>
-                    <div class="print-footer"><span>Starlink LLC · Company Reserve</span><span>${escapeHTML(new Date().toLocaleString())}</span></div>
+                    <div class="print-footer"><span>Business Management Portal · Company Reserve</span><span>${escapeHTML(new Date().toLocaleString())}</span></div>
                 </div>
             `);
         }
@@ -10404,7 +10404,7 @@ async function openNewTemplateModal() {
   side.addEventListener('click',e=>{if(e.target.closest('a'))close()});
   actions.addEventListener('click',e=>{if(e.target.closest('button'))close()},{capture:true});
   const workspacePane=document.createElement('section');workspacePane.className='starlink-module-frame';workspacePane.hidden=true;
-  const frame=document.createElement('iframe');frame.title='STARLINK workspace';frame.loading='lazy';frame.setAttribute('allow','clipboard-read; clipboard-write');
+  const frame=document.createElement('iframe');frame.title='Business Management Portal workspace';frame.loading='lazy';frame.setAttribute('allow','clipboard-read; clipboard-write');
   frame.addEventListener('load',()=>{try{frame.contentDocument.addEventListener('click',e=>{const a=e.target.closest('a[href]');if(!a)return;const u=new URL(a.href,frame.contentWindow.location.href);if(u.pathname.endsWith('/index.html')||u.pathname==='/'&&u.origin===location.origin){e.preventDefault();showHome();}}); }catch(err){console.warn('Workspace navigation hook unavailable',err);}});
   workspacePane.appendChild(frame);main.appendChild(workspacePane);
   let activeModal=null, modalObserver=null, activeModalParent=null, activeModalNext=null, pendingModalObserver=null;
