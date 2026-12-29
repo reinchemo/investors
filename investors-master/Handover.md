@@ -1,7 +1,7 @@
-# STARLINK ULTRANET LLC — NOTIFICATION ENGINE HANDOVER
+# BUSINESS MANAGEMENT PORTAL — NOTIFICATION ENGINE HANDOVER
 
 **Project:** Unified Email, WhatsApp & SMS Notification Integration
-**Client:** Starlink Ultranet LLC (Investors Lake)
+**Client:** Business Management Portal (Investors Lake)
 **Developer:** Rein
 **Date:** 6 November 2026
 **Status:** 6-Day Sprint Complete & Tested
