@@ -4687,7 +4687,7 @@
                         <div>
                             <h1 style="margin: 0; color: #0b2b4a; font-size: 24px; font-family: Arial, sans-serif;">Business Management Portal</h1>
                             <p style="margin: 4px 0 0 0; color: #162d44; font-size: 11px; font-family: Arial, sans-serif;">
-                                starlinkultranet.co.ke | info@starlinkultranet.co.ke
+                                Ultranet | Business Management
                             </p>
                         </div>
                     </div>
@@ -4851,7 +4851,7 @@
 
         const CATEGORIES = {
             income: ['Customer Payments', 'Installation Fees', 'Equipment Sales', 'Other Income'],
-            expense: ['Internet', 'Safaricom', 'Starlink', 'KPLC', 'Electricity', 'Equipment', 'Routers', 'Access Points', 'Fiber', 'Cables', 'Salaries', 'Transport', 'Repairs', 'Rent', 'Software', 'Marketing', 'Airtime', 'M-PESA Charges', 'Taxes', 'Loan Repayment', 'Other'],
+            expense: ['Internet', 'Safaricom', 'Internet Service', 'KPLC', 'Electricity', 'Equipment', 'Routers', 'Access Points', 'Fiber', 'Cables', 'Salaries', 'Transport', 'Repairs', 'Rent', 'Software', 'Marketing', 'Airtime', 'M-PESA Charges', 'Taxes', 'Loan Repayment', 'Other'],
             capital: ['Investor Capital', 'Loans Received', 'Share Transfer']
         };
 
@@ -11817,7 +11817,7 @@ function openTxnModal(txn = null) {
                 exportedAt: new Date().toISOString(),
                 exportedBy: CURRENT_USER
             };
-            downloadFile(JSON.stringify(data, null, 2), `starlink-finance-backup-${todayISO()}.json`);
+            downloadFile(JSON.stringify(data, null, 2), `ultranet-finance-backup-${todayISO()}.json`);
             showToast('✅ Backup exported', 'success');
         }
 
@@ -11829,7 +11829,7 @@ function openTxnModal(txn = null) {
         function exportCsv(filtered, prefix) {
             const headers = ['ID', 'Date', 'Type', 'Category', 'Description', 'Amount', 'Method', 'Reference', 'Location', 'Status', 'Notes'];
             const rows = filtered.map(t => [t.id, t.date, t.type, t.category, t.description, t.amount, t.method, t.reference, t.location, t.status, t.notes]);
-            downloadFile(toCsv(rows, headers), `starlink-${prefix}-${todayISO()}.csv`, 'text/csv');
+            downloadFile(toCsv(rows, headers), `ultranet-${prefix}-${todayISO()}.csv`, 'text/csv');
             showToast('✅ CSV exported', 'success');
         }
 
