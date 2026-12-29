@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>STARLINK LLC · equity visual</title>
+    <title>Business Management Portal · Equity</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
@@ -3440,7 +3440,7 @@ body.equity-detail-open { overflow: hidden !important; }
     <div class="dashboard">
 
         <nav class="nav" style="position: relative;">
-            <div class="brand"><i class="fas fa-satellite-dish"></i><span>STARLINK LLC</span></div>
+            <div class="brand"><i class="fas fa-satellite-dish"></i><span>Business Management Portal</span></div>
 
             <!-- 🟢 CSS-ONLY MOBILE MENU (Cannot break) -->
             <style>
@@ -4609,7 +4609,7 @@ EMPLOYEE_PAYMENTS = (empRows || []).map(r => ({
     const virtualEquity = Math.round(safeNum(summary.starlinkVirtualInvestment));
     
     list.push({
-        name: 'STARLINK LLC VIRTUAL',
+        name: 'Company Virtual Reserve',
         equity: virtualEquity,
         color: '#c89a5b',
         isStarlink: true,
@@ -5373,7 +5373,7 @@ async function openSecurePdf(investorId) {
                         <thead><tr><th>Date</th><th>Type</th><th>Category</th><th>Description</th><th>Reference</th><th>Location</th><th style="text-align:right;">Amount</th></tr></thead>
                         <tbody>${rows}</tbody>
                     </table>
-                    <div class="print-footer"><span>Starlink LLC · Transactions</span><span>${escapeHTML(new Date().toLocaleString())}</span></div>
+                    <div class="print-footer"><span>Business Management Portal · Transactions</span><span>${escapeHTML(new Date().toLocaleString())}</span></div>
                 </div>
             `);
         }
@@ -6432,7 +6432,7 @@ async function openSecurePdf(investorId) {
                         <tr><td>Created</td><td>${escapeHTML(new Date(p.createdAt).toLocaleString())} by ${escapeHTML(p.createdBy || '—')}</td></tr>
                     </table>
                     <div class="print-signatures"><p>Prepared By: ______________________________</p><p>Approved By: ______________________________</p><p>Investor Signature: ______________________________</p></div>
-                    <div class="print-footer"><span>Starlink LLC · Investment Proposal</span><span>${escapeHTML(new Date().toLocaleString())}</span></div>
+                    <div class="print-footer"><span>Business Management Portal · Investment Proposal</span><span>${escapeHTML(new Date().toLocaleString())}</span></div>
                 </div>
             `);
         }
@@ -6456,7 +6456,7 @@ async function openSecurePdf(investorId) {
                         <thead><tr><th>Ref</th><th>Investor / Prospect</th><th style="text-align:right;">Amount</th><th>Status</th><th>Purpose</th></tr></thead>
                         <tbody>${rows}</tbody>
                     </table>
-                    <div class="print-footer"><span>Starlink LLC</span><span>${escapeHTML(new Date().toLocaleString())}</span></div>
+                    <div class="print-footer"><span>Business Management Portal</span><span>${escapeHTML(new Date().toLocaleString())}</span></div>
                 </div>
             `);
         }
@@ -6798,7 +6798,7 @@ async function openSecurePdf(investorId) {
                         <h3>Note</h3>
                         <p>This is a simulation only. Nothing has been saved to the database. To make this real, use the Proposals workflow.</p>
                     </div>
-                    <div class="print-footer"><span>Starlink LLC · Dilution Simulator</span><span>${escapeHTML(new Date().toLocaleString())}</span></div>
+                    <div class="print-footer"><span>Business Management Portal · Dilution Simulator</span><span>${escapeHTML(new Date().toLocaleString())}</span></div>
                 </div>
             `);
         }
@@ -6938,7 +6938,7 @@ async function openSecurePdf(investorId) {
             const html = `
                 <div class="employee-print-report">
                     <div class="print-header">
-                        <h1>STARLINK LLC</h1>
+                        <h1>Business Management Portal</h1>
                         <h2>Investor Statement</h2>
                         <p>Generated: ${escapeHTML(statementDate)}</p>
                     </div>
@@ -7010,7 +7010,7 @@ async function openSecurePdf(investorId) {
                     </div>
 
                     <div class="print-footer">
-                        <span>Starlink LLC · Investor Statement</span>
+                        <span>Business Management Portal · Investor Statement</span>
                         <span>${escapeHTML(statementDate)}</span>
                     </div>
                 </div>
@@ -8818,7 +8818,7 @@ async function openSecurePdf(investorId) {
                 html += `<div class="print-div-page">
                     <div class="print-page-label">Distribution ${idx + 1} of ${sorted.length}</div>
                     <div class="print-header" style="border-bottom: 2px solid #c89a5b;">
-                        <h1 style="color:#0b2b4a;">STARLINK LLC</h1>
+                        <h1 style="color:#0b2b4a;">Business Management Portal</h1>
                         <h2 style="color:#a67a3a;">Dividend Distribution — ${escapeHTML(d.periodLabel)}</h2>
                         <p>Reference: ${escapeHTML(d.id)}</p>
                     </div>
@@ -9018,12 +9018,12 @@ async function openSecurePdf(investorId) {
         function printAllEmployees() {
             const total = EMPLOYEE_PAYMENTS.reduce((s, e) => s + safeNum(e.amount), 0);
             const rows = EMPLOYEE_PAYMENTS.map(e => `<tr><td>${escapeHTML(e.name)}</td><td>${escapeHTML(e.date || '-')}</td><td>${escapeHTML(e.reference || '-')}</td><td>${escapeHTML(e.status || 'paid')}</td><td style="text-align:right;">KSh ${fmt(e.amount)}</td></tr>`).join('');
-            doPrint(`<div class="employee-print-report">${printHeader('All Employee Payments')}<table class="print-list"><thead><tr><th>Employee</th><th>Date</th><th>Reference</th><th>Status</th><th style="text-align:right;">Amount (KSh)</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#f0f5fb;"><td colspan="4">TOTAL</td><td style="text-align:right;">KSh ${fmt(total)}</td></tr></tbody></table><div class="print-signatures"><p>Prepared By: ______________________________</p><p>Approved By: ______________________________</p></div><div class="print-footer"><span>Starlink LLC</span><span>${escapeHTML(new Date().toLocaleString())}</span></div></div>`);
+            doPrint(`<div class="employee-print-report">${printHeader('All Employee Payments')}<table class="print-list"><thead><tr><th>Employee</th><th>Date</th><th>Reference</th><th>Status</th><th style="text-align:right;">Amount (KSh)</th></tr></thead><tbody>${rows}<tr style="font-weight:800; background:#f0f5fb;"><td colspan="4">TOTAL</td><td style="text-align:right;">KSh ${fmt(total)}</td></tr></tbody></table><div class="print-signatures"><p>Prepared By: ______________________________</p><p>Approved By: ______________________________</p></div><div class="print-footer"><span>Business Management Portal</span><span>${escapeHTML(new Date().toLocaleString())}</span></div></div>`);
         }
 
         function printAuditLog() {
             const rows = [...auditLogs].reverse().slice(0, 500).map(l => `<tr${l.warning ? ' style="background:#fff0ee;"' : ''}><td>${escapeHTML(new Date(l.timestamp).toLocaleString())}</td><td>${escapeHTML(l.user)}</td><td>${escapeHTML(l.action)}${l.warning ? ' ⚠️' : ''}</td><td>${escapeHTML(l.target)}</td><td>${escapeHTML(l.details)}</td></tr>`).join('');
-            doPrint(`<div class="employee-print-report">${printHeader('Audit Log Report')}<table class="print-list"><thead><tr><th>Timestamp</th><th>User</th><th>Action</th><th>Target</th><th>Details</th></tr></thead><tbody>${rows}</tbody></table><div class="print-footer"><span>Starlink LLC</span><span>${escapeHTML(new Date().toLocaleString())}</span></div></div>`);
+            doPrint(`<div class="employee-print-report">${printHeader('Audit Log Report')}<table class="print-list"><thead><tr><th>Timestamp</th><th>User</th><th>Action</th><th>Target</th><th>Details</th></tr></thead><tbody>${rows}</tbody></table><div class="print-footer"><span>Business Management Portal</span><span>${escapeHTML(new Date().toLocaleString())}</span></div></div>`);
         }
 
         function printReconciliationReport() {
@@ -9036,7 +9036,7 @@ async function openSecurePdf(investorId) {
             if (issues.pending.length) sections.push(`<h3 style="margin-top:20px; color:#0b2b4a;">Pending Payments (${issues.pending.length})</h3><table class="print-list"><thead><tr><th>Employee</th><th>Amount</th><th>Date</th><th>Days Pending</th></tr></thead><tbody>${issues.pending.map(e => `<tr><td>${escapeHTML(e.name)}</td><td>KSh ${fmt(e.amount)}</td><td>${escapeHTML(e.date || '—')}</td><td>${e.daysPending}</td></tr>`).join('')}</tbody></table>`);
             if (issues.dividends.length) sections.push(`<h3 style="margin-top:20px; color:#0b2b4a;">Unpaid Dividends (${issues.dividends.length})</h3><table class="print-list"><thead><tr><th>Ref</th><th>Period</th><th>Status</th><th>Amount</th><th>Age</th></tr></thead><tbody>${issues.dividends.map(d => `<tr><td>${escapeHTML(d.id)}</td><td>${escapeHTML(d.periodLabel)}</td><td>${escapeHTML(d.status)}</td><td>KSh ${fmt(d.totalDistributable)}</td><td>${d.ageDays}d</td></tr>`).join('')}</tbody></table>`);
             if (totalIssues === 0) sections.push(`<p style="margin-top:30px; font-size:16px; color:#0b2b4a; text-align:center;">✓ All records reconcile cleanly.</p>`);
-            doPrint(`<div class="employee-print-report">${printHeader('Reconciliation Report')}${sections.join('')}<div class="print-footer"><span>Starlink LLC</span><span>${escapeHTML(new Date().toLocaleString())}</span></div></div>`);
+            doPrint(`<div class="employee-print-report">${printHeader('Reconciliation Report')}${sections.join('')}<div class="print-footer"><span>Business Management Portal</span><span>${escapeHTML(new Date().toLocaleString())}</span></div></div>`);
         }
 
         // ==================================================
