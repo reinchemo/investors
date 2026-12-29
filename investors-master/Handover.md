@@ -53,7 +53,7 @@ To move from the Sandbox to full Production, the client must complete the follow
 1. **Rotate BlessedTexts API Key:** The current key was shared in a dev chat. Log into BlessedTexts and generate a new one.
 2. **Set BlessedTexts Callback URL:** In the BlessedTexts Dashboard, set the Callback URL to:
    `https://ujhasodlnduoozlmxdbv.supabase.co/functions/v1/blessedtexts-inbound`
-3. **Verify Email Domain (Resend):** Purchase/verify `company-domain.example` in Resend. Change the `FROM_EMAIL` secret in Supabase.
+3. **Verify Email Domain (Resend):** Purchase/verify `www.starlingultranet.com` in Resend. Change the `FROM_EMAIL` secret in Supabase.
 4. **WhatsApp Meta Business Account:** Create a Meta Business Portfolio and WhatsApp Cloud API. Provide the Permanent Access Token and Phone Number ID to swap out the Twilio Sandbox.
 
 ## 6. FINANCIAL SAFETY GUARANTEE
