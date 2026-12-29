@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head>
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#080d1b"><title>Earnings & Returns | STARLINK ULTRANET</title>
+<meta name="theme-color" content="#080d1b"><title>Earnings & Returns | Business Management Portal</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -44,7 +44,7 @@ button,a,input{font:inherit}.wrap{max-width:1280px;margin:auto;padding:26px 28px
 <link rel="stylesheet" href="portal-ui.css?v=20261222-2">
     <script src="../session-timeout.js?v=20261222-1" defer></script>
 </head><body><div class="wrap">
-<header class="top"><div class="brand"><div class="logo">S</div><div><strong>STARLINK ULTRANET</strong><small>PERSONAL FINANCIAL CENTRE</small></div></div><div class="actions"><a class="btn" href="dashboard.html"><i class="fa-solid fa-arrow-left"></i> Portal</a><button class="btn" id="refreshBtn"><i class="fa-solid fa-rotate"></i> Refresh</button></div></header>
+<header class="top"><div class="brand"><div class="logo">S</div><div><strong>Business Management Portal</strong><small>PERSONAL FINANCIAL CENTRE</small></div></div><div class="actions"><a class="btn" href="dashboard.html"><i class="fa-solid fa-arrow-left"></i> Portal</a><button class="btn" id="refreshBtn"><i class="fa-solid fa-rotate"></i> Refresh</button></div></header>
 <section class="hero portal-reveal"><div class="eyebrow">YOUR FINANCIAL PICTURE · PRIVATE ACCOUNT VIEW</div><h1 id="welcome">Earnings &amp; Returns</h1><p id="intro">A clear view of your salary, recorded payments, equity position, declared dividends and approved short-term funding returns.</p><div class="hero-meta"><span class="pill"><i class="fa-solid fa-shield-halved"></i> Personal records only</span><span class="pill" id="rolePill">Loading account type…</span><span class="pill" id="updatedAt">Updating records…</span></div></section>
 <div class="notice"><strong>How to read this page:</strong> Salary is contractual pay, not an investment return. Share capital and current equity are ownership values, not earnings. Only paid payroll/dividends are recorded as received. Declared dividends and short-term funding returns are estimates or receivables until settled. No return is guaranteed.</div>
 <section id="employeeSection" class="hidden">
@@ -93,7 +93,7 @@ button,a,input{font:inherit}.wrap{max-width:1280px;margin:auto;padding:26px 28px
 <section class="panel portal-reveal"><div class="panel-title"><div><h3>Short-term funding returns</h3><p>Verified principal, locked terms, estimated return and maturity.</p></div><i class="fa-solid fa-hand-holding-dollar"></i></div><div class="table-wrap"><table><thead><tr><th>Funding reference</th><th>Verified capital</th><th>Rate</th><th>Accrued / projected return</th><th>Return paid</th><th>Maturity</th><th>Status</th></tr></thead><tbody id="fundingRows"><tr><td colspan="7" class="loading">Loading funding…</td></tr></tbody></table></div></section>
 <section class="panel portal-reveal"><div class="panel-title"><div><h3>Dividend allocations</h3><p>Only your personal dividend allocations are shown.</p></div><i class="fa-solid fa-coins"></i></div><div class="table-wrap"><table><thead><tr><th>Period</th><th>Allocation</th><th>Ownership %</th><th>Status</th><th>Paid date</th></tr></thead><tbody id="dividendRows"><tr><td colspan="5" class="loading">Loading dividends…</td></tr></tbody></table></div></section>
 </section>
-<div id="message" class="notice hidden" role="status"></div><div class="footer">STARLINK ULTRANET LLC · Figures are limited to records linked to your authenticated portal account.</div>
+<div id="message" class="notice hidden" role="status"></div><div class="footer">Business Management Portal · Figures are limited to records linked to your authenticated portal account.</div>
 </div>
 <script>
 "use strict";
