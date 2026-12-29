@@ -889,7 +889,7 @@
             color: #f4c98d;
         }
         
-        .investor-table .starlink-tag {
+        .investor-table .ultranet-tag {
             background: linear-gradient(135deg, rgba(200, 154, 91, 0.25), rgba(200, 154, 91, 0.1));
             padding: 0.15rem 0.7rem;
             border-radius: 40px;
@@ -965,7 +965,7 @@
             .investor-table td {
                 padding: 0.55rem 0.6rem;
             }
-            .investor-table .starlink-tag {
+            .investor-table .ultranet-tag {
                 font-size: 0.5rem;
             }
         }
@@ -2552,7 +2552,7 @@
             <option value="Other Income"></option>
             <option value="Internet"></option>
             <option value="Safaricom"></option>
-            <option value="Starlink"></option>
+            <option value="Other"></option>
             <option value="KPLC"></option>
             <option value="Electricity"></option>
             <option value="Equipment"></option>
@@ -3327,7 +3327,7 @@
     <div class="dashboard">
 
         <nav class="nav" style="position: relative;">
-            <div class="brand"><i class="fas fa-satellite-dish"></i><span>Business Management Portal</span></div>
+            <div class="brand"><span>Business Management Portal</span></div>
 
             <!-- 🟢 CSS-ONLY MOBILE MENU (Cannot break) -->
             <style>
@@ -3397,7 +3397,7 @@
                     <summary><i class="fas fa-bars"></i></summary>
                     <div class="mobile-menu-content">
                         <!-- Duplicate your buttons here for mobile -->
-                        <a href="https://starlinkultranet.co.ke" class="btn btn-home" target="_blank"><i class="fas fa-arrow-left"></i> Back Home</a>
+                        <a href="https://www.starlingultranet.com/" class="btn btn-home" target="_blank"><i class="fas fa-arrow-left"></i> Back Home</a>
                         <a href="finance.html" class="btn btn-primary"><i class="fas fa-coins"></i> Finance</a>
                         <a href="communication.html" class="btn btn-primary"><i class="fas fa-comments"></i> Communications</a>
                         <button class="btn btn-ghost" onclick="openCapTable()"><i class="fas fa-layer-group"></i> Cap Table</button>
@@ -3410,7 +3410,7 @@
                         <button class="btn btn-ghost" onclick="openReserveModal()"><i class="fas fa-piggy-bank"></i> Reserve</button>
                         <button class="btn btn-ghost" onclick="openAuditModal()"><i class="fas fa-history"></i> Audit Log</button>
                         <button class="btn btn-ghost" onclick="openInvestorModal(null)"><i class="fas fa-plus"></i> Add Investor</button>
-                        <a href="https://starlink-one-iota.vercel.app/" class="btn btn-ghost" target="_blank"><i class="fas fa-external-link-alt"></i> Login Expenditures</a>
+                        <a href="https://ultranet-one-iota.vercel.app/" class="btn btn-ghost" target="_blank"><i class="fas fa-external-link-alt"></i> Login Expenditures</a>
                         <button class="btn" id="navLogoutBtn" style="color: #f0a89f; border: 1px solid rgba(226,104,91,0.4); background: rgba(226,104,91,0.1);"><i class="fas fa-sign-out-alt"></i> Logout</button>
                         <a href="admin.html" class="btn" style="color: #b8a0ff; border: 1px solid rgba(122,90,248,0.5); background: rgba(122,90,248,0.15);"><i class="fas fa-shield-alt"></i> Admin Roles</a>
                     </div>
@@ -3419,7 +3419,7 @@
 
             <!-- DESKTOP NAVIGATION (Hidden on Mobile) -->
             <div class="nav-actions" id="navActions">
-                <a href="https://starlinkultranet.co.ke" class="btn btn-home" target="_blank" rel="noopener noreferrer">
+                <a href="https://www.starlingultranet.com/" class="btn btn-home" target="_blank" rel="noopener noreferrer">
                     <i class="fas fa-arrow-left"></i><span>Back Home</span>
                 </a>
                 <a href="finance.html" class="btn btn-primary">
@@ -3438,7 +3438,7 @@
                 <button class="btn btn-ghost" id="reserveBtn"><i class="fas fa-piggy-bank"></i> Reserve <span id="reserveBalanceNav" style="display:inline-flex; align-items:center; justify-content:center; min-width:18px; height:18px; padding:0 5px; background:rgba(200,154,91,0.3); color:#f4c98d; border-radius:20px; font-family:'JetBrains Mono',monospace; font-size:0.6rem; font-weight:700; margin-left:2px;"></span></button>
                 <button class="btn btn-ghost" id="auditBtn"><i class="fas fa-history"></i> Audit Log</button>
                 <button class="btn btn-ghost" id="addInvestorBtn"><i class="fas fa-plus"></i> Add Investor</button>
-                <a href="https://starlink-one-iota.vercel.app/" class="btn btn-ghost" target="_blank" rel="noopener noreferrer"><i class="fas fa-external-link-alt"></i><span>Login Expenditures</span></a>
+                <a href="https://ultranet-one-iota.vercel.app/" class="btn btn-ghost" target="_blank" rel="noopener noreferrer"><i class="fas fa-external-link-alt"></i><span>Login Expenditures</span></a>
                 <button class="btn" id="navLogoutBtn" style="color: #f0a89f; border: 1px solid rgba(226,104,91,0.4); background: rgba(226,104,91,0.1);"><i class="fas fa-sign-out-alt"></i><span>Logout</span></button>
                 <a href="admin.html" class="btn" style="color: #b8a0ff; border: 1px solid rgba(122,90,248,0.5); background: rgba(122,90,248,0.15);"><i class="fas fa-shield-alt"></i><span>Admin Roles</span></a>
             </div>
@@ -4466,7 +4466,7 @@ EMPLOYEE_PAYMENTS = (empRows || []).map(r => ({
     const virtualEquity = Math.round(safeNum(summary.starlinkVirtualInvestment));
     
     list.push({
-        name: 'STARLINK LLC VIRTUAL',
+        name: 'COMPANY VIRTUAL RESERVE',
         equity: virtualEquity,
         color: '#c89a5b',
         isStarlink: true,
@@ -4492,7 +4492,7 @@ function renderTable() {
 
         if (inv.isStarlink) {
             html += `<tr class="${rowClass}">
-                <td>${escapeHTML(inv.name)} <span class="starlink-tag"><i class="fas fa-plus-circle" style="margin-right:2px;"></i>live</span></td>
+                <td>${escapeHTML(inv.name)} <span class="ultranet-tag"><i class="fas fa-plus-circle" style="margin-right:2px;"></i>live</span></td>
                 <td>—</td>
                 <td>—</td>
                 <td><strong>${fmt(inv.equity)}</strong></td>
@@ -6380,7 +6380,7 @@ async function openSecurePdf(investorId) {
                     `<span style="color:${pctChange < 0 ? '#f0a89f' : '#7ee0a2'}; font-weight:700;">${pctChange >= 0 ? '+' : ''}${pctChange.toFixed(2)}%</span>`;
 
                 return `<tr class="${rowClass}">
-                    <td>${escapeHTML(h.name)}${h.isNew ? ' <span class="starlink-tag" style="background:rgba(95,199,188,0.25); color:#7fded1; border-color:rgba(95,199,188,0.4);">NEW</span>' : ''}${h.isStarlink ? ' <span class="starlink-tag">virtual</span>' : ''}</td>
+                    <td>${escapeHTML(h.name)}${h.isNew ? ' <span class="ultranet-tag" style="background:rgba(95,199,188,0.25); color:#7fded1; border-color:rgba(95,199,188,0.4);">NEW</span>' : ''}${h.isStarlink ? ' <span class="ultranet-tag">virtual</span>' : ''}</td>
                     <td style="text-align:right; font-family:'JetBrains Mono',monospace;">KSh ${fmt(h.equity)}</td>
                     <td style="text-align:right; font-family:'JetBrains Mono',monospace;">${h.pct.toFixed(2)}%</td>
                     <td style="text-align:right; font-family:'JetBrains Mono',monospace; color:#f2f0eb; font-weight:700;">KSh ${fmt(h.newEquity)}</td>
@@ -6995,7 +6995,7 @@ async function openSecurePdf(investorId) {
             : `<span class="status-pill active" style="font-size:0.6rem;">ledger</span>`;
         
         return `<tr class="${rowClass}">
-<td><a href="#" onclick="event.preventDefault(); if('${r.name}' !== 'STARLINK LLC VIRTUAL') { const inv = investors.find(i => i.name === '${r.name}'); if(inv) { closeCapTable(); openInvestorDetail(inv.id); } }" style="color:inherit; text-decoration:none; font-weight:600; border-bottom:1px dotted #5fc7bc;">${escapeHTML(r.name)}</a>${r.isStarlink ? ' <span class="starlink-tag">snapshot</span>' : ''}</td>
+<td><a href="#" onclick="event.preventDefault(); if('${r.name}' !== 'COMPANY VIRTUAL RESERVE') { const inv = investors.find(i => i.name === '${r.name}'); if(inv) { closeCapTable(); openInvestorDetail(inv.id); } }" style="color:inherit; text-decoration:none; font-weight:600; border-bottom:1px dotted #5fc7bc;">${escapeHTML(r.name)}</a>${r.isStarlink ? ' <span class="ultranet-tag">snapshot</span>' : ''}</td>
             <td><span style="font-family:'JetBrains Mono',monospace; font-size:0.72rem; color:#7f9bb8;">${escapeHTML(r.number)}</span></td>
             <td style="text-align:right; font-family:'JetBrains Mono',monospace; font-weight:700;">KSh ${fmt(r.equity)}</td>
             <td style="text-align:right; font-family:'JetBrains Mono',monospace; color:#7fded1; font-weight:700;">${pctDisplay}%</td>
@@ -8056,7 +8056,7 @@ async function openSecurePdf(investorId) {
         const vStage1 = safeNum(reserveRow.stage1 || reserveRow.amount);
         const vStage2 = safeNum(reserveRow.stage2 || 0);
         rowsHtml += `<tr class="recon-row-caution" style="font-style:italic;">
-            <td><strong>${escapeHTML(reserveRow.name)}</strong> <span class="starlink-tag">virtual</span></td>
+            <td><strong>${escapeHTML(reserveRow.name)}</strong> <span class="ultranet-tag">virtual</span></td>
             <td class="alloc-pct">${safeNum(reserveRow.percentage).toFixed(2)}%</td>
             <td class="alloc-amount" style="text-align:right;">${fmt(vStage1)}</td>
             <td class="alloc-amount" style="text-align:right;">${fmt(vStage2)}</td>
@@ -8184,7 +8184,7 @@ async function openSecurePdf(investorId) {
                     let waQueued = false;
 
                     for (const alloc of d.allocations) {
-                        if (!alloc.isVirtual && alloc.name !== 'STARLINK LLC VIRTUAL') {
+                        if (!alloc.isVirtual && alloc.name !== 'COMPANY VIRTUAL RESERVE') {
                             const investor = investors.find(i => i.name === alloc.name);
                             
                             if (investor) {
@@ -8729,7 +8729,7 @@ async function openSecurePdf(investorId) {
         function subscribeRealtime() {
             if (!supabaseClient) return;
             // Subscribe to all relevant tables
-            supabaseClient.channel('starlink-tables')
+            supabaseClient.channel('ultranet-tables')
                 .on('postgres_changes', {
                     event: '*',
                     schema: 'public',
