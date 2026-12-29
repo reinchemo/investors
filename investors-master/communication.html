@@ -430,7 +430,7 @@
 
     <!-- SIDEBAR -->
     <div class="sidebar">
-        <div class="brand"><i class="fas fa-satellite-dish"></i> STARLINK</div>
+        <div class="brand">ULTRANET</div>
 
         <div class="menu-label">Communication</div>
         <div class="menu-item active" onclick="switchTab('sms', this)"><i class="fas fa-sms"></i> SMS Logs</div>
@@ -880,7 +880,7 @@
             }
 
             const payload = channel === 'email' ? {
-                subject: 'Starlink Notification',
+                subject: 'ULTRANET Notification',
                 html: `<p>${message}</p>`
             } : {
                 message: message
@@ -936,7 +936,7 @@
             // 2. Format Payload based on Channel
             investors.forEach(inv => {
                 const payload = channel === 'email' ? {
-                    subject: 'Starlink Notification',
+                    subject: 'ULTRANET Notification',
                     html: `<p>${message}</p>`
                 } : {
                     message: message
@@ -957,7 +957,7 @@
                         channel: 'email',
                         recipient_contact: inv.email,
                         payload: {
-                            subject: 'Starlink Notification',
+                            subject: 'ULTRANET Notification',
                             html: `<p>${message}</p>`
                         }
                     });
@@ -1028,7 +1028,7 @@
                 channel: 'sms',
                 recipient_contact: phone,
                 payload: {
-                    message: "Starlink retry: Please ignore the previous failure."
+                    message: "ULTRANET retry: Please ignore the previous failure."
                 }
             }));
             await supabaseClient.from('notification_queue').insert(rows);
